@@ -1,0 +1,5 @@
+generate antlr files:
+npm run antlr4ts
+
+generate out dir:
+tsc -p ./
