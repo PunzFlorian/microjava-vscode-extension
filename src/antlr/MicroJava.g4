@@ -3,7 +3,15 @@ grammar MicroJava;
 // Lexer rules
 IDENT : [a-zA-Z_] [a-zA-Z_0-9]*;
 NUMBER : [0-9]+;
-CHARCONST : '\'' . '\'';
+CHARCONST
+    : '\'' ( ESC_SEQ | ~['\\\r\n] ) '\''
+    ;
+
+fragment ESC_SEQ
+    : '\\' [btnr0'"\\]
+    ;
+
+
 
 // Skip whitespaces
 WS : [ \t\r\n]+ -> skip;
