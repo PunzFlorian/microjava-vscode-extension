@@ -125,7 +125,6 @@ export class MicroJavaParser extends Parser {
 		undefined, undefined, "IDENT", "NUMBER", "CHARCONST", "WS",
 	];
 	public static readonly VOCABULARY: Vocabulary = new VocabularyImpl(MicroJavaParser._LITERAL_NAMES, MicroJavaParser._SYMBOLIC_NAMES, []);
-  parser: { recoverInline: () => Token; recover: () => void; sync: () => void; };
 
 	// @Override
 	// @NotNull

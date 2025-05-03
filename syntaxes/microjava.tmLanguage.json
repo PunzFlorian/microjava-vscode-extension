@@ -6,7 +6,8 @@
 		{ "include": "#operators" },
 		{ "include": "#NUMBERs" },
 		{ "include": "#strings" },
-		{ "include": "#comments" }
+		{ "include": "#comments" },
+		{ "include": "#CHARCONSTs" }
 	],
 	"repository": {
 		"keywords": {
@@ -46,6 +47,14 @@
 					"name": "comment.block.microjava",
 					"begin": "/\\*",
 					"end": "\\*/"
+				}
+			]
+		},
+		"CHARCONSTs": {
+			"patterns": [
+				{
+					"name": "constant.character.microjava",
+					"match": "'(\\\\.|[^'\\\\])'"
 				}
 			]
 		}
