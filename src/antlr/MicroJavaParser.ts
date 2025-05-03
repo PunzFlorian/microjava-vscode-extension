@@ -1,0 +1,2644 @@
+// Generated from src/antlr/MicroJava.g4 by ANTLR 4.9.0-SNAPSHOT
+
+
+import { ATN } from "antlr4ts/atn/ATN";
+import { ATNDeserializer } from "antlr4ts/atn/ATNDeserializer";
+import { FailedPredicateException } from "antlr4ts/FailedPredicateException";
+import { NotNull } from "antlr4ts/Decorators";
+import { NoViableAltException } from "antlr4ts/NoViableAltException";
+import { Override } from "antlr4ts/Decorators";
+import { Parser } from "antlr4ts/Parser";
+import { ParserRuleContext } from "antlr4ts/ParserRuleContext";
+import { ParserATNSimulator } from "antlr4ts/atn/ParserATNSimulator";
+import { ParseTreeListener } from "antlr4ts/tree/ParseTreeListener";
+import { ParseTreeVisitor } from "antlr4ts/tree/ParseTreeVisitor";
+import { RecognitionException } from "antlr4ts/RecognitionException";
+import { RuleContext } from "antlr4ts/RuleContext";
+//import { RuleVersion } from "antlr4ts/RuleVersion";
+import { TerminalNode } from "antlr4ts/tree/TerminalNode";
+import { Token } from "antlr4ts/Token";
+import { TokenStream } from "antlr4ts/TokenStream";
+import { Vocabulary } from "antlr4ts/Vocabulary";
+import { VocabularyImpl } from "antlr4ts/VocabularyImpl";
+
+import * as Utils from "antlr4ts/misc/Utils";
+
+import { MicroJavaListener } from "./MicroJavaListener";
+import { MicroJavaVisitor } from "./MicroJavaVisitor";
+
+
+export class MicroJavaParser extends Parser {
+	public static readonly T__0 = 1;
+	public static readonly T__1 = 2;
+	public static readonly T__2 = 3;
+	public static readonly T__3 = 4;
+	public static readonly T__4 = 5;
+	public static readonly T__5 = 6;
+	public static readonly T__6 = 7;
+	public static readonly T__7 = 8;
+	public static readonly T__8 = 9;
+	public static readonly T__9 = 10;
+	public static readonly T__10 = 11;
+	public static readonly T__11 = 12;
+	public static readonly T__12 = 13;
+	public static readonly T__13 = 14;
+	public static readonly T__14 = 15;
+	public static readonly T__15 = 16;
+	public static readonly T__16 = 17;
+	public static readonly T__17 = 18;
+	public static readonly T__18 = 19;
+	public static readonly T__19 = 20;
+	public static readonly T__20 = 21;
+	public static readonly T__21 = 22;
+	public static readonly T__22 = 23;
+	public static readonly T__23 = 24;
+	public static readonly T__24 = 25;
+	public static readonly T__25 = 26;
+	public static readonly T__26 = 27;
+	public static readonly T__27 = 28;
+	public static readonly T__28 = 29;
+	public static readonly T__29 = 30;
+	public static readonly T__30 = 31;
+	public static readonly T__31 = 32;
+	public static readonly T__32 = 33;
+	public static readonly T__33 = 34;
+	public static readonly T__34 = 35;
+	public static readonly T__35 = 36;
+	public static readonly T__36 = 37;
+	public static readonly T__37 = 38;
+	public static readonly T__38 = 39;
+	public static readonly T__39 = 40;
+	public static readonly T__40 = 41;
+	public static readonly T__41 = 42;
+	public static readonly T__42 = 43;
+	public static readonly IDENT = 44;
+	public static readonly NUMBER = 45;
+	public static readonly CHARCONST = 46;
+	public static readonly WS = 47;
+	public static readonly RULE_program = 0;
+	public static readonly RULE_constDecl = 1;
+	public static readonly RULE_globalVarDecl = 2;
+	public static readonly RULE_varDecl = 3;
+	public static readonly RULE_classDecl = 4;
+	public static readonly RULE_singletonDecl = 5;
+	public static readonly RULE_singletonInitializers = 6;
+	public static readonly RULE_methodDecl = 7;
+	public static readonly RULE_formPars = 8;
+	public static readonly RULE_type = 9;
+	public static readonly RULE_block = 10;
+	public static readonly RULE_statement = 11;
+	public static readonly RULE_assignop = 12;
+	public static readonly RULE_actPars = 13;
+	public static readonly RULE_condition = 14;
+	public static readonly RULE_condTerm = 15;
+	public static readonly RULE_condFact = 16;
+	public static readonly RULE_relop = 17;
+	public static readonly RULE_expr = 18;
+	public static readonly RULE_term = 19;
+	public static readonly RULE_factor = 20;
+	public static readonly RULE_designator = 21;
+	public static readonly RULE_addop = 22;
+	public static readonly RULE_mulop = 23;
+	// tslint:disable:no-trailing-whitespace
+	public static readonly ruleNames: string[] = [
+		"program", "constDecl", "globalVarDecl", "varDecl", "classDecl", "singletonDecl", 
+		"singletonInitializers", "methodDecl", "formPars", "type", "block", "statement", 
+		"assignop", "actPars", "condition", "condTerm", "condFact", "relop", "expr", 
+		"term", "factor", "designator", "addop", "mulop",
+	];
+
+	private static readonly _LITERAL_NAMES: Array<string | undefined> = [
+		undefined, "'program'", "'{'", "'}'", "'final'", "'='", "';'", "','", 
+		"'class'", "'singleton'", "'('", "')'", "'void'", "'['", "']'", "'++'", 
+		"'--'", "'if'", "'else'", "'while'", "'break'", "'return'", "'read'", 
+		"'print'", "'+='", "'-='", "'*='", "'/='", "'%='", "'||'", "'&&'", "'=='", 
+		"'!='", "'>'", "'>='", "'<'", "'<='", "'-'", "'new'", "'.'", "'+'", "'*'", 
+		"'/'", "'%'",
+	];
+	private static readonly _SYMBOLIC_NAMES: Array<string | undefined> = [
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, undefined, undefined, undefined, undefined, undefined, 
+		undefined, undefined, "IDENT", "NUMBER", "CHARCONST", "WS",
+	];
+	public static readonly VOCABULARY: Vocabulary = new VocabularyImpl(MicroJavaParser._LITERAL_NAMES, MicroJavaParser._SYMBOLIC_NAMES, []);
+  parser: { recoverInline: () => Token; recover: () => void; sync: () => void; };
+
+	// @Override
+	// @NotNull
+	public get vocabulary(): Vocabulary {
+		return MicroJavaParser.VOCABULARY;
+	}
+	// tslint:enable:no-trailing-whitespace
+
+	// @Override
+	public get grammarFileName(): string { return "MicroJava.g4"; }
+
+	// @Override
+	public get ruleNames(): string[] { return MicroJavaParser.ruleNames; }
+
+	// @Override
+	public get serializedATN(): string { return MicroJavaParser._serializedATN; }
+
+	protected createFailedPredicateException(predicate?: string, message?: string): FailedPredicateException {
+		return new FailedPredicateException(this, predicate, message);
+	}
+
+	constructor(input: TokenStream) {
+		super(input);
+		this._interp = new ParserATNSimulator(MicroJavaParser._ATN, this);
+	}
+	// @RuleVersion(0)
+	public program(): ProgramContext {
+		let _localctx: ProgramContext = new ProgramContext(this._ctx, this.state);
+		this.enterRule(_localctx, 0, MicroJavaParser.RULE_program);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 48;
+			this.match(MicroJavaParser.T__0);
+			this.state = 49;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 56;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while ((((_la) & ~0x1F) === 0 && ((1 << _la) & ((1 << MicroJavaParser.T__3) | (1 << MicroJavaParser.T__7) | (1 << MicroJavaParser.T__8))) !== 0) || _la === MicroJavaParser.IDENT) {
+				{
+				this.state = 54;
+				this._errHandler.sync(this);
+				switch (this._input.LA(1)) {
+				case MicroJavaParser.T__3:
+					{
+					this.state = 50;
+					this.constDecl();
+					}
+					break;
+				case MicroJavaParser.IDENT:
+					{
+					this.state = 51;
+					this.globalVarDecl();
+					}
+					break;
+				case MicroJavaParser.T__7:
+					{
+					this.state = 52;
+					this.classDecl();
+					}
+					break;
+				case MicroJavaParser.T__8:
+					{
+					this.state = 53;
+					this.singletonDecl();
+					}
+					break;
+				default:
+					throw new NoViableAltException(this);
+				}
+				}
+				this.state = 58;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 59;
+			this.match(MicroJavaParser.T__1);
+			this.state = 63;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__11 || _la === MicroJavaParser.IDENT) {
+				{
+				{
+				this.state = 60;
+				this.methodDecl();
+				}
+				}
+				this.state = 65;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 66;
+			this.match(MicroJavaParser.T__2);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public constDecl(): ConstDeclContext {
+		let _localctx: ConstDeclContext = new ConstDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 2, MicroJavaParser.RULE_constDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 68;
+			this.match(MicroJavaParser.T__3);
+			this.state = 69;
+			this.type();
+			this.state = 70;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 71;
+			this.match(MicroJavaParser.T__4);
+			this.state = 72;
+			_la = this._input.LA(1);
+			if (!(_la === MicroJavaParser.NUMBER || _la === MicroJavaParser.CHARCONST)) {
+			this._errHandler.recoverInline(this);
+			} else {
+				if (this._input.LA(1) === Token.EOF) {
+					this.matchedEOF = true;
+				}
+
+				this._errHandler.reportMatch(this);
+				this.consume();
+			}
+			this.state = 73;
+			this.match(MicroJavaParser.T__5);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public globalVarDecl(): GlobalVarDeclContext {
+		let _localctx: GlobalVarDeclContext = new GlobalVarDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 4, MicroJavaParser.RULE_globalVarDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 75;
+			this.type();
+			this.state = 76;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 81;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__6) {
+				{
+				{
+				this.state = 77;
+				this.match(MicroJavaParser.T__6);
+				this.state = 78;
+				this.match(MicroJavaParser.IDENT);
+				}
+				}
+				this.state = 83;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 86;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.T__4) {
+				{
+				this.state = 84;
+				this.match(MicroJavaParser.T__4);
+				this.state = 85;
+				this.expr();
+				}
+			}
+
+			this.state = 88;
+			this.match(MicroJavaParser.T__5);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public varDecl(): VarDeclContext {
+		let _localctx: VarDeclContext = new VarDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 6, MicroJavaParser.RULE_varDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 90;
+			this.type();
+			this.state = 91;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 96;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__6) {
+				{
+				{
+				this.state = 92;
+				this.match(MicroJavaParser.T__6);
+				this.state = 93;
+				this.match(MicroJavaParser.IDENT);
+				}
+				}
+				this.state = 98;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 99;
+			this.match(MicroJavaParser.T__5);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public classDecl(): ClassDeclContext {
+		let _localctx: ClassDeclContext = new ClassDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 8, MicroJavaParser.RULE_classDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 101;
+			this.match(MicroJavaParser.T__7);
+			this.state = 102;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 103;
+			this.match(MicroJavaParser.T__1);
+			this.state = 107;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.IDENT) {
+				{
+				{
+				this.state = 104;
+				this.varDecl();
+				}
+				}
+				this.state = 109;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 110;
+			this.match(MicroJavaParser.T__2);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public singletonDecl(): SingletonDeclContext {
+		let _localctx: SingletonDeclContext = new SingletonDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 10, MicroJavaParser.RULE_singletonDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 112;
+			this.match(MicroJavaParser.T__8);
+			this.state = 113;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 114;
+			this.match(MicroJavaParser.T__1);
+			this.state = 118;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.IDENT) {
+				{
+				{
+				this.state = 115;
+				this.varDecl();
+				}
+				}
+				this.state = 120;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 121;
+			this.match(MicroJavaParser.T__2);
+			this.state = 123;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.T__9) {
+				{
+				this.state = 122;
+				this.singletonInitializers();
+				}
+			}
+
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public singletonInitializers(): SingletonInitializersContext {
+		let _localctx: SingletonInitializersContext = new SingletonInitializersContext(this._ctx, this.state);
+		this.enterRule(_localctx, 12, MicroJavaParser.RULE_singletonInitializers);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 125;
+			this.match(MicroJavaParser.T__9);
+			this.state = 126;
+			this.expr();
+			this.state = 131;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__6) {
+				{
+				{
+				this.state = 127;
+				this.match(MicroJavaParser.T__6);
+				this.state = 128;
+				this.expr();
+				}
+				}
+				this.state = 133;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 134;
+			this.match(MicroJavaParser.T__10);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public methodDecl(): MethodDeclContext {
+		let _localctx: MethodDeclContext = new MethodDeclContext(this._ctx, this.state);
+		this.enterRule(_localctx, 14, MicroJavaParser.RULE_methodDecl);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 138;
+			this._errHandler.sync(this);
+			switch (this._input.LA(1)) {
+			case MicroJavaParser.IDENT:
+				{
+				this.state = 136;
+				this.type();
+				}
+				break;
+			case MicroJavaParser.T__11:
+				{
+				this.state = 137;
+				this.match(MicroJavaParser.T__11);
+				}
+				break;
+			default:
+				throw new NoViableAltException(this);
+			}
+			this.state = 140;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 141;
+			this.match(MicroJavaParser.T__9);
+			this.state = 143;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.IDENT) {
+				{
+				this.state = 142;
+				this.formPars();
+				}
+			}
+
+			this.state = 145;
+			this.match(MicroJavaParser.T__10);
+			this.state = 149;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.IDENT) {
+				{
+				{
+				this.state = 146;
+				this.varDecl();
+				}
+				}
+				this.state = 151;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 152;
+			this.block();
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public formPars(): FormParsContext {
+		let _localctx: FormParsContext = new FormParsContext(this._ctx, this.state);
+		this.enterRule(_localctx, 16, MicroJavaParser.RULE_formPars);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 154;
+			this.type();
+			this.state = 155;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 162;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__6) {
+				{
+				{
+				this.state = 156;
+				this.match(MicroJavaParser.T__6);
+				this.state = 157;
+				this.type();
+				this.state = 158;
+				this.match(MicroJavaParser.IDENT);
+				}
+				}
+				this.state = 164;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public type(): TypeContext {
+		let _localctx: TypeContext = new TypeContext(this._ctx, this.state);
+		this.enterRule(_localctx, 18, MicroJavaParser.RULE_type);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 165;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 168;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.T__12) {
+				{
+				this.state = 166;
+				this.match(MicroJavaParser.T__12);
+				this.state = 167;
+				this.match(MicroJavaParser.T__13);
+				}
+			}
+
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public block(): BlockContext {
+		let _localctx: BlockContext = new BlockContext(this._ctx, this.state);
+		this.enterRule(_localctx, 20, MicroJavaParser.RULE_block);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 170;
+			this.match(MicroJavaParser.T__1);
+			this.state = 174;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while ((((_la) & ~0x1F) === 0 && ((1 << _la) & ((1 << MicroJavaParser.T__1) | (1 << MicroJavaParser.T__5) | (1 << MicroJavaParser.T__16) | (1 << MicroJavaParser.T__18) | (1 << MicroJavaParser.T__19) | (1 << MicroJavaParser.T__20) | (1 << MicroJavaParser.T__21) | (1 << MicroJavaParser.T__22))) !== 0) || _la === MicroJavaParser.IDENT) {
+				{
+				{
+				this.state = 171;
+				this.statement();
+				}
+				}
+				this.state = 176;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			this.state = 177;
+			this.match(MicroJavaParser.T__2);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public statement(): StatementContext {
+		let _localctx: StatementContext = new StatementContext(this._ctx, this.state);
+		this.enterRule(_localctx, 22, MicroJavaParser.RULE_statement);
+		let _la: number;
+		try {
+			this.state = 230;
+			this._errHandler.sync(this);
+			switch (this._input.LA(1)) {
+			case MicroJavaParser.IDENT:
+				this.enterOuterAlt(_localctx, 1);
+				{
+				this.state = 179;
+				this.designator();
+				this.state = 186;
+				this._errHandler.sync(this);
+				switch (this._input.LA(1)) {
+				case MicroJavaParser.T__4:
+				case MicroJavaParser.T__23:
+				case MicroJavaParser.T__24:
+				case MicroJavaParser.T__25:
+				case MicroJavaParser.T__26:
+				case MicroJavaParser.T__27:
+					{
+					this.state = 180;
+					this.assignop();
+					this.state = 181;
+					this.expr();
+					}
+					break;
+				case MicroJavaParser.T__9:
+					{
+					this.state = 183;
+					this.actPars();
+					}
+					break;
+				case MicroJavaParser.T__14:
+					{
+					this.state = 184;
+					this.match(MicroJavaParser.T__14);
+					}
+					break;
+				case MicroJavaParser.T__15:
+					{
+					this.state = 185;
+					this.match(MicroJavaParser.T__15);
+					}
+					break;
+				default:
+					throw new NoViableAltException(this);
+				}
+				this.state = 188;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			case MicroJavaParser.T__16:
+				this.enterOuterAlt(_localctx, 2);
+				{
+				this.state = 190;
+				this.match(MicroJavaParser.T__16);
+				this.state = 191;
+				this.match(MicroJavaParser.T__9);
+				this.state = 192;
+				this.condition();
+				this.state = 193;
+				this.match(MicroJavaParser.T__10);
+				this.state = 194;
+				this.statement();
+				this.state = 197;
+				this._errHandler.sync(this);
+				switch ( this.interpreter.adaptivePredict(this._input, 17, this._ctx) ) {
+				case 1:
+					{
+					this.state = 195;
+					this.match(MicroJavaParser.T__17);
+					this.state = 196;
+					this.statement();
+					}
+					break;
+				}
+				}
+				break;
+			case MicroJavaParser.T__18:
+				this.enterOuterAlt(_localctx, 3);
+				{
+				this.state = 199;
+				this.match(MicroJavaParser.T__18);
+				this.state = 200;
+				this.match(MicroJavaParser.T__9);
+				this.state = 201;
+				this.condition();
+				this.state = 202;
+				this.match(MicroJavaParser.T__10);
+				this.state = 203;
+				this.statement();
+				}
+				break;
+			case MicroJavaParser.T__19:
+				this.enterOuterAlt(_localctx, 4);
+				{
+				this.state = 205;
+				this.match(MicroJavaParser.T__19);
+				this.state = 206;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			case MicroJavaParser.T__20:
+				this.enterOuterAlt(_localctx, 5);
+				{
+				this.state = 207;
+				this.match(MicroJavaParser.T__20);
+				this.state = 209;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+				if (_la === MicroJavaParser.T__9 || ((((_la - 37)) & ~0x1F) === 0 && ((1 << (_la - 37)) & ((1 << (MicroJavaParser.T__36 - 37)) | (1 << (MicroJavaParser.T__37 - 37)) | (1 << (MicroJavaParser.IDENT - 37)) | (1 << (MicroJavaParser.NUMBER - 37)) | (1 << (MicroJavaParser.CHARCONST - 37)))) !== 0)) {
+					{
+					this.state = 208;
+					this.expr();
+					}
+				}
+
+				this.state = 211;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			case MicroJavaParser.T__21:
+				this.enterOuterAlt(_localctx, 6);
+				{
+				this.state = 212;
+				this.match(MicroJavaParser.T__21);
+				this.state = 213;
+				this.match(MicroJavaParser.T__9);
+				this.state = 214;
+				this.designator();
+				this.state = 215;
+				this.match(MicroJavaParser.T__10);
+				this.state = 216;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			case MicroJavaParser.T__22:
+				this.enterOuterAlt(_localctx, 7);
+				{
+				this.state = 218;
+				this.match(MicroJavaParser.T__22);
+				this.state = 219;
+				this.match(MicroJavaParser.T__9);
+				this.state = 220;
+				this.expr();
+				this.state = 223;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+				if (_la === MicroJavaParser.T__6) {
+					{
+					this.state = 221;
+					this.match(MicroJavaParser.T__6);
+					this.state = 222;
+					this.match(MicroJavaParser.NUMBER);
+					}
+				}
+
+				this.state = 225;
+				this.match(MicroJavaParser.T__10);
+				this.state = 226;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			case MicroJavaParser.T__1:
+				this.enterOuterAlt(_localctx, 8);
+				{
+				this.state = 228;
+				this.block();
+				}
+				break;
+			case MicroJavaParser.T__5:
+				this.enterOuterAlt(_localctx, 9);
+				{
+				this.state = 229;
+				this.match(MicroJavaParser.T__5);
+				}
+				break;
+			default:
+				throw new NoViableAltException(this);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public assignop(): AssignopContext {
+		let _localctx: AssignopContext = new AssignopContext(this._ctx, this.state);
+		this.enterRule(_localctx, 24, MicroJavaParser.RULE_assignop);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 232;
+			_la = this._input.LA(1);
+			if (!((((_la) & ~0x1F) === 0 && ((1 << _la) & ((1 << MicroJavaParser.T__4) | (1 << MicroJavaParser.T__23) | (1 << MicroJavaParser.T__24) | (1 << MicroJavaParser.T__25) | (1 << MicroJavaParser.T__26) | (1 << MicroJavaParser.T__27))) !== 0))) {
+			this._errHandler.recoverInline(this);
+			} else {
+				if (this._input.LA(1) === Token.EOF) {
+					this.matchedEOF = true;
+				}
+
+				this._errHandler.reportMatch(this);
+				this.consume();
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public actPars(): ActParsContext {
+		let _localctx: ActParsContext = new ActParsContext(this._ctx, this.state);
+		this.enterRule(_localctx, 26, MicroJavaParser.RULE_actPars);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 234;
+			this.match(MicroJavaParser.T__9);
+			this.state = 243;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.T__9 || ((((_la - 37)) & ~0x1F) === 0 && ((1 << (_la - 37)) & ((1 << (MicroJavaParser.T__36 - 37)) | (1 << (MicroJavaParser.T__37 - 37)) | (1 << (MicroJavaParser.IDENT - 37)) | (1 << (MicroJavaParser.NUMBER - 37)) | (1 << (MicroJavaParser.CHARCONST - 37)))) !== 0)) {
+				{
+				this.state = 235;
+				this.expr();
+				this.state = 240;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+				while (_la === MicroJavaParser.T__6) {
+					{
+					{
+					this.state = 236;
+					this.match(MicroJavaParser.T__6);
+					this.state = 237;
+					this.expr();
+					}
+					}
+					this.state = 242;
+					this._errHandler.sync(this);
+					_la = this._input.LA(1);
+				}
+				}
+			}
+
+			this.state = 245;
+			this.match(MicroJavaParser.T__10);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public condition(): ConditionContext {
+		let _localctx: ConditionContext = new ConditionContext(this._ctx, this.state);
+		this.enterRule(_localctx, 28, MicroJavaParser.RULE_condition);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 247;
+			this.condTerm();
+			this.state = 252;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__28) {
+				{
+				{
+				this.state = 248;
+				this.match(MicroJavaParser.T__28);
+				this.state = 249;
+				this.condTerm();
+				}
+				}
+				this.state = 254;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public condTerm(): CondTermContext {
+		let _localctx: CondTermContext = new CondTermContext(this._ctx, this.state);
+		this.enterRule(_localctx, 30, MicroJavaParser.RULE_condTerm);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 255;
+			this.condFact();
+			this.state = 260;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__29) {
+				{
+				{
+				this.state = 256;
+				this.match(MicroJavaParser.T__29);
+				this.state = 257;
+				this.condFact();
+				}
+				}
+				this.state = 262;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public condFact(): CondFactContext {
+		let _localctx: CondFactContext = new CondFactContext(this._ctx, this.state);
+		this.enterRule(_localctx, 32, MicroJavaParser.RULE_condFact);
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 263;
+			this.expr();
+			this.state = 264;
+			this.relop();
+			this.state = 265;
+			this.expr();
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public relop(): RelopContext {
+		let _localctx: RelopContext = new RelopContext(this._ctx, this.state);
+		this.enterRule(_localctx, 34, MicroJavaParser.RULE_relop);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 267;
+			_la = this._input.LA(1);
+			if (!(((((_la - 31)) & ~0x1F) === 0 && ((1 << (_la - 31)) & ((1 << (MicroJavaParser.T__30 - 31)) | (1 << (MicroJavaParser.T__31 - 31)) | (1 << (MicroJavaParser.T__32 - 31)) | (1 << (MicroJavaParser.T__33 - 31)) | (1 << (MicroJavaParser.T__34 - 31)) | (1 << (MicroJavaParser.T__35 - 31)))) !== 0))) {
+			this._errHandler.recoverInline(this);
+			} else {
+				if (this._input.LA(1) === Token.EOF) {
+					this.matchedEOF = true;
+				}
+
+				this._errHandler.reportMatch(this);
+				this.consume();
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public expr(): ExprContext {
+		let _localctx: ExprContext = new ExprContext(this._ctx, this.state);
+		this.enterRule(_localctx, 36, MicroJavaParser.RULE_expr);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 270;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			if (_la === MicroJavaParser.T__36) {
+				{
+				this.state = 269;
+				this.match(MicroJavaParser.T__36);
+				}
+			}
+
+			this.state = 272;
+			this.term();
+			this.state = 278;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__36 || _la === MicroJavaParser.T__39) {
+				{
+				{
+				this.state = 273;
+				this.addop();
+				this.state = 274;
+				this.term();
+				}
+				}
+				this.state = 280;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public term(): TermContext {
+		let _localctx: TermContext = new TermContext(this._ctx, this.state);
+		this.enterRule(_localctx, 38, MicroJavaParser.RULE_term);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 281;
+			this.factor();
+			this.state = 287;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (((((_la - 41)) & ~0x1F) === 0 && ((1 << (_la - 41)) & ((1 << (MicroJavaParser.T__40 - 41)) | (1 << (MicroJavaParser.T__41 - 41)) | (1 << (MicroJavaParser.T__42 - 41)))) !== 0)) {
+				{
+				{
+				this.state = 282;
+				this.mulop();
+				this.state = 283;
+				this.factor();
+				}
+				}
+				this.state = 289;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public factor(): FactorContext {
+		let _localctx: FactorContext = new FactorContext(this._ctx, this.state);
+		this.enterRule(_localctx, 40, MicroJavaParser.RULE_factor);
+		let _la: number;
+		try {
+			this.state = 308;
+			this._errHandler.sync(this);
+			switch (this._input.LA(1)) {
+			case MicroJavaParser.IDENT:
+				this.enterOuterAlt(_localctx, 1);
+				{
+				this.state = 290;
+				this.designator();
+				this.state = 292;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+				if (_la === MicroJavaParser.T__9) {
+					{
+					this.state = 291;
+					this.actPars();
+					}
+				}
+
+				}
+				break;
+			case MicroJavaParser.NUMBER:
+				this.enterOuterAlt(_localctx, 2);
+				{
+				this.state = 294;
+				this.match(MicroJavaParser.NUMBER);
+				}
+				break;
+			case MicroJavaParser.CHARCONST:
+				this.enterOuterAlt(_localctx, 3);
+				{
+				this.state = 295;
+				this.match(MicroJavaParser.CHARCONST);
+				}
+				break;
+			case MicroJavaParser.T__37:
+				this.enterOuterAlt(_localctx, 4);
+				{
+				this.state = 296;
+				this.match(MicroJavaParser.T__37);
+				this.state = 297;
+				this.match(MicroJavaParser.IDENT);
+				this.state = 302;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+				if (_la === MicroJavaParser.T__12) {
+					{
+					this.state = 298;
+					this.match(MicroJavaParser.T__12);
+					this.state = 299;
+					this.expr();
+					this.state = 300;
+					this.match(MicroJavaParser.T__13);
+					}
+				}
+
+				}
+				break;
+			case MicroJavaParser.T__9:
+				this.enterOuterAlt(_localctx, 5);
+				{
+				this.state = 304;
+				this.match(MicroJavaParser.T__9);
+				this.state = 305;
+				this.expr();
+				this.state = 306;
+				this.match(MicroJavaParser.T__10);
+				}
+				break;
+			default:
+				throw new NoViableAltException(this);
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public designator(): DesignatorContext {
+		let _localctx: DesignatorContext = new DesignatorContext(this._ctx, this.state);
+		this.enterRule(_localctx, 42, MicroJavaParser.RULE_designator);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 310;
+			this.match(MicroJavaParser.IDENT);
+			this.state = 319;
+			this._errHandler.sync(this);
+			_la = this._input.LA(1);
+			while (_la === MicroJavaParser.T__12 || _la === MicroJavaParser.T__38) {
+				{
+				this.state = 317;
+				this._errHandler.sync(this);
+				switch (this._input.LA(1)) {
+				case MicroJavaParser.T__38:
+					{
+					this.state = 311;
+					this.match(MicroJavaParser.T__38);
+					this.state = 312;
+					this.match(MicroJavaParser.IDENT);
+					}
+					break;
+				case MicroJavaParser.T__12:
+					{
+					this.state = 313;
+					this.match(MicroJavaParser.T__12);
+					this.state = 314;
+					this.expr();
+					this.state = 315;
+					this.match(MicroJavaParser.T__13);
+					}
+					break;
+				default:
+					throw new NoViableAltException(this);
+				}
+				}
+				this.state = 321;
+				this._errHandler.sync(this);
+				_la = this._input.LA(1);
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public addop(): AddopContext {
+		let _localctx: AddopContext = new AddopContext(this._ctx, this.state);
+		this.enterRule(_localctx, 44, MicroJavaParser.RULE_addop);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 322;
+			_la = this._input.LA(1);
+			if (!(_la === MicroJavaParser.T__36 || _la === MicroJavaParser.T__39)) {
+			this._errHandler.recoverInline(this);
+			} else {
+				if (this._input.LA(1) === Token.EOF) {
+					this.matchedEOF = true;
+				}
+
+				this._errHandler.reportMatch(this);
+				this.consume();
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+	// @RuleVersion(0)
+	public mulop(): MulopContext {
+		let _localctx: MulopContext = new MulopContext(this._ctx, this.state);
+		this.enterRule(_localctx, 46, MicroJavaParser.RULE_mulop);
+		let _la: number;
+		try {
+			this.enterOuterAlt(_localctx, 1);
+			{
+			this.state = 324;
+			_la = this._input.LA(1);
+			if (!(((((_la - 41)) & ~0x1F) === 0 && ((1 << (_la - 41)) & ((1 << (MicroJavaParser.T__40 - 41)) | (1 << (MicroJavaParser.T__41 - 41)) | (1 << (MicroJavaParser.T__42 - 41)))) !== 0))) {
+			this._errHandler.recoverInline(this);
+			} else {
+				if (this._input.LA(1) === Token.EOF) {
+					this.matchedEOF = true;
+				}
+
+				this._errHandler.reportMatch(this);
+				this.consume();
+			}
+			}
+		}
+		catch (re) {
+			if (re instanceof RecognitionException) {
+				_localctx.exception = re;
+				this._errHandler.reportError(this, re);
+				this._errHandler.recover(this, re);
+			} else {
+				throw re;
+			}
+		}
+		finally {
+			this.exitRule();
+		}
+		return _localctx;
+	}
+
+	public static readonly _serializedATN: string =
+		"\x03\uC91D\uCABA\u058D\uAFBA\u4F53\u0607\uEA8B\uC241\x031\u0149\x04\x02" +
+		"\t\x02\x04\x03\t\x03\x04\x04\t\x04\x04\x05\t\x05\x04\x06\t\x06\x04\x07" +
+		"\t\x07\x04\b\t\b\x04\t\t\t\x04\n\t\n\x04\v\t\v\x04\f\t\f\x04\r\t\r\x04" +
+		"\x0E\t\x0E\x04\x0F\t\x0F\x04\x10\t\x10\x04\x11\t\x11\x04\x12\t\x12\x04" +
+		"\x13\t\x13\x04\x14\t\x14\x04\x15\t\x15\x04\x16\t\x16\x04\x17\t\x17\x04" +
+		"\x18\t\x18\x04\x19\t\x19\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02" +
+		"\x07\x029\n\x02\f\x02\x0E\x02<\v\x02\x03\x02\x03\x02\x07\x02@\n\x02\f" +
+		"\x02\x0E\x02C\v\x02\x03\x02\x03\x02\x03\x03\x03\x03\x03\x03\x03\x03\x03" +
+		"\x03\x03\x03\x03\x03\x03\x04\x03\x04\x03\x04\x03\x04\x07\x04R\n\x04\f" +
+		"\x04\x0E\x04U\v\x04\x03\x04\x03\x04\x05\x04Y\n\x04\x03\x04\x03\x04\x03" +
+		"\x05\x03\x05\x03\x05\x03\x05\x07\x05a\n\x05\f\x05\x0E\x05d\v\x05\x03\x05" +
+		"\x03\x05\x03\x06\x03\x06\x03\x06\x03\x06\x07\x06l\n\x06\f\x06\x0E\x06" +
+		"o\v\x06\x03\x06\x03\x06\x03\x07\x03\x07\x03\x07\x03\x07\x07\x07w\n\x07" +
+		"\f\x07\x0E\x07z\v\x07\x03\x07\x03\x07\x05\x07~\n\x07\x03\b\x03\b\x03\b" +
+		"\x03\b\x07\b\x84\n\b\f\b\x0E\b\x87\v\b\x03\b\x03\b\x03\t\x03\t\x05\t\x8D" +
+		"\n\t\x03\t\x03\t\x03\t\x05\t\x92\n\t\x03\t\x03\t\x07\t\x96\n\t\f\t\x0E" +
+		"\t\x99\v\t\x03\t\x03\t\x03\n\x03\n\x03\n\x03\n\x03\n\x03\n\x07\n\xA3\n" +
+		"\n\f\n\x0E\n\xA6\v\n\x03\v\x03\v\x03\v\x05\v\xAB\n\v\x03\f\x03\f\x07\f" +
+		"\xAF\n\f\f\f\x0E\f\xB2\v\f\x03\f\x03\f\x03\r\x03\r\x03\r\x03\r\x03\r\x03" +
+		"\r\x03\r\x05\r\xBD\n\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r" +
+		"\x03\r\x05\r\xC8\n\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03" +
+		"\r\x03\r\x05\r\xD4\n\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r\x03\r" +
+		"\x03\r\x03\r\x03\r\x03\r\x05\r\xE2\n\r\x03\r\x03\r\x03\r\x03\r\x03\r\x05" +
+		"\r\xE9\n\r\x03\x0E\x03\x0E\x03\x0F\x03\x0F\x03\x0F\x03\x0F\x07\x0F\xF1" +
+		"\n\x0F\f\x0F\x0E\x0F\xF4\v\x0F\x05\x0F\xF6\n\x0F\x03\x0F\x03\x0F\x03\x10" +
+		"\x03\x10\x03\x10\x07\x10\xFD\n\x10\f\x10\x0E\x10\u0100\v\x10\x03\x11\x03" +
+		"\x11\x03\x11\x07\x11\u0105\n\x11\f\x11\x0E\x11\u0108\v\x11\x03\x12\x03" +
+		"\x12\x03\x12\x03\x12\x03\x13\x03\x13\x03\x14\x05\x14\u0111\n\x14\x03\x14" +
+		"\x03\x14\x03\x14\x03\x14\x07\x14\u0117\n\x14\f\x14\x0E\x14\u011A\v\x14" +
+		"\x03\x15\x03\x15\x03\x15\x03\x15\x07\x15\u0120\n\x15\f\x15\x0E\x15\u0123" +
+		"\v\x15\x03\x16\x03\x16\x05\x16\u0127\n\x16\x03\x16\x03\x16\x03\x16\x03" +
+		"\x16\x03\x16\x03\x16\x03\x16\x03\x16\x05\x16\u0131\n\x16\x03\x16\x03\x16" +
+		"\x03\x16\x03\x16\x05\x16\u0137\n\x16\x03\x17\x03\x17\x03\x17\x03\x17\x03" +
+		"\x17\x03\x17\x03\x17\x07\x17\u0140\n\x17\f\x17\x0E\x17\u0143\v\x17\x03" +
+		"\x18\x03\x18\x03\x19\x03\x19\x03\x19\x02\x02\x02\x1A\x02\x02\x04\x02\x06" +
+		"\x02\b\x02\n\x02\f\x02\x0E\x02\x10\x02\x12\x02\x14\x02\x16\x02\x18\x02" +
+		"\x1A\x02\x1C\x02\x1E\x02 \x02\"\x02$\x02&\x02(\x02*\x02,\x02.\x020\x02" +
+		"\x02\x07\x03\x02/0\x04\x02\x07\x07\x1A\x1E\x03\x02!&\x04\x02\'\'**\x03" +
+		"\x02+-\x02\u015F\x022\x03\x02\x02\x02\x04F\x03\x02\x02\x02\x06M\x03\x02" +
+		"\x02\x02\b\\\x03\x02\x02\x02\ng\x03\x02\x02\x02\fr\x03\x02\x02\x02\x0E" +
+		"\x7F\x03\x02\x02\x02\x10\x8C\x03\x02\x02\x02\x12\x9C\x03\x02\x02\x02\x14" +
+		"\xA7\x03\x02\x02\x02\x16\xAC\x03\x02\x02\x02\x18\xE8\x03\x02\x02\x02\x1A" +
+		"\xEA\x03\x02\x02\x02\x1C\xEC\x03\x02\x02\x02\x1E\xF9\x03\x02\x02\x02 " +
+		"\u0101\x03\x02\x02\x02\"\u0109\x03\x02\x02\x02$\u010D\x03\x02\x02\x02" +
+		"&\u0110\x03\x02\x02\x02(\u011B\x03\x02\x02\x02*\u0136\x03\x02\x02\x02" +
+		",\u0138\x03\x02\x02\x02.\u0144\x03\x02\x02\x020\u0146\x03\x02\x02\x02" +
+		"23\x07\x03\x02\x023:\x07.\x02\x0249\x05\x04\x03\x0259\x05\x06\x04\x02" +
+		"69\x05\n\x06\x0279\x05\f\x07\x0284\x03\x02\x02\x0285\x03\x02\x02\x028" +
+		"6\x03\x02\x02\x0287\x03\x02\x02\x029<\x03\x02\x02\x02:8\x03\x02\x02\x02" +
+		":;\x03\x02\x02\x02;=\x03\x02\x02\x02<:\x03\x02\x02\x02=A\x07\x04\x02\x02" +
+		">@\x05\x10\t\x02?>\x03\x02\x02\x02@C\x03\x02\x02\x02A?\x03\x02\x02\x02" +
+		"AB\x03\x02\x02\x02BD\x03\x02\x02\x02CA\x03\x02\x02\x02DE\x07\x05\x02\x02" +
+		"E\x03\x03\x02\x02\x02FG\x07\x06\x02\x02GH\x05\x14\v\x02HI\x07.\x02\x02" +
+		"IJ\x07\x07\x02\x02JK\t\x02\x02\x02KL\x07\b\x02\x02L\x05\x03\x02\x02\x02" +
+		"MN\x05\x14\v\x02NS\x07.\x02\x02OP\x07\t\x02\x02PR\x07.\x02\x02QO\x03\x02" +
+		"\x02\x02RU\x03\x02\x02\x02SQ\x03\x02\x02\x02ST\x03\x02\x02\x02TX\x03\x02" +
+		"\x02\x02US\x03\x02\x02\x02VW\x07\x07\x02\x02WY\x05&\x14\x02XV\x03\x02" +
+		"\x02\x02XY\x03\x02\x02\x02YZ\x03\x02\x02\x02Z[\x07\b\x02\x02[\x07\x03" +
+		"\x02\x02\x02\\]\x05\x14\v\x02]b\x07.\x02\x02^_\x07\t\x02\x02_a\x07.\x02" +
+		"\x02`^\x03\x02\x02\x02ad\x03\x02\x02\x02b`\x03\x02\x02\x02bc\x03\x02\x02" +
+		"\x02ce\x03\x02\x02\x02db\x03\x02\x02\x02ef\x07\b\x02\x02f\t\x03\x02\x02" +
+		"\x02gh\x07\n\x02\x02hi\x07.\x02\x02im\x07\x04\x02\x02jl\x05\b\x05\x02" +
+		"kj\x03\x02\x02\x02lo\x03\x02\x02\x02mk\x03\x02\x02\x02mn\x03\x02\x02\x02" +
+		"np\x03\x02\x02\x02om\x03\x02\x02\x02pq\x07\x05\x02\x02q\v\x03\x02\x02" +
+		"\x02rs\x07\v\x02\x02st\x07.\x02\x02tx\x07\x04\x02\x02uw\x05\b\x05\x02" +
+		"vu\x03\x02\x02\x02wz\x03\x02\x02\x02xv\x03\x02\x02\x02xy\x03\x02\x02\x02" +
+		"y{\x03\x02\x02\x02zx\x03\x02\x02\x02{}\x07\x05\x02\x02|~\x05\x0E\b\x02" +
+		"}|\x03\x02\x02\x02}~\x03\x02\x02\x02~\r\x03\x02\x02\x02\x7F\x80\x07\f" +
+		"\x02\x02\x80\x85\x05&\x14\x02\x81\x82\x07\t\x02\x02\x82\x84\x05&\x14\x02" +
+		"\x83\x81\x03\x02\x02\x02\x84\x87\x03\x02\x02\x02\x85\x83\x03\x02\x02\x02" +
+		"\x85\x86\x03\x02\x02\x02\x86\x88\x03\x02\x02\x02\x87\x85\x03\x02\x02\x02" +
+		"\x88\x89\x07\r\x02\x02\x89\x0F\x03\x02\x02\x02\x8A\x8D\x05\x14\v\x02\x8B" +
+		"\x8D\x07\x0E\x02\x02\x8C\x8A\x03\x02\x02\x02\x8C\x8B\x03\x02\x02\x02\x8D" +
+		"\x8E\x03\x02\x02\x02\x8E\x8F\x07.\x02\x02\x8F\x91\x07\f\x02\x02\x90\x92" +
+		"\x05\x12\n\x02\x91\x90\x03\x02\x02\x02\x91\x92\x03\x02\x02\x02\x92\x93" +
+		"\x03\x02\x02\x02\x93\x97\x07\r\x02\x02\x94\x96\x05\b\x05\x02\x95\x94\x03" +
+		"\x02\x02\x02\x96\x99\x03\x02\x02\x02\x97\x95\x03\x02\x02\x02\x97\x98\x03" +
+		"\x02\x02\x02\x98\x9A\x03\x02\x02\x02\x99\x97\x03\x02\x02\x02\x9A\x9B\x05" +
+		"\x16\f\x02\x9B\x11\x03\x02\x02\x02\x9C\x9D\x05\x14\v\x02\x9D\xA4\x07." +
+		"\x02\x02\x9E\x9F\x07\t\x02\x02\x9F\xA0\x05\x14\v\x02\xA0\xA1\x07.\x02" +
+		"\x02\xA1\xA3\x03\x02\x02\x02\xA2\x9E\x03\x02\x02\x02\xA3\xA6\x03\x02\x02" +
+		"\x02\xA4\xA2\x03\x02\x02\x02\xA4\xA5\x03\x02\x02\x02\xA5\x13\x03\x02\x02" +
+		"\x02\xA6\xA4\x03\x02\x02\x02\xA7\xAA\x07.\x02\x02\xA8\xA9\x07\x0F\x02" +
+		"\x02\xA9\xAB\x07\x10\x02\x02\xAA\xA8\x03\x02\x02\x02\xAA\xAB\x03\x02\x02" +
+		"\x02\xAB\x15\x03\x02\x02\x02\xAC\xB0\x07\x04\x02\x02\xAD\xAF\x05\x18\r" +
+		"\x02\xAE\xAD\x03\x02\x02\x02\xAF\xB2\x03\x02\x02\x02\xB0\xAE\x03\x02\x02" +
+		"\x02\xB0\xB1\x03\x02\x02\x02\xB1\xB3\x03\x02\x02\x02\xB2\xB0\x03\x02\x02" +
+		"\x02\xB3\xB4\x07\x05\x02\x02\xB4\x17\x03\x02\x02\x02\xB5\xBC\x05,\x17" +
+		"\x02\xB6\xB7\x05\x1A\x0E\x02\xB7\xB8\x05&\x14\x02\xB8\xBD\x03\x02\x02" +
+		"\x02\xB9\xBD\x05\x1C\x0F\x02\xBA\xBD\x07\x11\x02\x02\xBB\xBD\x07\x12\x02" +
+		"\x02\xBC\xB6\x03\x02\x02\x02\xBC\xB9\x03\x02\x02\x02\xBC\xBA\x03\x02\x02" +
+		"\x02\xBC\xBB\x03\x02\x02\x02\xBD\xBE\x03\x02\x02\x02\xBE\xBF\x07\b\x02" +
+		"\x02\xBF\xE9\x03\x02\x02\x02\xC0\xC1\x07\x13\x02\x02\xC1\xC2\x07\f\x02" +
+		"\x02\xC2\xC3\x05\x1E\x10\x02\xC3\xC4\x07\r\x02\x02\xC4\xC7\x05\x18\r\x02" +
+		"\xC5\xC6\x07\x14\x02\x02\xC6\xC8\x05\x18\r\x02\xC7\xC5\x03\x02\x02\x02" +
+		"\xC7\xC8\x03\x02\x02\x02\xC8\xE9\x03\x02\x02\x02\xC9\xCA\x07\x15\x02\x02" +
+		"\xCA\xCB\x07\f\x02\x02\xCB\xCC\x05\x1E\x10\x02\xCC\xCD\x07\r\x02\x02\xCD" +
+		"\xCE\x05\x18\r\x02\xCE\xE9\x03\x02\x02\x02\xCF\xD0\x07\x16\x02\x02\xD0" +
+		"\xE9\x07\b\x02\x02\xD1\xD3\x07\x17\x02\x02\xD2\xD4\x05&\x14\x02\xD3\xD2" +
+		"\x03\x02\x02\x02\xD3\xD4\x03\x02\x02\x02\xD4\xD5\x03\x02\x02\x02\xD5\xE9" +
+		"\x07\b\x02\x02\xD6\xD7\x07\x18\x02\x02\xD7\xD8\x07\f\x02\x02\xD8\xD9\x05" +
+		",\x17\x02\xD9\xDA\x07\r\x02\x02\xDA\xDB\x07\b\x02\x02\xDB\xE9\x03\x02" +
+		"\x02\x02\xDC\xDD\x07\x19\x02\x02\xDD\xDE\x07\f\x02\x02\xDE\xE1\x05&\x14" +
+		"\x02\xDF\xE0\x07\t\x02\x02\xE0\xE2\x07/\x02\x02\xE1\xDF\x03\x02\x02\x02" +
+		"\xE1\xE2\x03\x02\x02\x02\xE2\xE3\x03\x02\x02\x02\xE3\xE4\x07\r\x02\x02" +
+		"\xE4\xE5\x07\b\x02\x02\xE5\xE9\x03\x02\x02\x02\xE6\xE9\x05\x16\f\x02\xE7" +
+		"\xE9\x07\b\x02\x02\xE8\xB5\x03\x02\x02\x02\xE8\xC0\x03\x02\x02\x02\xE8" +
+		"\xC9\x03\x02\x02\x02\xE8\xCF\x03\x02\x02\x02\xE8\xD1\x03\x02\x02\x02\xE8" +
+		"\xD6\x03\x02\x02\x02\xE8\xDC\x03\x02\x02\x02\xE8\xE6\x03\x02\x02\x02\xE8" +
+		"\xE7\x03\x02\x02\x02\xE9\x19\x03\x02\x02\x02\xEA\xEB\t\x03\x02\x02\xEB" +
+		"\x1B\x03\x02\x02\x02\xEC\xF5\x07\f\x02\x02\xED\xF2\x05&\x14\x02\xEE\xEF" +
+		"\x07\t\x02\x02\xEF\xF1\x05&\x14\x02\xF0\xEE\x03\x02\x02\x02\xF1\xF4\x03" +
+		"\x02\x02\x02\xF2\xF0\x03\x02\x02\x02\xF2\xF3\x03\x02\x02\x02\xF3\xF6\x03" +
+		"\x02\x02\x02\xF4\xF2\x03\x02\x02\x02\xF5\xED\x03\x02\x02\x02\xF5\xF6\x03" +
+		"\x02\x02\x02\xF6\xF7\x03\x02\x02\x02\xF7\xF8\x07\r\x02\x02\xF8\x1D\x03" +
+		"\x02\x02\x02\xF9\xFE\x05 \x11\x02\xFA\xFB\x07\x1F\x02\x02\xFB\xFD\x05" +
+		" \x11\x02\xFC\xFA\x03\x02\x02\x02\xFD\u0100\x03\x02\x02\x02\xFE\xFC\x03" +
+		"\x02\x02\x02\xFE\xFF\x03\x02\x02\x02\xFF\x1F\x03\x02\x02\x02\u0100\xFE" +
+		"\x03\x02\x02\x02\u0101\u0106\x05\"\x12\x02\u0102\u0103\x07 \x02\x02\u0103" +
+		"\u0105\x05\"\x12\x02\u0104\u0102\x03\x02\x02\x02\u0105\u0108\x03\x02\x02" +
+		"\x02\u0106\u0104\x03\x02\x02\x02\u0106\u0107\x03\x02\x02\x02\u0107!\x03" +
+		"\x02\x02\x02\u0108\u0106\x03\x02\x02\x02\u0109\u010A\x05&\x14\x02\u010A" +
+		"\u010B\x05$\x13\x02\u010B\u010C\x05&\x14\x02\u010C#\x03\x02\x02\x02\u010D" +
+		"\u010E\t\x04\x02\x02\u010E%\x03\x02\x02\x02\u010F\u0111\x07\'\x02\x02" +
+		"\u0110\u010F\x03\x02\x02\x02\u0110\u0111\x03\x02\x02\x02\u0111\u0112\x03" +
+		"\x02\x02\x02\u0112\u0118\x05(\x15\x02\u0113\u0114\x05.\x18\x02\u0114\u0115" +
+		"\x05(\x15\x02\u0115\u0117\x03\x02\x02\x02\u0116\u0113\x03\x02\x02\x02" +
+		"\u0117\u011A\x03\x02\x02\x02\u0118\u0116\x03\x02\x02\x02\u0118\u0119\x03" +
+		"\x02\x02\x02\u0119\'\x03\x02\x02\x02\u011A\u0118\x03\x02\x02\x02\u011B" +
+		"\u0121\x05*\x16\x02\u011C\u011D\x050\x19\x02\u011D\u011E\x05*\x16\x02" +
+		"\u011E\u0120\x03\x02\x02\x02\u011F\u011C\x03\x02\x02\x02\u0120\u0123\x03" +
+		"\x02\x02\x02\u0121\u011F\x03\x02\x02\x02\u0121\u0122\x03\x02\x02\x02\u0122" +
+		")\x03\x02\x02\x02\u0123\u0121\x03\x02\x02\x02\u0124\u0126\x05,\x17\x02" +
+		"\u0125\u0127\x05\x1C\x0F\x02\u0126\u0125\x03\x02\x02\x02\u0126\u0127\x03" +
+		"\x02\x02\x02\u0127\u0137\x03\x02\x02\x02\u0128\u0137\x07/\x02\x02\u0129" +
+		"\u0137\x070\x02\x02\u012A\u012B\x07(\x02\x02\u012B\u0130\x07.\x02\x02" +
+		"\u012C\u012D\x07\x0F\x02\x02\u012D\u012E\x05&\x14\x02\u012E\u012F\x07" +
+		"\x10\x02\x02\u012F\u0131\x03\x02\x02\x02\u0130\u012C\x03\x02\x02\x02\u0130" +
+		"\u0131\x03\x02\x02\x02\u0131\u0137\x03\x02\x02\x02\u0132\u0133\x07\f\x02" +
+		"\x02\u0133\u0134\x05&\x14\x02\u0134\u0135\x07\r\x02\x02\u0135\u0137\x03" +
+		"\x02\x02\x02\u0136\u0124\x03\x02\x02\x02\u0136\u0128\x03\x02\x02\x02\u0136" +
+		"\u0129\x03\x02\x02\x02\u0136\u012A\x03\x02\x02\x02\u0136\u0132\x03\x02" +
+		"\x02\x02\u0137+\x03\x02\x02\x02\u0138\u0141\x07.\x02\x02\u0139\u013A\x07" +
+		")\x02\x02\u013A\u0140\x07.\x02\x02\u013B\u013C\x07\x0F\x02\x02\u013C\u013D" +
+		"\x05&\x14\x02\u013D\u013E\x07\x10\x02\x02\u013E\u0140\x03\x02\x02\x02" +
+		"\u013F\u0139\x03\x02\x02\x02\u013F\u013B\x03\x02\x02\x02\u0140\u0143\x03" +
+		"\x02\x02\x02\u0141\u013F\x03\x02\x02\x02\u0141\u0142\x03\x02\x02\x02\u0142" +
+		"-\x03\x02\x02\x02\u0143\u0141\x03\x02\x02\x02\u0144\u0145\t\x05\x02\x02" +
+		"\u0145/\x03\x02\x02\x02\u0146\u0147\t\x06\x02\x02\u01471\x03\x02\x02\x02" +
+		"#8:ASXbmx}\x85\x8C\x91\x97\xA4\xAA\xB0\xBC\xC7\xD3\xE1\xE8\xF2\xF5\xFE" +
+		"\u0106\u0110\u0118\u0121\u0126\u0130\u0136\u013F\u0141";
+	public static __ATN: ATN;
+	public static get _ATN(): ATN {
+		if (!MicroJavaParser.__ATN) {
+			MicroJavaParser.__ATN = new ATNDeserializer().deserialize(Utils.toCharArray(MicroJavaParser._serializedATN));
+		}
+
+		return MicroJavaParser.__ATN;
+	}
+
+}
+
+export class ProgramContext extends ParserRuleContext {
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	public constDecl(): ConstDeclContext[];
+	public constDecl(i: number): ConstDeclContext;
+	public constDecl(i?: number): ConstDeclContext | ConstDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ConstDeclContext);
+		} else {
+			return this.getRuleContext(i, ConstDeclContext);
+		}
+	}
+	public globalVarDecl(): GlobalVarDeclContext[];
+	public globalVarDecl(i: number): GlobalVarDeclContext;
+	public globalVarDecl(i?: number): GlobalVarDeclContext | GlobalVarDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(GlobalVarDeclContext);
+		} else {
+			return this.getRuleContext(i, GlobalVarDeclContext);
+		}
+	}
+	public classDecl(): ClassDeclContext[];
+	public classDecl(i: number): ClassDeclContext;
+	public classDecl(i?: number): ClassDeclContext | ClassDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ClassDeclContext);
+		} else {
+			return this.getRuleContext(i, ClassDeclContext);
+		}
+	}
+	public singletonDecl(): SingletonDeclContext[];
+	public singletonDecl(i: number): SingletonDeclContext;
+	public singletonDecl(i?: number): SingletonDeclContext | SingletonDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(SingletonDeclContext);
+		} else {
+			return this.getRuleContext(i, SingletonDeclContext);
+		}
+	}
+	public methodDecl(): MethodDeclContext[];
+	public methodDecl(i: number): MethodDeclContext;
+	public methodDecl(i?: number): MethodDeclContext | MethodDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(MethodDeclContext);
+		} else {
+			return this.getRuleContext(i, MethodDeclContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_program; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterProgram) {
+			listener.enterProgram(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitProgram) {
+			listener.exitProgram(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitProgram) {
+			return visitor.visitProgram(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class ConstDeclContext extends ParserRuleContext {
+	public type(): TypeContext {
+		return this.getRuleContext(0, TypeContext);
+	}
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	public NUMBER(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.NUMBER, 0); }
+	public CHARCONST(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.CHARCONST, 0); }
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_constDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterConstDecl) {
+			listener.enterConstDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitConstDecl) {
+			listener.exitConstDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitConstDecl) {
+			return visitor.visitConstDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class GlobalVarDeclContext extends ParserRuleContext {
+	public type(): TypeContext {
+		return this.getRuleContext(0, TypeContext);
+	}
+	public IDENT(): TerminalNode[];
+	public IDENT(i: number): TerminalNode;
+	public IDENT(i?: number): TerminalNode | TerminalNode[] {
+		if (i === undefined) {
+			return this.getTokens(MicroJavaParser.IDENT);
+		} else {
+			return this.getToken(MicroJavaParser.IDENT, i);
+		}
+	}
+	public expr(): ExprContext | undefined {
+		return this.tryGetRuleContext(0, ExprContext);
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_globalVarDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterGlobalVarDecl) {
+			listener.enterGlobalVarDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitGlobalVarDecl) {
+			listener.exitGlobalVarDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitGlobalVarDecl) {
+			return visitor.visitGlobalVarDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class VarDeclContext extends ParserRuleContext {
+	public type(): TypeContext {
+		return this.getRuleContext(0, TypeContext);
+	}
+	public IDENT(): TerminalNode[];
+	public IDENT(i: number): TerminalNode;
+	public IDENT(i?: number): TerminalNode | TerminalNode[] {
+		if (i === undefined) {
+			return this.getTokens(MicroJavaParser.IDENT);
+		} else {
+			return this.getToken(MicroJavaParser.IDENT, i);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_varDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterVarDecl) {
+			listener.enterVarDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitVarDecl) {
+			listener.exitVarDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitVarDecl) {
+			return visitor.visitVarDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class ClassDeclContext extends ParserRuleContext {
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	public varDecl(): VarDeclContext[];
+	public varDecl(i: number): VarDeclContext;
+	public varDecl(i?: number): VarDeclContext | VarDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(VarDeclContext);
+		} else {
+			return this.getRuleContext(i, VarDeclContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_classDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterClassDecl) {
+			listener.enterClassDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitClassDecl) {
+			listener.exitClassDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitClassDecl) {
+			return visitor.visitClassDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class SingletonDeclContext extends ParserRuleContext {
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	public varDecl(): VarDeclContext[];
+	public varDecl(i: number): VarDeclContext;
+	public varDecl(i?: number): VarDeclContext | VarDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(VarDeclContext);
+		} else {
+			return this.getRuleContext(i, VarDeclContext);
+		}
+	}
+	public singletonInitializers(): SingletonInitializersContext | undefined {
+		return this.tryGetRuleContext(0, SingletonInitializersContext);
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_singletonDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterSingletonDecl) {
+			listener.enterSingletonDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitSingletonDecl) {
+			listener.exitSingletonDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitSingletonDecl) {
+			return visitor.visitSingletonDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class SingletonInitializersContext extends ParserRuleContext {
+	public expr(): ExprContext[];
+	public expr(i: number): ExprContext;
+	public expr(i?: number): ExprContext | ExprContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ExprContext);
+		} else {
+			return this.getRuleContext(i, ExprContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_singletonInitializers; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterSingletonInitializers) {
+			listener.enterSingletonInitializers(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitSingletonInitializers) {
+			listener.exitSingletonInitializers(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitSingletonInitializers) {
+			return visitor.visitSingletonInitializers(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class MethodDeclContext extends ParserRuleContext {
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	public block(): BlockContext {
+		return this.getRuleContext(0, BlockContext);
+	}
+	public type(): TypeContext | undefined {
+		return this.tryGetRuleContext(0, TypeContext);
+	}
+	public formPars(): FormParsContext | undefined {
+		return this.tryGetRuleContext(0, FormParsContext);
+	}
+	public varDecl(): VarDeclContext[];
+	public varDecl(i: number): VarDeclContext;
+	public varDecl(i?: number): VarDeclContext | VarDeclContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(VarDeclContext);
+		} else {
+			return this.getRuleContext(i, VarDeclContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_methodDecl; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterMethodDecl) {
+			listener.enterMethodDecl(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitMethodDecl) {
+			listener.exitMethodDecl(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitMethodDecl) {
+			return visitor.visitMethodDecl(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class FormParsContext extends ParserRuleContext {
+	public type(): TypeContext[];
+	public type(i: number): TypeContext;
+	public type(i?: number): TypeContext | TypeContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(TypeContext);
+		} else {
+			return this.getRuleContext(i, TypeContext);
+		}
+	}
+	public IDENT(): TerminalNode[];
+	public IDENT(i: number): TerminalNode;
+	public IDENT(i?: number): TerminalNode | TerminalNode[] {
+		if (i === undefined) {
+			return this.getTokens(MicroJavaParser.IDENT);
+		} else {
+			return this.getToken(MicroJavaParser.IDENT, i);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_formPars; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterFormPars) {
+			listener.enterFormPars(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitFormPars) {
+			listener.exitFormPars(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitFormPars) {
+			return visitor.visitFormPars(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class TypeContext extends ParserRuleContext {
+	public IDENT(): TerminalNode { return this.getToken(MicroJavaParser.IDENT, 0); }
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_type; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterType) {
+			listener.enterType(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitType) {
+			listener.exitType(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitType) {
+			return visitor.visitType(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class BlockContext extends ParserRuleContext {
+	public statement(): StatementContext[];
+	public statement(i: number): StatementContext;
+	public statement(i?: number): StatementContext | StatementContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(StatementContext);
+		} else {
+			return this.getRuleContext(i, StatementContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_block; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterBlock) {
+			listener.enterBlock(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitBlock) {
+			listener.exitBlock(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitBlock) {
+			return visitor.visitBlock(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class StatementContext extends ParserRuleContext {
+	public designator(): DesignatorContext | undefined {
+		return this.tryGetRuleContext(0, DesignatorContext);
+	}
+	public assignop(): AssignopContext | undefined {
+		return this.tryGetRuleContext(0, AssignopContext);
+	}
+	public expr(): ExprContext | undefined {
+		return this.tryGetRuleContext(0, ExprContext);
+	}
+	public actPars(): ActParsContext | undefined {
+		return this.tryGetRuleContext(0, ActParsContext);
+	}
+	public condition(): ConditionContext | undefined {
+		return this.tryGetRuleContext(0, ConditionContext);
+	}
+	public statement(): StatementContext[];
+	public statement(i: number): StatementContext;
+	public statement(i?: number): StatementContext | StatementContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(StatementContext);
+		} else {
+			return this.getRuleContext(i, StatementContext);
+		}
+	}
+	public NUMBER(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.NUMBER, 0); }
+	public block(): BlockContext | undefined {
+		return this.tryGetRuleContext(0, BlockContext);
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_statement; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterStatement) {
+			listener.enterStatement(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitStatement) {
+			listener.exitStatement(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitStatement) {
+			return visitor.visitStatement(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class AssignopContext extends ParserRuleContext {
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_assignop; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterAssignop) {
+			listener.enterAssignop(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitAssignop) {
+			listener.exitAssignop(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitAssignop) {
+			return visitor.visitAssignop(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class ActParsContext extends ParserRuleContext {
+	public expr(): ExprContext[];
+	public expr(i: number): ExprContext;
+	public expr(i?: number): ExprContext | ExprContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ExprContext);
+		} else {
+			return this.getRuleContext(i, ExprContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_actPars; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterActPars) {
+			listener.enterActPars(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitActPars) {
+			listener.exitActPars(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitActPars) {
+			return visitor.visitActPars(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class ConditionContext extends ParserRuleContext {
+	public condTerm(): CondTermContext[];
+	public condTerm(i: number): CondTermContext;
+	public condTerm(i?: number): CondTermContext | CondTermContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(CondTermContext);
+		} else {
+			return this.getRuleContext(i, CondTermContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_condition; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterCondition) {
+			listener.enterCondition(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitCondition) {
+			listener.exitCondition(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitCondition) {
+			return visitor.visitCondition(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class CondTermContext extends ParserRuleContext {
+	public condFact(): CondFactContext[];
+	public condFact(i: number): CondFactContext;
+	public condFact(i?: number): CondFactContext | CondFactContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(CondFactContext);
+		} else {
+			return this.getRuleContext(i, CondFactContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_condTerm; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterCondTerm) {
+			listener.enterCondTerm(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitCondTerm) {
+			listener.exitCondTerm(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitCondTerm) {
+			return visitor.visitCondTerm(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class CondFactContext extends ParserRuleContext {
+	public expr(): ExprContext[];
+	public expr(i: number): ExprContext;
+	public expr(i?: number): ExprContext | ExprContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ExprContext);
+		} else {
+			return this.getRuleContext(i, ExprContext);
+		}
+	}
+	public relop(): RelopContext {
+		return this.getRuleContext(0, RelopContext);
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_condFact; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterCondFact) {
+			listener.enterCondFact(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitCondFact) {
+			listener.exitCondFact(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitCondFact) {
+			return visitor.visitCondFact(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class RelopContext extends ParserRuleContext {
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_relop; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterRelop) {
+			listener.enterRelop(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitRelop) {
+			listener.exitRelop(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitRelop) {
+			return visitor.visitRelop(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class ExprContext extends ParserRuleContext {
+	public term(): TermContext[];
+	public term(i: number): TermContext;
+	public term(i?: number): TermContext | TermContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(TermContext);
+		} else {
+			return this.getRuleContext(i, TermContext);
+		}
+	}
+	public addop(): AddopContext[];
+	public addop(i: number): AddopContext;
+	public addop(i?: number): AddopContext | AddopContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(AddopContext);
+		} else {
+			return this.getRuleContext(i, AddopContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_expr; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterExpr) {
+			listener.enterExpr(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitExpr) {
+			listener.exitExpr(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitExpr) {
+			return visitor.visitExpr(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class TermContext extends ParserRuleContext {
+	public factor(): FactorContext[];
+	public factor(i: number): FactorContext;
+	public factor(i?: number): FactorContext | FactorContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(FactorContext);
+		} else {
+			return this.getRuleContext(i, FactorContext);
+		}
+	}
+	public mulop(): MulopContext[];
+	public mulop(i: number): MulopContext;
+	public mulop(i?: number): MulopContext | MulopContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(MulopContext);
+		} else {
+			return this.getRuleContext(i, MulopContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_term; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterTerm) {
+			listener.enterTerm(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitTerm) {
+			listener.exitTerm(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitTerm) {
+			return visitor.visitTerm(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class FactorContext extends ParserRuleContext {
+	public designator(): DesignatorContext | undefined {
+		return this.tryGetRuleContext(0, DesignatorContext);
+	}
+	public actPars(): ActParsContext | undefined {
+		return this.tryGetRuleContext(0, ActParsContext);
+	}
+	public NUMBER(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.NUMBER, 0); }
+	public CHARCONST(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.CHARCONST, 0); }
+	public IDENT(): TerminalNode | undefined { return this.tryGetToken(MicroJavaParser.IDENT, 0); }
+	public expr(): ExprContext | undefined {
+		return this.tryGetRuleContext(0, ExprContext);
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_factor; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterFactor) {
+			listener.enterFactor(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitFactor) {
+			listener.exitFactor(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitFactor) {
+			return visitor.visitFactor(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class DesignatorContext extends ParserRuleContext {
+	public IDENT(): TerminalNode[];
+	public IDENT(i: number): TerminalNode;
+	public IDENT(i?: number): TerminalNode | TerminalNode[] {
+		if (i === undefined) {
+			return this.getTokens(MicroJavaParser.IDENT);
+		} else {
+			return this.getToken(MicroJavaParser.IDENT, i);
+		}
+	}
+	public expr(): ExprContext[];
+	public expr(i: number): ExprContext;
+	public expr(i?: number): ExprContext | ExprContext[] {
+		if (i === undefined) {
+			return this.getRuleContexts(ExprContext);
+		} else {
+			return this.getRuleContext(i, ExprContext);
+		}
+	}
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_designator; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterDesignator) {
+			listener.enterDesignator(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitDesignator) {
+			listener.exitDesignator(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitDesignator) {
+			return visitor.visitDesignator(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class AddopContext extends ParserRuleContext {
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_addop; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterAddop) {
+			listener.enterAddop(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitAddop) {
+			listener.exitAddop(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitAddop) {
+			return visitor.visitAddop(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+
+export class MulopContext extends ParserRuleContext {
+	constructor(parent: ParserRuleContext | undefined, invokingState: number) {
+		super(parent, invokingState);
+	}
+	// @Override
+	public get ruleIndex(): number { return MicroJavaParser.RULE_mulop; }
+	// @Override
+	public enterRule(listener: MicroJavaListener): void {
+		if (listener.enterMulop) {
+			listener.enterMulop(this);
+		}
+	}
+	// @Override
+	public exitRule(listener: MicroJavaListener): void {
+		if (listener.exitMulop) {
+			listener.exitMulop(this);
+		}
+	}
+	// @Override
+	public accept<Result>(visitor: MicroJavaVisitor<Result>): Result {
+		if (visitor.visitMulop) {
+			return visitor.visitMulop(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+
+

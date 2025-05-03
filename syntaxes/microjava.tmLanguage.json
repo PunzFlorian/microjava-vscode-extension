@@ -1,0 +1,54 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "MicroJava",
+	"patterns": [
+		{ "include": "#keywords" },
+		{ "include": "#operators" },
+		{ "include": "#NUMBERs" },
+		{ "include": "#strings" },
+		{ "include": "#comments" }
+	],
+	"repository": {
+		"keywords": {
+			"patterns": [{
+				"name": "keyword.control.microjava",
+				"match": "\\b(program|class|singleton|final|void|if|else|while|break|return|read|print|new)\\b"
+			}]
+		},
+		"operators": {
+			"patterns": [{
+				"name": "keyword.operator.microjava",
+				"match": "\\b(==|!=|>|>=|<|<=|\\+|-|\\*|/|%)\\b"
+			}]
+		},
+		"NUMBERs": {
+			"patterns": [{
+				"name": "constant.numeric.microjava",
+				"match": "\\b\\d+\\b"
+			}]
+		},
+		"strings": {
+			"name": "string.quoted.double.microjava",
+			"begin": "\"",
+			"end": "\"",
+			"patterns": [{
+				"name": "constant.character.escape.microjava",
+				"match": "\\\\."
+			}]
+		},
+		"comments": {
+			"patterns": [
+				{
+					"name": "comment.line.double-slash.microjava",
+					"match": "//.*"
+				},
+				{
+					"name": "comment.block.microjava",
+					"begin": "/\\*",
+					"end": "\\*/"
+				}
+			]
+		}
+	},
+	"scopeName": "source.microjava"
+}

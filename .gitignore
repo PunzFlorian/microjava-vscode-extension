@@ -1,0 +1,52 @@
+# Node.js dependencies
+node_modules/
+
+# TypeScript build output
+out/
+dist/
+lib/
+*.js
+*.js.map
+*.d.ts
+
+# Build tools
+coverage/
+.vscode-test/
+.vscode-test-web/
+
+# VS Code settings
+.vscode/
+*.code-workspace
+
+# Logs
+*.log
+
+# OS-specific
+.DS_Store
+Thumbs.db
+
+# Env files
+.env
+.env.local
+.env.*.local
+
+# VS Code Extension packaging
+*.vsix
+
+# Optional: ignore yarn or pnpm specific files
+.pnp*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# Optional: ignore test coverage
+coverage/
+
+# Optional: ignore JetBrains IDE settings
+.idea/
+
+# Optional: if you're using Webpack
+webpack.config.js
