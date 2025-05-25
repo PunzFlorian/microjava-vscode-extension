@@ -9,6 +9,7 @@ import {
   ServerOptions,
   TransportKind,
 } from "vscode-languageclient/node";
+import { MicroJavaCodeLensProvider } from "./MicroJavaCodeLensProvider";
 
 let client: LanguageClient;
 
@@ -63,17 +64,25 @@ export function activate(context: vscode.ExtensionContext) {
       });
 
       runProcess.stderr.on('data', (data) => {
-        outputChannel.append(`Runtime Error: ${data.toString()}`);
+        outputChannel.appendLine(`Runtime Error: ${data.toString()}`);
       });
 
       runProcess.on('close', (code) => {
-        outputChannel.appendLine(`\n Execution finished with exit code ${code}`);
+        outputChannel.appendLine('');
+        outputChannel.appendLine(`Execution finished with exit code ${code}`);
       });
     });
   });
 
 
   context.subscriptions.push(runCommand);
+
+  context.subscriptions.push(
+    vscode.languages.registerCodeLensProvider(
+      { language: 'microjava', scheme: 'file' },
+      new MicroJavaCodeLensProvider()
+    )
+  );
 
   const serverModule = path.join(context.extensionPath, "out", "server.js");
 
