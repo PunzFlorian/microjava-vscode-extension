@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
 import * as path from "path";
+import * as fs from 'fs';
+import * as cp from 'child_process';
+
 import {
   LanguageClient,
   LanguageClientOptions,
@@ -11,15 +14,66 @@ let client: LanguageClient;
 
 export function activate(context: vscode.ExtensionContext) {
 
-	const disposable = vscode.commands.registerCommand('test.helloWorld', () => {
-		vscode.window.showInformationMessage('Hello World from test!');
-	});
-
   vscode.window.showInformationMessage('Init extension!');
 
+  const runCommand = vscode.commands.registerCommand('microjava.runFile', () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'microjava') {
+      vscode.window.showErrorMessage('No MicroJava file selected.');
+      return;
+    }
 
-	context.subscriptions.push(disposable);
+    const filePath = editor.document.uri.fsPath;
+    const fileDir = path.dirname(filePath);
+    const fileBase = path.basename(filePath, '.mj');
+    const objPath = path.join(fileDir, `${fileBase}.obj`);
 
+    const jarPath = path.join(context.extensionPath, 'microjava.jar');
+
+    if (!fs.existsSync(jarPath)) {
+      vscode.window.showErrorMessage(`Could not find microjava.jar at ${jarPath}`);
+      return;
+    }
+
+    const outputChannel = vscode.window.createOutputChannel('MicroJava');
+    outputChannel.clear();
+    outputChannel.show(true);
+    outputChannel.appendLine(`Compiling ${fileBase}.mj...`);
+
+    cp.exec(`java -jar "${jarPath}" "${filePath}"`, (compileErr, compileStdout, compileStderr) => {
+      if (compileErr) {
+        outputChannel.appendLine(`Compilation failed:\n${compileStderr}`);
+        vscode.window.showErrorMessage(`MicroJava compilation failed. See output for details.`);
+        return;
+      }
+
+      outputChannel.appendLine(compileStdout);
+      outputChannel.appendLine(`Compilation succeeded.`);
+      outputChannel.appendLine(`Running ${fileBase}.obj...`);
+
+      const runProcess = cp.spawn('java', [
+        '-cp',
+        jarPath,
+        'ssw.mj.Run',
+        objPath
+      ]);
+
+      runProcess.stdout.on('data', (data) => {
+        outputChannel.append(data.toString());
+      });
+
+      runProcess.stderr.on('data', (data) => {
+        outputChannel.append(`Runtime Error: ${data.toString()}`);
+      });
+
+      runProcess.on('close', (code) => {
+        outputChannel.appendLine(`\n Execution finished with exit code ${code}`);
+      });
+    });
+  });
+
+
+  context.subscriptions.push(runCommand);
 
   const serverModule = path.join(context.extensionPath, "out", "server.js");
 
@@ -28,7 +82,6 @@ export function activate(context: vscode.ExtensionContext) {
     debug: { module: serverModule, transport: TransportKind.ipc, options: { execArgv: ["--nolazy", "--inspect=6009"] } },
   };
 
-  console.log("test")
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "microjava" }],
   };
