@@ -34,10 +34,19 @@
     ],
     "commands": [
       {
-        "command": "test.helloWorld",
-        "title": "Hello World"
+        "command": "microjava.runFile",
+        "title": "Run MicroJava File"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "microjava.runFile",
+          "when": "resourceLangId == microjava",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
