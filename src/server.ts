@@ -1,4 +1,3 @@
-// microjava-server.ts
 import {
   createConnection,
   TextDocuments,
@@ -8,7 +7,10 @@ import {
   InitializeParams,
   InitializeResult,
   TextDocumentSyncKind,
-  type DocumentDiagnosticReport
+  type DocumentDiagnosticReport,
+  CompletionItemKind,
+  TextDocumentPositionParams,
+  CompletionItem
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -16,10 +18,17 @@ import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
 import { MicroJavaLexer } from './antlr/MicroJavaLexer';
 import { MicroJavaParser } from './antlr/MicroJavaParser';
+import { SymbolCollector } from './SymbolCollector';
 
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
+const symbolCache = new Map<string, {
+  variables: string[],
+  methods: string[],
+  classes: string[]
+}>();
+
 
 connection.onInitialize((_params: InitializeParams): InitializeResult => {
   return {
@@ -28,6 +37,10 @@ connection.onInitialize((_params: InitializeParams): InitializeResult => {
       diagnosticProvider: {
         interFileDependencies: false,
         workspaceDiagnostics: false
+      },
+      completionProvider: {
+        resolveProvider: false,
+        triggerCharacters: ['.', ' ', ';', '(', ...'abcdefghijklmnopqrstuvwxyz']
       }
     }
   };
@@ -45,11 +58,42 @@ connection.languages.diagnostics.on(async (params) => {
   return { kind: 'full', items: [] };
 });
 
+documents.onDidOpen(change => {
+  updateSymbolCache(change.document);
+});
+
+documents.onDidSave(change => {
+  updateSymbolCache(change.document);
+});
+
 documents.onDidChangeContent(change => {
   validateTextDocument(change.document).then(diagnostics => {
     connection.sendDiagnostics({ uri: change.document.uri, diagnostics });
   });
+
+  updateSymbolCache(change.document);
 });
+
+function updateSymbolCache(document: TextDocument) {
+  const input = document.getText();
+  const inputStream = CharStreams.fromString(input);
+  const lexer = new MicroJavaLexer(inputStream);
+  const tokenStream = new CommonTokenStream(lexer);
+  const parser = new MicroJavaParser(tokenStream);
+
+  const collector = new SymbolCollector();
+  collector.visitProgram(parser.program());
+
+  symbolCache.set(document.uri, {
+    variables: collector.variables,
+    methods: collector.methods,
+    classes: collector.classes
+  });
+
+  validateTextDocument(document).then(diagnostics => {
+    connection.sendDiagnostics({ uri: document.uri, diagnostics });
+  });
+}
 
 async function validateTextDocument(textDocument: TextDocument): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
@@ -72,7 +116,7 @@ async function validateTextDocument(textDocument: TextDocument): Promise<Diagnos
       const token = offendingSymbol as Token;
       const tokenText = token.text ?? "";
       const length = tokenText.length;
-  
+
       diagnostics.push({
         severity: DiagnosticSeverity.Error,
         range: {
@@ -92,6 +136,58 @@ async function validateTextDocument(textDocument: TextDocument): Promise<Diagnos
 
   return diagnostics;
 }
+
+connection.onCompletion(
+  (params: TextDocumentPositionParams): CompletionItem[] => {
+    console.log('[Completion] requested at', params.position);
+    const symbols = symbolCache.get(params.textDocument.uri);
+    console.log('Symbols:', symbols);
+    if (!symbols) {
+      return [];
+    }
+
+    const completions: CompletionItem[] = [];
+
+    symbols.classes.forEach(cls => {
+      completions.push({
+        label: cls,
+        kind: CompletionItemKind.Class,
+        detail: 'Class',
+        insertText: `${cls}()`,
+        insertTextFormat: 2,
+      });
+    });
+
+    symbols.methods.forEach(method => {
+      completions.push({
+        label: method,
+        kind: CompletionItemKind.Method,
+        detail: 'Method',
+        insertText: `${method}($0)`,
+        insertTextFormat: 2,
+      });
+    });
+
+    symbols.variables.forEach(variable => {
+      completions.push({
+        label: variable,
+        kind: CompletionItemKind.Variable,
+        detail: 'Variable'
+      });
+    });
+
+    const keywords = ['if', 'else', 'while', 'return', 'class', 'int', 'void'];
+    keywords.forEach(keyword => {
+      completions.push({
+        label: keyword,
+        kind: CompletionItemKind.Keyword,
+        detail: 'Keyword'
+      });
+    });
+
+    return completions;
+  }
+);
 
 documents.listen(connection);
 connection.listen();
