@@ -176,7 +176,22 @@ connection.onCompletion(
       });
     });
 
-    const keywords = ['if', 'else', 'while', 'return', 'class', 'int', 'void'];
+    const keywords = [
+      'program',
+      'class',
+      'singleton',
+      'final',
+      'void',
+      'if',
+      'else',
+      'while',
+      'break',
+      'return',
+      'read',
+      'print',
+      'new'
+    ];
+    
     keywords.forEach(keyword => {
       completions.push({
         label: keyword,
