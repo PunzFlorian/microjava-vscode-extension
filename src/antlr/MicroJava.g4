@@ -16,6 +16,11 @@ fragment ESC_SEQ
 // Skip whitespaces
 WS : [ \t\r\n]+ -> skip;
 
+// Comments are lexical, so the EBNF has no production for them. The reference
+// Scanner skips /* */ via skipComment(); // is not supported by this MicroJava
+// variant and must stay a syntax error.
+BLOCK_COMMENT : '/*' .*? '*/' -> skip;
+
 program
     : 'program' IDENT (constDecl | globalVarDecl | classDecl | singletonDecl)* '{' methodDecl* '}'
     ;
