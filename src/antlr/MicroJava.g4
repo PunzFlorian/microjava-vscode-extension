@@ -19,7 +19,17 @@ WS : [ \t\r\n]+ -> skip;
 // Comments are lexical, so the EBNF has no production for them. The reference
 // Scanner skips /* */ via skipComment(); // is not supported by this MicroJava
 // variant and must stay a syntax error.
-BLOCK_COMMENT : '/*' .*? '*/' -> skip;
+//
+// Block comments nest: the reference compiler reports EOF_IN_COMMENT for
+// `/* /* */`, so an inner /* opens a second comment instead of being ordinary
+// comment text. Hence the recursive reference: with a plain `.*?`, the valid
+// `/* out /* in */ tail */` ends at the first */ and leaks `tail * /` into the
+// token stream as false syntax errors.
+//
+// The recursion does not reproduce EOF_IN_COMMENT for an unclosed inner /*,
+// which this tier accepts. That direction is harmless - it only under-reports
+// code the compiler rejects anyway - and it is covered by a test.
+BLOCK_COMMENT : '/*' ( BLOCK_COMMENT | . )*? '*/' -> skip;
 
 program
     : 'program' IDENT (constDecl | globalVarDecl | classDecl | singletonDecl)* '{' methodDecl* '}'
