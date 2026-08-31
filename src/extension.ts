@@ -10,46 +10,11 @@ import {
   TransportKind,
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./MicroJavaCodeLensProvider";
+import { CompilerError, errorCount, parseCompilerOutput } from "./compilerOutput";
 
 let client: LanguageClient;
 let compilerDiagnostics: vscode.DiagnosticCollection;
 let outputChannel: vscode.OutputChannel;
-
-/** One reported error line, e.g. `-- line 6 col 21: undefinedVar not found`. */
-export interface CompilerError {
-  line: number;
-  col: number;
-  message: string;
-}
-
-/**
- * `ssw.mj.Compiler` exits 0 even when compilation fails and writes its errors to
- * stdout, so the exit code carries no information. The error lines and the final
- * summary line have to be parsed out of stdout instead.
- */
-export function parseCompilerOutput(stdout: string): { errors: CompilerError[], reportedCount: number | undefined } {
-  const errors: CompilerError[] = [];
-  let reportedCount: number | undefined;
-
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const error = /^-- line (\d+) col (\d+): (.*)$/.exec(rawLine);
-    if (error) {
-      errors.push({
-        line: parseInt(error[1], 10),
-        col: parseInt(error[2], 10),
-        message: error[3].trim()
-      });
-      continue;
-    }
-
-    const summary = /^(\d+) errors?\.$/.exec(rawLine);
-    if (summary) {
-      reportedCount = parseInt(summary[1], 10);
-    }
-  }
-
-  return { errors, reportedCount };
-}
 
 function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
   compilerDiagnostics.set(uri, errors.map(error => {
@@ -116,15 +81,13 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      const { errors, reportedCount } = parseCompilerOutput(compileStdout);
-      publishCompilerErrors(documentUri, errors);
+      const output = parseCompilerOutput(compileStdout);
+      publishCompilerErrors(documentUri, output.errors);
 
-      const errorCount = reportedCount ?? errors.length;
-      if (errorCount > 0) {
-        outputChannel.appendLine(`Compilation failed with ${errorCount} error(s). Not running.`);
-        vscode.window.showErrorMessage(
-          `MicroJava compilation failed with ${errorCount} error(s).`
-        );
+      const errors = errorCount(output);
+      if (errors > 0) {
+        outputChannel.appendLine(`Compilation failed with ${errors} error(s). Not running.`);
+        vscode.window.showErrorMessage(`MicroJava compilation failed with ${errors} error(s).`);
         return;
       }
 

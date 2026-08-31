@@ -54,7 +54,7 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test",
+    "test": "mocha",
     "antlr4ts": "antlr4ts -visitor src/antlr/MicroJava.g4"
   },
   "dependencies": {
@@ -73,6 +73,7 @@
     "antlr4ts": "^0.5.0-alpha.4",
     "antlr4ts-cli": "^0.5.0-alpha.4",
     "eslint": "^9.21.0",
+    "mocha": "^11.8.0",
     "typescript": "^5.7.3"
   }
 }
