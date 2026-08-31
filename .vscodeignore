@@ -1,4 +1,14 @@
 .vscode/**
 .vscode-test/**
+.claude/**
+.github/**
 .gitignore
+.mocharc.json
+eslint.config.mjs
+tsconfig.json
+notes.txt
 vsc-extension-quickstart.md
+src/**
+out/test/**
+out/**/*.map
+**/*.ts
