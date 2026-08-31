@@ -79,7 +79,9 @@ class DiagnosticErrorListener implements ANTLRErrorListener<any> {
     _e: RecognitionException | undefined
   ): void {
     const key = `${line}:${charPositionInLine}:${msg}`;
-    if (this.seen.has(key)) return;
+    if (this.seen.has(key)) {
+      return;
+    }
     this.seen.add(key);
 
     const token = offendingSymbol as Token | undefined;

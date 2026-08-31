@@ -54,21 +54,27 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
 
     visitClassDecl(ctx: ClassDeclContext): void {
         const className = ctx.IDENT()?.text;
-        if (className) this.classNames.add(className);
+        if (className) {
+            this.classNames.add(className);
+        }
 
         this.visitChildren(ctx);
     }
 
     visitSingletonDecl(ctx: SingletonDeclContext): void {
         const singletonName = ctx.IDENT()?.text;
-        if (singletonName) this.classNames.add(singletonName);
+        if (singletonName) {
+            this.classNames.add(singletonName);
+        }
 
         this.visitChildren(ctx);
     }
 
     visitMethodDecl(ctx: MethodDeclContext): void {
         const methodName = ctx.IDENT()?.text;
-        if (methodName) this.methodNames.add(methodName);
+        if (methodName) {
+            this.methodNames.add(methodName);
+        }
 
         this.visitChildren(ctx);
     }
@@ -86,7 +92,9 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
 
     visitConstDecl(ctx: ConstDeclContext): void {
         const constName = ctx.IDENT()?.text;
-        if (constName) this.variableNames.add(constName);
+        if (constName) {
+            this.variableNames.add(constName);
+        }
     }
 
     visitFormPars(ctx: FormParsContext): void {
