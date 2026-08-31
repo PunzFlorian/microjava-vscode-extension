@@ -23,12 +23,116 @@ import { SymbolCollector } from './SymbolCollector';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
-const symbolCache = new Map<string, {
-  variables: string[],
-  methods: string[],
-  classes: string[]
-}>();
 
+interface Symbols {
+  variables: string[];
+  methods: string[];
+  classes: string[];
+}
+
+interface Analysis {
+  version: number;
+  diagnostics: Diagnostic[];
+  symbols: Symbols;
+}
+
+/**
+ * One analysis per document version. Completion and diagnostics used to lex and
+ * parse the whole file separately, so every keystroke cost two full parses.
+ */
+const analysisCache = new Map<string, Analysis>();
+
+const KEYWORDS = [
+  'program',
+  'class',
+  'singleton',
+  'final',
+  'void',
+  'if',
+  'else',
+  'while',
+  'break',
+  'return',
+  'read',
+  'print',
+  'new'
+];
+
+/**
+ * Collects lexer and parser errors as diagnostics. The lexer reports errors
+ * without an offending token, so the position has to come from the line and
+ * column arguments in that case.
+ */
+class DiagnosticErrorListener implements ANTLRErrorListener<any> {
+  public readonly diagnostics: Diagnostic[] = [];
+  // Keyed on position and message rather than token identity: ANTLR can report
+  // the same token from several rules, but two different messages on one token
+  // are both worth showing.
+  private readonly seen = new Set<string>();
+
+  syntaxError(
+    _recognizer: Recognizer<any, any>,
+    offendingSymbol: any,
+    line: number,
+    charPositionInLine: number,
+    msg: string,
+    _e: RecognitionException | undefined
+  ): void {
+    const key = `${line}:${charPositionInLine}:${msg}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+
+    const token = offendingSymbol as Token | undefined;
+    const length = token?.text?.length || 1;
+
+    this.diagnostics.push({
+      severity: DiagnosticSeverity.Error,
+      range: {
+        start: { line: Math.max(0, line - 1), character: charPositionInLine },
+        end: { line: Math.max(0, line - 1), character: charPositionInLine + length },
+      },
+      message: msg,
+      source: "antlr",
+    });
+  }
+}
+
+function analyze(document: TextDocument): Analysis {
+  const cached = analysisCache.get(document.uri);
+  if (cached && cached.version === document.version) {
+    return cached;
+  }
+
+  const inputStream = CharStreams.fromString(document.getText());
+  const lexer = new MicroJavaLexer(inputStream);
+  const listener = new DiagnosticErrorListener();
+
+  // Without a replacement listener, removing the default one dropped every
+  // lexical error silently.
+  lexer.removeErrorListeners();
+  lexer.addErrorListener(listener);
+
+  const tokenStream = new CommonTokenStream(lexer);
+  const parser = new MicroJavaParser(tokenStream);
+  parser.removeErrorListeners();
+  parser.addErrorListener(listener);
+
+  const collector = new SymbolCollector();
+  collector.visitProgram(parser.program());
+
+  const analysis: Analysis = {
+    version: document.version,
+    diagnostics: listener.diagnostics,
+    symbols: {
+      variables: collector.variables,
+      methods: collector.methods,
+      classes: collector.classes
+    }
+  };
+
+  analysisCache.set(document.uri, analysis);
+  return analysis;
+}
 
 connection.onInitialize((_params: InitializeParams): InitializeResult => {
   return {
@@ -40,7 +144,10 @@ connection.onInitialize((_params: InitializeParams): InitializeResult => {
       },
       completionProvider: {
         resolveProvider: false,
-        triggerCharacters: ['.', ' ', ';', '(', ...'abcdefghijklmnopqrstuvwxyz']
+        // Identifier characters are not trigger characters: VS Code already
+        // asks for completions while a word is being typed, and listing every
+        // letter reopened the popup on every keystroke.
+        triggerCharacters: ['.', '(']
       }
     }
   };
@@ -51,101 +158,25 @@ connection.languages.diagnostics.on(async (params) => {
   if (document) {
     return {
       kind: 'full',
-      items: await validateTextDocument(document)
+      items: analyze(document).diagnostics
     } satisfies DocumentDiagnosticReport;
   }
 
   return { kind: 'full', items: [] };
 });
 
-documents.onDidOpen(change => {
-  updateSymbolCache(change.document);
+documents.onDidClose(event => {
+  analysisCache.delete(event.document.uri);
 });
-
-documents.onDidSave(change => {
-  updateSymbolCache(change.document);
-});
-
-documents.onDidChangeContent(change => {
-  validateTextDocument(change.document).then(diagnostics => {
-    connection.sendDiagnostics({ uri: change.document.uri, diagnostics });
-  });
-
-  updateSymbolCache(change.document);
-});
-
-function updateSymbolCache(document: TextDocument) {
-  const input = document.getText();
-  const inputStream = CharStreams.fromString(input);
-  const lexer = new MicroJavaLexer(inputStream);
-  const tokenStream = new CommonTokenStream(lexer);
-  const parser = new MicroJavaParser(tokenStream);
-
-  const collector = new SymbolCollector();
-  collector.visitProgram(parser.program());
-
-  symbolCache.set(document.uri, {
-    variables: collector.variables,
-    methods: collector.methods,
-    classes: collector.classes
-  });
-
-  validateTextDocument(document).then(diagnostics => {
-    connection.sendDiagnostics({ uri: document.uri, diagnostics });
-  });
-}
-
-async function validateTextDocument(textDocument: TextDocument): Promise<Diagnostic[]> {
-  const diagnostics: Diagnostic[] = [];
-
-  const input = textDocument.getText();
-  const inputStream = CharStreams.fromString(input);
-  const lexer = new MicroJavaLexer(inputStream);
-  const tokenStream = new CommonTokenStream(lexer);
-  const parser = new MicroJavaParser(tokenStream);
-
-  class ErrorListener implements ANTLRErrorListener<any> {
-    syntaxError(
-      recognizer: Recognizer<any, any>,
-      offendingSymbol: any,
-      line: number,
-      charPositionInLine: number,
-      msg: string,
-      e: RecognitionException | undefined
-    ): void {
-      const token = offendingSymbol as Token;
-      const tokenText = token.text ?? "";
-      const length = tokenText.length;
-
-      diagnostics.push({
-        severity: DiagnosticSeverity.Error,
-        range: {
-          start: { line: line - 1, character: charPositionInLine },
-          end: { line: line - 1, character: charPositionInLine + length },
-        },
-        message: msg,
-        source: "antlr",
-      });
-    }
-  }
-
-  parser.removeErrorListeners();
-  parser.addErrorListener(new ErrorListener());
-
-  parser.program();
-
-  return diagnostics;
-}
 
 connection.onCompletion(
   (params: TextDocumentPositionParams): CompletionItem[] => {
-    console.log('[Completion] requested at', params.position);
-    const symbols = symbolCache.get(params.textDocument.uri);
-    console.log('Symbols:', symbols);
-    if (!symbols) {
+    const document = documents.get(params.textDocument.uri);
+    if (!document) {
       return [];
     }
 
+    const { symbols } = analyze(document);
     const completions: CompletionItem[] = [];
 
     symbols.classes.forEach(cls => {
@@ -176,23 +207,7 @@ connection.onCompletion(
       });
     });
 
-    const keywords = [
-      'program',
-      'class',
-      'singleton',
-      'final',
-      'void',
-      'if',
-      'else',
-      'while',
-      'break',
-      'return',
-      'read',
-      'print',
-      'new'
-    ];
-    
-    keywords.forEach(keyword => {
+    KEYWORDS.forEach(keyword => {
       completions.push({
         label: keyword,
         kind: CompletionItemKind.Keyword,
