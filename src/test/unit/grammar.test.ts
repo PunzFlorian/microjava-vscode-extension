@@ -35,6 +35,32 @@ suite('MicroJava grammar', () => {
     assert.deepStrictEqual(result.errors, []);
   });
 
+  test('nests block comments', () => {
+    // The reference Scanner nests: a premature close at the inner */ would
+    // leave `still comment */` to be parsed, and the reference reports no error.
+    const result = analyze(`program P
+{
+  /* outer /* inner */ still comment */
+  void main() { print(1); }
+}`);
+
+    assert.deepStrictEqual(result.errors, []);
+  });
+
+  test('known divergence: an unclosed nested comment is accepted', () => {
+    // The reference reports EOF_IN_COMMENT here; the ANTLR rule ends the comment
+    // at the single */ instead. Pinned rather than fixed: this tier must never
+    // flag valid code, and being lenient on code the compiler already rejects is
+    // the harmless direction. The compiler tier still reports it.
+    const result = analyze(`program P
+{
+  /* /* only one close */
+  void main() { print(1); }
+}`);
+
+    assert.deepStrictEqual(result.errors, []);
+  });
+
   test('rejects line comments', () => {
     // Not a gap in the grammar: this MicroJava variant genuinely has no //
     // comments, and the reference jar reports "invalid global declaration".
