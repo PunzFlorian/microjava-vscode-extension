@@ -18,6 +18,9 @@ coverage/
 .vscode/
 *.code-workspace
 
+# Claude Code session data
+.claude/
+
 # Logs
 *.log
 
