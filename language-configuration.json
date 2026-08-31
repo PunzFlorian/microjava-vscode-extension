@@ -1,8 +1,7 @@
 {
     "comments": {
-        // symbol used for single line comment. Remove this entry if your language does not support line comments
-        "lineComment": "//",
-        // symbols used for start and end a block comment. Remove this entry if your language does not support block comments
+        // MicroJava has no line comments, so no lineComment entry: it would make
+        // the comment-toggle command insert a syntax error.
         "blockComment": [ "/*", "*/" ]
     },
     // symbols used as brackets
