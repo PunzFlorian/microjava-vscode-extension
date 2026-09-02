@@ -1,0 +1,8 @@
+program SemanticError
+{
+  void main()
+    int x;
+  {
+    x = undefinedVar;
+  }
+}

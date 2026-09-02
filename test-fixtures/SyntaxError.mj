@@ -1,0 +1,8 @@
+program SyntaxError
+{
+  void main()
+    int x;
+  {
+    x = 1
+  }
+}

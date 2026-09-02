@@ -1,0 +1,13 @@
+program Valid
+  final int MAX = 3;
+  int counter;
+{
+  /* a block comment, accepted by the reference compiler */
+  void main()
+    int x, y;
+  {
+    x = 1;
+    y = x + MAX;
+    print(y);
+  }
+}

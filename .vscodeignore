@@ -12,3 +12,6 @@ src/**
 out/test/**
 out/**/*.map
 **/*.ts
+.vscode-test.mjs
+.vscode-test/**
+test-fixtures/**
