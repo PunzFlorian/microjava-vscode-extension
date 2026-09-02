@@ -8,7 +8,6 @@ import {
   InitializeResult,
   TextDocumentSyncKind,
   type DocumentDiagnosticReport,
-  CompletionItemKind,
   TextDocumentPositionParams,
   CompletionItem,
   DocumentSymbol,
@@ -21,16 +20,11 @@ import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
 import { MicroJavaLexer } from './antlr/MicroJavaLexer';
 import { MicroJavaParser } from './antlr/MicroJavaParser';
 import { SymbolCollector, SymbolNode, SymbolNodeKind } from './SymbolCollector';
+import { buildCompletions, Symbols } from './completions';
 
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
-
-interface Symbols {
-  variables: string[];
-  methods: string[];
-  classes: string[];
-}
 
 interface Analysis {
   version: number;
@@ -71,22 +65,6 @@ function toDocumentSymbol(node: SymbolNode): DocumentSymbol {
  * parse the whole file separately, so every keystroke cost two full parses.
  */
 const analysisCache = new Map<string, Analysis>();
-
-const KEYWORDS = [
-  'program',
-  'class',
-  'singleton',
-  'final',
-  'void',
-  'if',
-  'else',
-  'while',
-  'break',
-  'return',
-  'read',
-  'print',
-  'new'
-];
 
 /**
  * Collects lexer and parser errors as diagnostics. The lexer reports errors
@@ -215,46 +193,7 @@ connection.onCompletion(
       return [];
     }
 
-    const { symbols } = analyze(document);
-    const completions: CompletionItem[] = [];
-
-    symbols.classes.forEach(cls => {
-      completions.push({
-        label: cls,
-        kind: CompletionItemKind.Class,
-        detail: 'Class',
-        insertText: `${cls}()`,
-        insertTextFormat: 2,
-      });
-    });
-
-    symbols.methods.forEach(method => {
-      completions.push({
-        label: method,
-        kind: CompletionItemKind.Method,
-        detail: 'Method',
-        insertText: `${method}($0)`,
-        insertTextFormat: 2,
-      });
-    });
-
-    symbols.variables.forEach(variable => {
-      completions.push({
-        label: variable,
-        kind: CompletionItemKind.Variable,
-        detail: 'Variable'
-      });
-    });
-
-    KEYWORDS.forEach(keyword => {
-      completions.push({
-        label: keyword,
-        kind: CompletionItemKind.Keyword,
-        detail: 'Keyword'
-      });
-    });
-
-    return completions;
+    return buildCompletions(analyze(document).symbols);
   }
 );
 
