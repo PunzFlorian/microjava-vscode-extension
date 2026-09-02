@@ -18,6 +18,9 @@ coverage/
 .vscode/
 *.code-workspace
 
+# Claude Code session data
+.claude/
+
 # Logs
 *.log
 
@@ -50,3 +53,6 @@ coverage/
 
 # Optional: if you're using Webpack
 webpack.config.js
+
+# integration test artifacts
+test-fixtures/*.obj

@@ -2,6 +2,7 @@
   "name": "microjava-support",
   "displayName": "MicroJava Support",
   "description": "Support for MicroJava",
+  "publisher": "PunzFlorian",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.98.0"
@@ -9,7 +10,9 @@
   "categories": [
     "Programming Languages"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onLanguage:microjava"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
@@ -54,10 +57,14 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test",
-    "antlr4ts": "antlr4ts -visitor src/antlr/MicroJava.g4"
+    "test": "mocha",
+    "antlr4ts": "antlr4ts -visitor src/antlr/MicroJava.g4",
+    "test:integration": "vscode-test",
+    "pretest:integration": "npm run compile",
+    "test:all": "npm test && npm run test:integration"
   },
   "dependencies": {
+    "antlr4ts": "^0.5.0-alpha.4",
     "vscode-languageclient": "^9.0.1",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"
@@ -68,11 +75,11 @@
     "@types/vscode": "^1.98.0",
     "@typescript-eslint/eslint-plugin": "^8.25.0",
     "@typescript-eslint/parser": "^8.25.0",
-    "@vscode/test-cli": "^0.0.10",
-    "@vscode/test-electron": "^2.4.1",
-    "antlr4ts": "^0.5.0-alpha.4",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
     "antlr4ts-cli": "^0.5.0-alpha.4",
     "eslint": "^9.21.0",
+    "mocha": "^11.8.0",
     "typescript": "^5.7.3"
   }
 }

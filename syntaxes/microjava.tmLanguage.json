@@ -40,10 +40,7 @@
 		"comments": {
 			"patterns": [
 				{
-					"name": "comment.line.double-slash.microjava",
-					"match": "//.*"
-				},
-				{
+					"comment": "MicroJava has no // comments; highlighting them would claim the compiler accepts a construct it rejects.",
 					"name": "comment.block.microjava",
 					"begin": "/\\*",
 					"end": "\\*/"
