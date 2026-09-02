@@ -148,6 +148,21 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // Compiler diagnostics describe one particular compile of one particular file
+  // on disk, and VS Code does not move diagnostic ranges when the buffer is
+  // edited. So the first edit both invalidates them and starts pointing them at
+  // the wrong lines - drop them instead of leaving them until the next run.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeTextDocument(event => {
+      if (event.contentChanges.length === 0) {
+        return;
+      }
+      if (compilerDiagnostics.has(event.document.uri)) {
+        compilerDiagnostics.delete(event.document.uri);
+      }
+    })
+  );
+
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
       { language: 'microjava', scheme: 'file' },
