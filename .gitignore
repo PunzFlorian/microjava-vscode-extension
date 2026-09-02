@@ -56,3 +56,6 @@ webpack.config.js
 
 # integration test artifacts
 test-fixtures/*.obj
+
+# Bundled compiler, not distributed with the source
+MicroJava.jar

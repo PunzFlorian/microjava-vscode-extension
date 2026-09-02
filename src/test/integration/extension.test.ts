@@ -5,6 +5,7 @@ import {
   closeAllEditors,
   diagnosticsFrom,
   fixture,
+  jarIsPresent,
   openFixture,
   revertActiveEditor,
   waitFor
@@ -118,7 +119,11 @@ suite('MicroJava extension', () => {
     assert.ok(labels.includes('program'), 'keyword missing from completion');
   });
 
-  test('a semantic error fails the run and does not produce an .obj', async () => {
+  test('a semantic error fails the run and does not produce an .obj', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
     const document = await openFixture('SemanticError.mj');
     const objPath = fixture('SemanticError.obj').fsPath;
     fs.rmSync(objPath, { force: true });
@@ -144,7 +149,11 @@ suite('MicroJava extension', () => {
     );
   });
 
-  test('editing clears the compiler diagnostics', async () => {
+  test('editing clears the compiler diagnostics', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
     const document = await openFixture('SemanticError.mj');
 
     await vscode.commands.executeCommand('microjava.runFile');
@@ -164,7 +173,11 @@ suite('MicroJava extension', () => {
     await revertActiveEditor();
   });
 
-  test('a real course file compiles, runs and reports nothing', async () => {
+  test('a real course file compiles, runs and reports nothing', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
     // prims.mj comes from the course and the reference compiler accepts it, so
     // the whole path - activation, syntax tier, compile, run - has to stay quiet
     // on it. The strongest single end-to-end assertion in this suite.
@@ -182,7 +195,11 @@ suite('MicroJava extension', () => {
     );
   });
 
-  test('a valid file compiles and writes an .obj', async () => {
+  test('a valid file compiles and writes an .obj', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
     await openFixture('Valid.mj');
     const objPath = fixture('Valid.obj').fsPath;
     fs.rmSync(objPath, { force: true });

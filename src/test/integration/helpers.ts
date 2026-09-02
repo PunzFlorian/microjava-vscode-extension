@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
@@ -41,6 +42,18 @@ export async function openFixture(name: string): Promise<vscode.TextDocument> {
 
 export async function closeAllEditors(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+}
+
+/**
+ * The compiler jar is not part of the source tree, so the tests that actually
+ * compile something have to skip rather than fail when it is absent.
+ */
+export function jarIsPresent(extensionId: string): boolean {
+  const ext = vscode.extensions.getExtension(extensionId);
+  if (!ext) {
+    return false;
+  }
+  return fs.existsSync(path.join(ext.extensionPath, 'MicroJava.jar'));
 }
 
 /** Discards buffer edits so a fixture is never left modified on disk. */

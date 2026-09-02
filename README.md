@@ -21,8 +21,8 @@ the bundled reference compiler.
 
 ## Requirements
 
-A JDK on `PATH`. The extension ships `MicroJava.jar` (reference compiler and
-MicroJava VM) and invokes it as:
+A JDK on `PATH`, and `MicroJava.jar` (the reference compiler and MicroJava VM)
+placed in the extension root. It is invoked as:
 
 ```sh
 java -jar MicroJava.jar Program.mj      # compile: writes Program.obj
@@ -53,6 +53,10 @@ the highlighting nor the comment-toggle command offers it.
   no scope filtering.
 - Single-file. There is no cross-file resolution, and no go-to-definition,
   hover, or rename yet.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
 
 ## Development
 
