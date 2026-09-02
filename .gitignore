@@ -53,3 +53,6 @@ coverage/
 
 # Optional: if you're using Webpack
 webpack.config.js
+
+# integration test artifacts
+test-fixtures/*.obj
