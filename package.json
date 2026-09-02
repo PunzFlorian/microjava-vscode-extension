@@ -2,6 +2,7 @@
   "name": "microjava-support",
   "displayName": "MicroJava Support",
   "description": "Support for MicroJava",
+  "publisher": "PunzFlorian",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.98.0"
