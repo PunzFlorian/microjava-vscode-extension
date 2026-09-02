@@ -1,0 +1,24 @@
+program SumCalc
+    final int num = 10;
+    int total;
+{
+    void printSum(int n)
+        int[] numbers;
+        int i;
+    {
+        numbers = new int[n];
+        total = 0;
+        i = 0;
+        while(i < n) {
+            numbers[i] = i + 1;
+            total += numbers[i];
+            i++;
+        }
+        print(total);
+        print('\n');
+    }
+
+    void main () {
+        printSum(num);
+    }
+}

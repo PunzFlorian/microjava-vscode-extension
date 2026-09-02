@@ -21,7 +21,7 @@ suite('MicroJava extension', () => {
 
   suiteTeardown(async () => {
     await closeAllEditors();
-    for (const name of ['Valid.obj', 'SemanticError.obj', 'SyntaxError.obj']) {
+    for (const name of ['Valid.obj', 'SemanticError.obj', 'SyntaxError.obj', 'prims.obj', 'test.obj']) {
       fs.rmSync(fixture(name).fsPath, { force: true });
     }
   });
@@ -162,6 +162,24 @@ suite('MicroJava extension', () => {
 
     // Never save the edit: the fixture has to stay as it is on disk.
     await revertActiveEditor();
+  });
+
+  test('a real course file compiles, runs and reports nothing', async () => {
+    // prims.mj comes from the course and the reference compiler accepts it, so
+    // the whole path - activation, syntax tier, compile, run - has to stay quiet
+    // on it. The strongest single end-to-end assertion in this suite.
+    const document = await openFixture('prims.mj');
+    const objPath = fixture('prims.obj').fsPath;
+    fs.rmSync(objPath, { force: true });
+
+    await vscode.commands.executeCommand('microjava.runFile');
+    await waitFor('the .obj to be written', () => fs.existsSync(objPath));
+
+    assert.deepStrictEqual(
+      vscode.languages.getDiagnostics(document.uri).map(d => `${d.source}: ${d.message}`),
+      [],
+      'a valid course file was flagged by some tier'
+    );
   });
 
   test('a valid file compiles and writes an .obj', async () => {
