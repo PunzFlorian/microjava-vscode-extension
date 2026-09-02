@@ -13,6 +13,9 @@ the bundled reference compiler.
 - **Completion** for the classes, singletons, methods, globals, constants,
   fields, parameters and locals declared in the current file, plus the language
   keywords.
+- **Outline** — the breadcrumb bar, the Outline view and `Ctrl+Shift+O` list
+  classes and singletons with their fields, plus methods, globals and constants
+  with their types.
 - **Run button** — a CodeLens above `void main()` compiles the file and runs the
   resulting `.obj` on the MicroJava VM, streaming its output into the MicroJava
   output channel.
@@ -51,8 +54,12 @@ the highlighting nor the comment-toggle command offers it.
   a run, not on every keystroke.
 - Completion is flat: every name declared anywhere in the file is offered, with
   no scope filtering.
-- Single-file. There is no cross-file resolution, and no go-to-definition,
-  hover, or rename yet.
+- **No go-to-definition, references, hover or rename.** These need a name to be
+  resolved to one particular declaration, and resolution is the compiler's job -
+  the syntax tier deliberately asserts nothing about meaning. Without scope
+  resolution a jump would silently land on the wrong declaration whenever a local
+  shadows a global.
+- Single-file: there is no cross-file resolution.
 
 ## License
 
