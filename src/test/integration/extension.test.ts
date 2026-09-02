@@ -146,6 +146,36 @@ suite('MicroJava extension', () => {
     assert.ok(labels.includes('program'), 'keyword missing from completion');
   });
 
+  test('a class completes bare while a method completes as a call', async () => {
+    // MicroJava has no constructors, so `new Inner;` takes no argument list and
+    // a completion that inserted `Inner()` produced text that never parses.
+    const document = await openFixture('test.mj');
+
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      document.uri,
+      new vscode.Position(66, 8)
+    );
+
+    const inserted = (item: vscode.CompletionItem): string => {
+      const insert = item.insertText;
+      if (insert === undefined) {
+        return typeof item.label === 'string' ? item.label : item.label.label;
+      }
+      return typeof insert === 'string' ? insert : insert.value;
+    };
+    const find = (label: string) => {
+      const item = (list?.items ?? []).find(candidate =>
+        (typeof candidate.label === 'string' ? candidate.label : candidate.label.label) === label
+      );
+      assert.ok(item, `no completion offered for ${label}`);
+      return item;
+    };
+
+    assert.ok(!inserted(find('Inner')).includes('('), 'a class must be inserted bare');
+    assert.ok(inserted(find('Math')).includes('('), 'a method should still insert a call');
+  });
+
   test('a semantic error fails the run and does not produce an .obj', async function () {
     if (!jarIsPresent(EXTENSION_ID)) {
       return this.skip();

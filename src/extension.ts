@@ -11,10 +11,30 @@ import {
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./MicroJavaCodeLensProvider";
 import { CompilerError, errorCount, parseCompilerOutput } from "./compilerOutput";
+import { compilerJarCandidates, JAR_NAME } from "./compilerPath";
 
 let client: LanguageClient;
 let compilerDiagnostics: vscode.DiagnosticCollection;
 let outputChannel: vscode.OutputChannel;
+
+/**
+ * The jar is deliberately not shipped inside the .vsix, so it has to be located
+ * at run time. Returns the first candidate that exists, or the list that was
+ * searched so the error message can name it.
+ */
+function resolveCompilerJar(context: vscode.ExtensionContext): { jarPath: string } | { searched: string[] } {
+  const configured = vscode.workspace.getConfiguration('microjava').get<string>('compilerPath');
+  const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
+
+  const searched = compilerJarCandidates({
+    configured,
+    workspaceRoots,
+    extensionPath: context.extensionPath
+  });
+
+  const found = searched.find(candidate => fs.existsSync(candidate));
+  return found ? { jarPath: found } : { searched };
+}
 
 function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
   compilerDiagnostics.set(uri, errors.map(error => {
@@ -54,14 +74,22 @@ export function activate(context: vscode.ExtensionContext) {
     const fileBase = path.basename(filePath, '.mj');
     const objPath = path.join(fileDir, `${fileBase}.obj`);
 
-    // The file on disk is MicroJava.jar. A lower-case spelling here works on
-    // case-insensitive file systems (macOS, Windows) and fails on Linux.
-    const jarPath = path.join(context.extensionPath, 'MicroJava.jar');
+    // The file on disk is MicroJava.jar. A lower-case spelling anywhere here
+    // works on case-insensitive file systems (macOS, Windows) and fails on Linux.
+    const resolved = resolveCompilerJar(context);
 
-    if (!fs.existsSync(jarPath)) {
-      vscode.window.showErrorMessage(`Could not find MicroJava.jar at ${jarPath}`);
+    if ('searched' in resolved) {
+      outputChannel.show(true);
+      outputChannel.appendLine(`Could not find ${JAR_NAME}. Looked in:`);
+      resolved.searched.forEach(candidate => outputChannel.appendLine(`  ${candidate}`));
+      outputChannel.appendLine(`Put ${JAR_NAME} in the workspace folder, or set "microjava.compilerPath".`);
+      vscode.window.showErrorMessage(
+        `Could not find ${JAR_NAME}. Put it in the workspace folder or set "microjava.compilerPath". See output for the paths searched.`
+      );
       return;
     }
+
+    const { jarPath } = resolved;
 
     outputChannel.clear();
     outputChannel.show(true);
