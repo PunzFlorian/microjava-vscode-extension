@@ -7,6 +7,10 @@
   "engines": {
     "vscode": "^1.98.0"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PunzFlorian/microjava-vscode-extension.git"
+  },
   "categories": [
     "Programming Languages"
   ],
@@ -41,6 +45,16 @@
         "title": "Run MicroJava File"
       }
     ],
+    "configuration": {
+      "title": "MicroJava",
+      "properties": {
+        "microjava.compilerPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to the MicroJava compiler: either `MicroJava.jar` itself or a directory containing it. A relative path resolves against the first workspace folder. When empty, the extension looks for `MicroJava.jar` in the workspace folders and then next to the extension itself."
+        }
+      }
+    },
     "menus": {
       "editor/context": [
         {

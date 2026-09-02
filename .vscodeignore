@@ -15,3 +15,8 @@ out/**/*.map
 .vscode-test.mjs
 .vscode-test/**
 test-fixtures/**
+
+# The compiler jar is the institute's, mixed with Javassist and Gson and with no
+# license file, so it is not ours to redistribute. It is resolved at run time
+# instead - see compilerPath.ts and the microjava.compilerPath setting.
+MicroJava.jar
