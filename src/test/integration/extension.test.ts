@@ -98,6 +98,33 @@ suite('MicroJava extension', () => {
     assert.strictEqual(lenses[0].range.start.line, 5);
   });
 
+  test('provides an outline', async () => {
+    const document = await openFixture('test.mj');
+
+    let symbols: vscode.DocumentSymbol[] | undefined;
+    await waitFor('document symbols', async () => {
+      symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+        'vscode.executeDocumentSymbolProvider',
+        document.uri
+      );
+      return symbols !== undefined && symbols.length > 0;
+    });
+
+    assert.ok(symbols);
+    const [inner] = symbols;
+    assert.strictEqual(inner.name, 'Inner');
+    assert.strictEqual(inner.kind, vscode.SymbolKind.Class);
+    assert.deepStrictEqual(inner.children.map(c => c.name), ['i', 'a', 'ch']);
+
+    const methods = symbols.filter(s => s.kind === vscode.SymbolKind.Method);
+    assert.deepStrictEqual(
+      methods.map(m => m.name),
+      ['Func', 'Math', 'Structs', 'Call', 'main']
+    );
+    // Method locals stay out; `arr` here is the global, not Math()'s local.
+    assert.ok(!methods.some(m => m.children.length > 0), 'locals leaked into the outline');
+  });
+
   test('completion offers declared names and keywords', async () => {
     const document = await openFixture('Valid.mj');
 

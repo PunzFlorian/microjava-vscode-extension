@@ -10,7 +10,9 @@ import {
   type DocumentDiagnosticReport,
   CompletionItemKind,
   TextDocumentPositionParams,
-  CompletionItem
+  CompletionItem,
+  DocumentSymbol,
+  SymbolKind
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -18,7 +20,7 @@ import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
 import { MicroJavaLexer } from './antlr/MicroJavaLexer';
 import { MicroJavaParser } from './antlr/MicroJavaParser';
-import { SymbolCollector } from './SymbolCollector';
+import { SymbolCollector, SymbolNode, SymbolNodeKind } from './SymbolCollector';
 
 
 const connection = createConnection(ProposedFeatures.all);
@@ -34,6 +36,34 @@ interface Analysis {
   version: number;
   diagnostics: Diagnostic[];
   symbols: Symbols;
+  documentSymbols: DocumentSymbol[];
+}
+
+/**
+ * The outline comes from the ANTLR tier because it is *structure*: it has to be
+ * available while the file is half-written and with no compiler configured. What
+ * a name means - which declaration it resolves to, what type it has - is a
+ * question for the compiler tier, which is why there is no definition or hover
+ * provider here.
+ */
+const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
+  class: SymbolKind.Class,
+  singleton: SymbolKind.Object,
+  method: SymbolKind.Method,
+  field: SymbolKind.Field,
+  constant: SymbolKind.Constant,
+  variable: SymbolKind.Variable
+};
+
+function toDocumentSymbol(node: SymbolNode): DocumentSymbol {
+  return {
+    name: node.name,
+    detail: node.detail,
+    kind: SYMBOL_KINDS[node.kind],
+    range: node.range,
+    selectionRange: node.selectionRange,
+    children: node.children.map(toDocumentSymbol)
+  };
 }
 
 /**
@@ -129,7 +159,8 @@ function analyze(document: TextDocument): Analysis {
       variables: collector.variables,
       methods: collector.methods,
       classes: collector.classes
-    }
+    },
+    documentSymbols: collector.documentSymbols.map(toDocumentSymbol)
   };
 
   analysisCache.set(document.uri, analysis);
@@ -144,6 +175,7 @@ connection.onInitialize((_params: InitializeParams): InitializeResult => {
         interFileDependencies: false,
         workspaceDiagnostics: false
       },
+      documentSymbolProvider: true,
       completionProvider: {
         resolveProvider: false,
         // Identifier characters are not trigger characters: VS Code already
@@ -165,6 +197,11 @@ connection.languages.diagnostics.on(async (params) => {
   }
 
   return { kind: 'full', items: [] };
+});
+
+connection.onDocumentSymbol(params => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? analyze(document).documentSymbols : [];
 });
 
 documents.onDidClose(event => {
