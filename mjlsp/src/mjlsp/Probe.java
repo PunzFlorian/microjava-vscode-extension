@@ -50,7 +50,8 @@ final class Probe {
             "javassist", "javassist/ClassPool.class",
             "gson", "com/google/gson/Gson.class");
 
-    static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion) {
+    static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
+            Pipeline deepProbe) {
         List<String> warnings = new ArrayList<>();
 
         Map<String, Object> adapter = new LinkedHashMap<>();
@@ -114,10 +115,15 @@ final class Probe {
             }
         }
 
-        // Both of these need a real load and a real parse - see the class comment.
+        // Both of these need a real load and a real parse - see the class
+        // comment - so they stay null unless the caller asked for a deep probe.
         Map<String, Object> tracing = new LinkedHashMap<>();
-        tracing.put("parserLoads", null);
-        tracing.put("traceNonEmpty", null);
+        if (deepProbe == null) {
+            tracing.put("parserLoads", null);
+            tracing.put("traceNonEmpty", null);
+        } else {
+            tracing.putAll(deepProbe.tracingChecks());
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("adapter", adapter);

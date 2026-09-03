@@ -5,11 +5,13 @@ import * as path from 'path';
 
 import { AdapterConnection } from '../../adapter/connection';
 import {
+  AnalyzeResult,
   isProtocolCompatible,
   LogNotification,
   missingEssentials,
   PROTOCOL_VERSION,
-  ProbeResult
+  ProbeResult,
+  SymbolInfo
 } from '../../adapter/protocol';
 
 // out/test/unit/adapter.test.js -> the repository root.
@@ -106,13 +108,24 @@ suite('mjlsp adapter', () => {
     assert.strictEqual(probe.adapter.protocol, PROTOCOL_VERSION);
   });
 
-  test('mj/analyze is declared but refused until it is implemented', async function () {
+  test('mj/analyze without a source is refused as bad parameters', async function () {
     this.timeout(20000);
     await assert.rejects(
-      () => adapter!.request('mj/analyze', { path: 'x.mj', source: '' }),
-      (error: { message?: string }) => /not implemented/.test(error.message ?? ''),
-      'expected mj/analyze to refuse explicitly rather than hang or answer'
+      () => adapter!.request('mj/analyze', { path: 'x.mj' }),
+      (error: { code?: number }) => error.code === -32602,
+      'expected JSON-RPC invalid-params, not a crash and not an empty answer'
     );
+  });
+
+  test('a deep probe measures both tracing checks', async function () {
+    this.timeout(20000);
+    const probe = await adapter!.probe(true);
+
+    // The reference compiler must pass both: the parser loads, and parsing a
+    // known-good program actually yields trace entries.
+    assert.strictEqual(probe.tracing.parserLoads, true, probe.tracing.detail);
+    assert.strictEqual(probe.tracing.traceNonEmpty, true, probe.tracing.detail);
+    assert.ok((probe.tracing.traceEntries ?? 0) > 0, 'expected a non-empty trace');
   });
 
   test('nothing is written to stderr in a clean session', function () {
