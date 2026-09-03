@@ -10,6 +10,8 @@ import {
 import {
     AdapterMethod,
     AdapterNotification,
+    AnalyzeParams,
+    AnalyzeResult,
     LogNotification,
     ProbeResult,
     StatusNotification,
@@ -117,8 +119,30 @@ export class AdapterConnection {
         return this.connection.sendRequest<T>(method, params ?? {});
     }
 
-    probe(): Promise<ProbeResult> {
-        return this.request<ProbeResult>(AdapterMethod.probe);
+    /**
+     * Describes the adapter and its compiler.
+     *
+     * A deep probe additionally loads the parser and parses a fixture, which
+     * fills in the two tracing checks - and is not side-effect free: the
+     * parser ends up instrumented and frozen in the compiler's shared
+     * ClassPool. That is what this process exists for, but it is why the
+     * shallow probe is the default.
+     */
+    probe(deep = false): Promise<ProbeResult> {
+        return this.request<ProbeResult>(AdapterMethod.probe, { deep });
+    }
+
+    analyze(params: AnalyzeParams): Promise<AnalyzeResult> {
+        return this.request<AnalyzeResult>(AdapterMethod.analyze, params);
+    }
+
+    /**
+     * Drops the compiler's class loader so the next analysis picks up a
+     * recompile - a student rebuilding their compiler in their IDE while the
+     * editor stays open.
+     */
+    recycle(): Promise<void> {
+        return this.request<void>(AdapterMethod.recycle);
     }
 
     /**

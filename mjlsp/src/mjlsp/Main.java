@@ -31,6 +31,7 @@ public final class Main {
 
     private final Rpc.Channel channel;
     private final String compilerPath;
+    private final Pipeline pipeline = new Pipeline();
     private boolean running = true;
 
     private Main(Rpc.Channel channel, String compilerPath) {
@@ -117,6 +118,9 @@ public final class Main {
         } catch (UnsupportedOperationException e) {
             reply(message, () -> Rpc.error(message.id, Rpc.METHOD_NOT_FOUND, e.getMessage(), null));
             return;
+        } catch (InvalidParams e) {
+            reply(message, () -> Rpc.error(message.id, Rpc.INVALID_PARAMS, e.getMessage(), null));
+            return;
         } catch (Throwable t) {
             // Deliberately Throwable: a StackOverflowError out of the compiler
             // must not take the adapter down with it. Recovering from an Error
@@ -145,14 +149,43 @@ public final class Main {
         String get();
     }
 
+    /** Thrown when a request's parameters cannot be used. */
+    private static final class InvalidParams extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        InvalidParams(String message) {
+            super(message);
+        }
+    }
+
     private Object dispatch(Rpc.Incoming message) {
         switch (message.method) {
-            case "mj/probe":
-                return Probe.run(compilerPath, VERSION, PROTOCOL_VERSION);
+            case "mj/probe": {
+                // A deep probe loads the parser and parses a fixture, so it is
+                // not side-effect free: the parser ends up instrumented and
+                // frozen in the shared ClassPool. That is what this process is
+                // for, but it is why shallow is the default.
+                boolean deep = Boolean.TRUE.equals(message.params.get("deep"));
+                return Probe.run(compilerPath, VERSION, PROTOCOL_VERSION,
+                        deep ? pipeline : null);
+            }
 
-            case "mj/analyze":
-                throw new UnsupportedOperationException(
-                        "mj/analyze is declared but not implemented yet");
+            case "mj/analyze": {
+                String source = Json.asString(message.params.get("source"));
+                if (source == null) {
+                    throw new InvalidParams("mj/analyze needs a `source` string;"
+                            + " the buffer is analysed, never the file on disk");
+                }
+                String path = Json.asString(message.params.get("path"));
+                return pipeline.analyze(path == null ? "<buffer>" : path, source);
+            }
+
+            case "mj/recycle":
+                // Drops the class loader so the next request picks up a
+                // recompiled compiler. The supervisor calls this when it sees
+                // the student's classes change on disk.
+                pipeline.recycle();
+                return null;
 
             case "mj/shutdown":
                 running = false;

@@ -5,11 +5,13 @@ import * as path from 'path';
 
 import { AdapterConnection } from '../../adapter/connection';
 import {
+  AnalyzeResult,
   isProtocolCompatible,
   LogNotification,
   missingEssentials,
   PROTOCOL_VERSION,
-  ProbeResult
+  ProbeResult,
+  SymbolInfo
 } from '../../adapter/protocol';
 
 // out/test/unit/adapter.test.js -> the repository root.
@@ -106,13 +108,24 @@ suite('mjlsp adapter', () => {
     assert.strictEqual(probe.adapter.protocol, PROTOCOL_VERSION);
   });
 
-  test('mj/analyze is declared but refused until it is implemented', async function () {
+  test('mj/analyze without a source is refused as bad parameters', async function () {
     this.timeout(20000);
     await assert.rejects(
-      () => adapter!.request('mj/analyze', { path: 'x.mj', source: '' }),
-      (error: { message?: string }) => /not implemented/.test(error.message ?? ''),
-      'expected mj/analyze to refuse explicitly rather than hang or answer'
+      () => adapter!.request('mj/analyze', { path: 'x.mj' }),
+      (error: { code?: number }) => error.code === -32602,
+      'expected JSON-RPC invalid-params, not a crash and not an empty answer'
     );
+  });
+
+  test('a deep probe measures both tracing checks', async function () {
+    this.timeout(20000);
+    const probe = await adapter!.probe(true);
+
+    // The reference compiler must pass both: the parser loads, and parsing a
+    // known-good program actually yields trace entries.
+    assert.strictEqual(probe.tracing.parserLoads, true, probe.tracing.detail);
+    assert.strictEqual(probe.tracing.traceNonEmpty, true, probe.tracing.detail);
+    assert.ok((probe.tracing.traceEntries ?? 0) > 0, 'expected a non-empty trace');
   });
 
   test('nothing is written to stderr in a clean session', function () {
@@ -141,5 +154,173 @@ suite('mjlsp adapter, misconfigured', () => {
     } finally {
       await adapter.shutdown();
     }
+  });
+});
+
+suite('mjlsp analyze', () => {
+
+  let adapter: AdapterConnection | undefined;
+
+  function fixture(name: string): string {
+    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
+  }
+
+  suiteSetup(function () {
+    if (!canRun) {
+      this.skip();
+    }
+    this.timeout(20000);
+    adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: COMPILER_JAR
+    });
+  });
+
+  suiteTeardown(async function () {
+    this.timeout(10000);
+    await adapter?.shutdown();
+  });
+
+  test('a valid course program analyses clean, with a trace and a symbol table', async function () {
+    this.timeout(20000);
+    const result: AnalyzeResult = await adapter!.analyze({
+      path: 'test.mj',
+      source: fixture('test.mj')
+    });
+
+    assert.deepStrictEqual(result.errors, []);
+    assert.strictEqual(result.errorCount, 0);
+    assert.ok(result.tokens.length > 100, `expected a token stream, got ${result.tokens.length}`);
+    assert.ok(result.trace.length > 100, `expected a trace, got ${result.trace.length}`);
+    assert.strictEqual(result.symtab.program?.kind, 'Prog');
+    assert.deepStrictEqual(result.messageWarnings, []);
+  });
+
+  test('the trace arrives as structured entries linked by `in`, not by a parent pointer', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({ path: 'Valid.mj', source: fixture('Valid.mj') });
+
+    const byName = new Map(result.trace.map((entry) => [entry.name, entry]));
+    const roots = result.trace.filter((entry) => entry.in === null || entry.in === undefined);
+    assert.ok(roots.length > 0, 'expected at least one entry with no enclosing rule');
+
+    // Every `in` must name an entry that is actually present, or the tree
+    // cannot be rebuilt on this side - which is the whole point of using `in`.
+    const dangling = result.trace.filter((entry) => entry.in && !byName.has(entry.in));
+    assert.deepStrictEqual(dangling.map((entry) => entry.name), []);
+
+    // Enter and exit come in pairs on a parse the reference compiler completes.
+    const enters = result.trace.filter((entry) => entry.operation === 'enter').length;
+    const exits = result.trace.filter((entry) => entry.operation === 'exit').length;
+    assert.strictEqual(enters, exits, 'expected a balanced trace on a clean parse');
+  });
+
+  test('a semantic error is reported with its enum code and position', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({
+      path: 'SemanticError.mj',
+      source: fixture('SemanticError.mj')
+    });
+
+    assert.strictEqual(result.errorCount, 1);
+    const [error] = result.errors;
+    assert.strictEqual(error.code, 'NOT_FOUND');
+    assert.strictEqual(error.argument, 'undefinedVar');
+    assert.strictEqual(error.line, 6);
+    assert.ok(error.message.includes('undefinedVar'), error.message);
+  });
+
+  test('a syntax error is reported, and the trace still describes the parse', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({
+      path: 'SyntaxError.mj',
+      source: fixture('SyntaxError.mj')
+    });
+
+    assert.ok(result.errorCount > 0, 'a missing semicolon must be reported');
+    assert.ok(
+      result.errors.some((error) => error.code === 'TOKEN_EXPECTED'),
+      JSON.stringify(result.errors)
+    );
+    assert.ok(result.trace.length > 0, 'a failed parse still produces a trace');
+  });
+
+  test('a lexical error is reported, which the trace alone could never show', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({
+      path: 'Lexical.mj',
+      // Only ssw.mj.impl.Parser is instrumented, so Scanner.error never
+      // reaches the trace. This is why diagnostics come from Errors.
+      source: 'program P int i; { void main ( ) { i = 99999999999; } }'
+    });
+
+    assert.ok(
+      result.errors.some((error) => error.code === 'BIG_NUM'),
+      JSON.stringify(result.errors)
+    );
+  });
+
+  test('the symbol table nests fields, parameters and locals, and hides <clinit>', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') });
+
+    const globals = result.symtab.program?.members ?? [];
+    const names = globals.map((symbol) => symbol.name);
+    assert.ok(!names.includes('<clinit>'), 'the synthetic initialiser must not be a symbol');
+    assert.ok(result.symtab.predeclared.includes('int'), result.symtab.predeclared.join(', '));
+
+    const inner = globals.find((symbol) => symbol.name === 'Inner');
+    assert.strictEqual(inner?.kind, 'Type');
+    const fieldTypes = (inner?.members ?? []).map((field) => `${field.name}: ${field.type}`);
+    assert.deepStrictEqual(fieldTypes, ['i: int', 'a: char[]', 'ch: char']);
+
+    // A method carries its parameters and its locals in one list, parameters
+    // first, because MicroJava has no block-level scope.
+    const method = globals.find(
+      (symbol): symbol is SymbolInfo => symbol.kind === 'Meth' && (symbol.parameterCount ?? 0) > 0
+    );
+    if (method) {
+      const parameters = (method.members ?? []).filter((member) => member.parameter === true);
+      assert.strictEqual(parameters.length, method.parameterCount);
+    }
+  });
+
+  test('a self-referential class does not take the adapter down', async function () {
+    this.timeout(20000);
+    // Struct.toString() recurses forever on this shape, so the adapter must
+    // never call it. It is the canonical linked list.
+    const result = await adapter!.analyze({
+      path: 'SelfRef.mj',
+      source: 'program P class Node { int val; Node next; } { void main ( ) { } }'
+    });
+
+    const node = (result.symtab.program?.members ?? []).find((symbol) => symbol.name === 'Node');
+    const next = (node?.members ?? []).find((field) => field.name === 'next');
+    assert.strictEqual(next?.type, 'Node');
+  });
+
+  test('the same adapter answers repeatedly, with no state carried between parses', async function () {
+    this.timeout(20000);
+    const first = await adapter!.analyze({ path: 'prims.mj', source: fixture('prims.mj') });
+    const second = await adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') });
+    const third = await adapter!.analyze({ path: 'prims.mj', source: fixture('prims.mj') });
+
+    assert.strictEqual(first.errorCount, 0);
+    assert.strictEqual(second.errorCount, 0);
+    assert.strictEqual(third.errorCount, 0);
+    // Recorder.reset() is injected into parse(), so an interleaved compile
+    // must reproduce the first trace exactly rather than accumulate.
+    assert.strictEqual(third.trace.length, first.trace.length);
+    assert.notStrictEqual(second.trace.length, first.trace.length);
+  });
+
+  test('recycling the class loader leaves the adapter usable', async function () {
+    this.timeout(20000);
+    const before = await adapter!.analyze({ path: 'Valid.mj', source: fixture('Valid.mj') });
+    await adapter!.recycle();
+    const after = await adapter!.analyze({ path: 'Valid.mj', source: fixture('Valid.mj') });
+
+    assert.strictEqual(after.errorCount, before.errorCount);
+    assert.strictEqual(after.trace.length, before.trace.length);
   });
 });
