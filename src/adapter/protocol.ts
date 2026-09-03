@@ -17,6 +17,7 @@ export const PROTOCOL_VERSION = 1;
 export const AdapterMethod = {
     probe: 'mj/probe',
     analyze: 'mj/analyze',
+    recycle: 'mj/recycle',
     shutdown: 'mj/shutdown',
 } as const;
 
@@ -59,8 +60,130 @@ export interface ProbeResult {
      * field makes the parser fail to load at all, while a lower-case rule
      * method loads cleanly and produces an empty trace - silently.
      */
-    tracing: { parserLoads: boolean | null; traceNonEmpty: boolean | null };
+    tracing: {
+        parserLoads: boolean | null;
+        traceNonEmpty: boolean | null;
+        /** Present after a deep probe. */
+        traceEntries?: number;
+        /** Why a check failed, when one did. */
+        detail?: string;
+    };
     warnings: string[];
+}
+
+/** One error, as the compiler reported it. */
+export interface CompilerDiagnostic {
+    /** 1-based, as the compiler counts. */
+    line: number;
+    col: number;
+    /** The formatted text, exactly as the compiler produced it. */
+    message: string;
+    /**
+     * The `Errors.Message` enum name, recovered from the text.
+     *
+     * Null when no message pattern matched - the error is still real and must
+     * still be shown; only its classification is missing.
+     */
+    code: string | null;
+    /** The one argument the message interpolated, when it takes one. */
+    argument: string | null;
+}
+
+export interface TokenInfo {
+    /** The enum constant's name: `ident`, `lbrace`, `eof`. */
+    kind: string;
+    /** The kind's label: `ident` labels as "identifier". Not the same string. */
+    label: string;
+    line: number;
+    col: number;
+    /**
+     * Literally `"none"` for punctuation, and null on a token the scanner
+     * rejected. Switch on `kind`; do not read this to decide what a token is.
+     */
+    val: string | null;
+    numVal: number;
+}
+
+export type SymbolKind = 'Con' | 'Var' | 'Type' | 'Meth' | 'Prog';
+
+/**
+ * One entry of the compiler's symbol table.
+ *
+ * Carries no position: an `Obj` has none, and inventing one would be worse
+ * than omitting it. Positions come from joining this against the trace.
+ */
+export interface SymbolInfo {
+    name: string;
+    kind: SymbolKind;
+    type: string | null;
+    level: number;
+    /** Constants only. */
+    value?: number;
+    /** Variables only. */
+    adr?: number;
+    /** Set on a method's first `parameterCount` members. */
+    parameter?: boolean;
+    /** Methods only. */
+    parameterCount?: number;
+    /** A program's globals, a class's fields, a method's parameters+locals. */
+    members?: SymbolInfo[];
+}
+
+export interface Symtab {
+    /** The compiler's own names: int, char, null, chr, ord, len. */
+    predeclared: string[];
+    /** Null when the parse never got as far as `program <ident>`. */
+    program: SymbolInfo | null;
+}
+
+/** A token as the recorder serialised it - not the same shape as TokenInfo. */
+export interface TraceToken {
+    kind: string;
+    line: number;
+    col: number;
+    numVal: number;
+    val: string;
+}
+
+/**
+ * One recorder entry.
+ *
+ * The tree link is `in`, not a parent pointer: `parent` is transient and does
+ * not survive serialisation, while `name` is uniquified (`Statement$7`) and
+ * `in` holds the enclosing entry's unique name. A rule's inclusive span ends
+ * at its exit entry's `token`; `laToken` is the next *unconsumed* token, so
+ * using it as the end overshoots by one token.
+ */
+export interface TraceEntry {
+    in: string | null;
+    name: string;
+    params?: Record<string, string>;
+    type: 'check' | 'error' | 'scan' | 'custom' | 'recover';
+    operation: 'enter' | 'exit';
+    laToken: TraceToken | null;
+    token: TraceToken | null;
+}
+
+export interface AnalyzeResult {
+    path: string;
+    errors: CompilerDiagnostic[];
+    /**
+     * The compiler's own count, which is authoritative over `errors.length`
+     * only in the sense that both come from the same list - it is reported
+     * separately so a mismatch is visible rather than assumed away.
+     */
+    errorCount: number;
+    tokens: TokenInfo[];
+    /**
+     * Every rule, check, scan, error and recovery the parser went through -
+     * including errors that `errDist` suppressed and the compiler never
+     * printed. **Not a diagnostic source**; use `errors` for that.
+     */
+    trace: TraceEntry[];
+    symtab: Symtab;
+    /** Ambiguities hit while classifying errors. Normally empty. */
+    messageWarnings: string[];
+    timings: { parseMs: number; totalMs: number };
 }
 
 export interface AnalyzeParams {
