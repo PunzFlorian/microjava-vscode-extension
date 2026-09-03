@@ -77,7 +77,8 @@
     "pretest:integration": "npm run compile",
     "test:all": "npm test && npm run test:java && npm run test:integration",
     "build:java": "javac --release 17 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src mjlsp/src/mjlsp/Main.java mjlsp/src/mjlsp/SelfTest.java mjlsp/src/mjlsp/CompilerSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
-    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.CompilerSelfTest"
+    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.CompilerSelfTest",
+    "record:goldens": "npm run compile && node out/tools/recordGoldens.js"
   },
   "dependencies": {
     "antlr4ts": "^0.5.0-alpha.4",
