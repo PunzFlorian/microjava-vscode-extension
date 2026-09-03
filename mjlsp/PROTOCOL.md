@@ -163,11 +163,23 @@ recovery. That pass's own errors are discarded; reporting a lexical error twice
 would be worse than not having the pass.
 
 **`trace` is spliced in verbatim**, serialised by the Gson inside the compiler
-jar and never re-marshalled here. Consumers should know three things about it:
-the tree link is `in` (the enclosing entry's uniquified `name`) because `parent`
-is transient and does not survive serialisation; a rule's inclusive span ends at
-its exit entry's `token`, since `laToken` is the next *unconsumed* token; and
-`val` is literally `"none"` for punctuation, so switch on `kind`.
+jar and never re-marshalled here. Consumers should know five things about it:
+
+- The tree link is `in` — the enclosing entry's uniquified `name` — because
+  `parent` is transient and does not survive serialisation. A root entry has no
+  `in` key at all, since Gson omits nulls.
+- A rule's inclusive span ends at its exit entry's `token`, because `laToken` is
+  the next *unconsumed* token.
+- **`token` is the last token consumed anywhere, not by that rule.** A rule that
+  matches nothing therefore reports an end *before* its own start: `CheckInc`
+  runs on every assignment to see whether a `++` follows, and on `i++` it starts
+  at the `++` and inherits the `i` before it as its end. Treat an inverted span
+  as no span; it is normal, not damage.
+- `val` is literally `"none"` for punctuation, so switch on `kind`.
+- **The key order inside `params` is not stable.** It crosses the wire in
+  whatever order the compiler's own map iterated, so an `error` entry's
+  `{type, message}` arrives either way round between two parses of the same
+  file. Nothing may compare, hash or diff trace JSON bytewise.
 
 **`symtab` carries no positions.** An `Obj` has none. Positions come from
 joining the trace against this table, which happens on the client side. The
