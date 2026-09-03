@@ -9,6 +9,9 @@ tsconfig.json
 notes.txt
 vsc-extension-quickstart.md
 src/**
+mjlsp/src/**
+mjlsp/out/**
+mjlsp/PROTOCOL.md
 out/test/**
 out/**/*.map
 **/*.ts

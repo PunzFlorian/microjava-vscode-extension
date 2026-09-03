@@ -59,3 +59,7 @@ test-fixtures/*.obj
 
 # Bundled compiler, not distributed with the source
 MicroJava.jar
+
+# Java adapter build output
+mjlsp/out/
+mjlsp/mjlsp.jar
