@@ -57,8 +57,16 @@ namespace that is not assignment-compatible with the adapter's own. A bare JDK
 
 ### `mj/probe`
 
-No parameters. Describes the adapter and the configured compiler without
-running any of it.
+```jsonc
+{ "deep": false }   // optional, default false
+```
+
+Describes the adapter and the configured compiler. A **shallow** probe (the
+default) runs none of it. A **deep** probe additionally loads the parser and
+parses a fixture to fill in the two tracing checks below - and is *not*
+side-effect free: the parser ends up instrumented and frozen in the compiler's
+shared `ClassPool`. That is what this process exists for, but it is why shallow
+is the default.
 
 ```jsonc
 {
@@ -82,17 +90,18 @@ disk and never loads a class. A probe that loaded `ssw.mj.impl.Parser` eagerly
 would instrument it and freeze it in the shared `ClassPool`, deciding the
 outcome of the compile it is supposed to be describing.
 
-`tracing` therefore holds the two checks the probe cannot yet make, and they
-are `null` — not `false` — until it can, so that *unknown* is never mistaken
-for *this compiler cannot trace*:
+A shallow probe leaves `tracing` as `null` - not `false` - so that *unknown* is
+never mistaken for *this compiler cannot trace*. A deep probe replaces them with
+measurements, and adds `traceEntries` and, on failure, a `detail` explaining
+what to look at. The two checks fail differently, which is why both exist:
 
 | Check | Fails how | Needs |
 |---|---|---|
 | `parserLoads` | **Loudly.** A renamed `t`/`la` field is `CannotCompileException: [source error] no such field: t` | a real load |
 | `traceNonEmpty` | **Silently.** A rule method named `program()` instead of `Program()` loads clean, has `__recorder__`, and traces nothing — the loader detects rules by `Character.isUpperCase(name.charAt(0))` | a real parse of a known-good fixture |
 
-Checking only the first reports full tracing support on a parser that will
-never produce a tree, which is why both are named here before either exists.
+Checking only the first reports full tracing support on a parser that will never
+produce a tree.
 
 ### `mj/analyze`
 
@@ -100,22 +109,82 @@ never produce a tree, which is why both are named here before either exists.
 { "path": "Test.mj", "source": "program Test { … }" }
 ```
 
-Analyses the buffer, not the file on disk. **Declared but not implemented**: it
-currently fails with `-32803` and a message saying so, rather than being absent
-(a typo'd method name must stay distinguishable from a method that is coming).
+Analyses the buffer, never the file on disk. `path` is only a label for
+messages and defaults to `<buffer>`; a missing `source` is `-32602`.
 
-Its result carries `errors[]`, `tokens[]`, `trace` and `symtab`. Two decisions
-about it are already fixed and should not be relitigated when it lands:
+```jsonc
+{
+  "path": "Test.mj",
+  "errors": [
+    { "line": 6, "col": 9, "message": "undefinedVar not found",
+      "code": "NOT_FOUND", "argument": "undefinedVar" }
+  ],
+  "errorCount": 1,
+  "tokens": [
+    { "kind": "ident", "label": "identifier", "line": 1, "col": 9,
+      "val": "Test", "numVal": 0 }
+  ],
+  "trace": [
+    { "in": "Program$1", "name": "check$3", "params": { "expected": "identifier" },
+      "type": "check", "operation": "exit",
+      "laToken": { "kind": "lbrace", "line": 1, "col": 14, "numVal": 0, "val": "none" },
+      "token":   { "kind": "ident",  "line": 1, "col": 9,  "numVal": 0, "val": "Test" } }
+  ],
+  "symtab": {
+    "predeclared": ["int", "char", "null", "chr", "ord", "len"],
+    "program": { "name": "Test", "kind": "Prog", "type": null, "level": 0,
+                 "members": [ /* SymbolInfo */ ] }
+  },
+  "messageWarnings": [],
+  "timings": { "parseMs": 3.1, "totalMs": 5.4 }
+}
+```
 
-- **`errors[]` comes from `Errors.getErrors()` alone**, with the `Message` enum
-  code recovered from the formatted text by a reflected `MessageFormat`
-  skeleton map. The trace is *not* a diagnostic source: it never sees a lexical
-  error (only `ssw.mj.impl.Parser` is instrumented, so `Scanner.error` is
-  invisible to it) and it carries `errDist`-suppressed errors the compiler never
-  reported.
-- **`trace` crosses the wire as a pre-serialised JSON fragment**, produced by
-  the Gson instance inside the compiler jar and spliced in verbatim. It is
-  never re-marshalled by the adapter's own writer.
+**`errors` comes from `Errors.getErrors()` alone.** The trace is not a
+diagnostic source: only `ssw.mj.impl.Parser` is instrumented, so `Scanner.error`
+is invisible to it and every lexical error would be lost, while it *also*
+carries errors that `errDist` suppressed and the compiler never printed.
+
+**`code` is recovered from the formatted text**, because `Errors` retains only
+pre-formatted strings - `"-- line {l} col {c}: " + msg.format(params)` - with no
+structured accessor and no enum. Each `Message` is rendered once with a sentinel
+argument to derive a literal skeleton, which becomes an anchored regex; letting
+`MessageFormat` render handles its `''` escaping for free. When several patterns
+match, **fewest captured characters wins** - load-bearing, not a tiebreak:
+`INVALID_FACT` and `INVALID_STAT` are literal strings ending in "expected", so
+`TOKEN_EXPECTED`'s `^(.+?) expected$` matches them too, capturing 48 characters
+against 0. The map is rebuilt by reflection at startup, so a message reworded
+next year needs no code change. `code` is null when nothing matched - the error
+is still real and still shown, only unclassified.
+
+**`tokens` is a second scanner pass, not a reading of the trace.** The trace
+holds only what the *parser* consumed, so it has gaps after a panic-mode
+recovery. That pass's own errors are discarded; reporting a lexical error twice
+would be worse than not having the pass.
+
+**`trace` is spliced in verbatim**, serialised by the Gson inside the compiler
+jar and never re-marshalled here. Consumers should know three things about it:
+the tree link is `in` (the enclosing entry's uniquified `name`) because `parent`
+is transient and does not survive serialisation; a rule's inclusive span ends at
+its exit entry's `token`, since `laToken` is the next *unconsumed* token; and
+`val` is literally `"none"` for punctuation, so switch on `kind`.
+
+**`symtab` carries no positions.** An `Obj` has none. Positions come from
+joining the trace against this table, which happens on the client side. The
+synthetic `<clinit>` that `Program()` inserts is filtered out - it has no ident
+token, so it has no position and is not a symbol anyone wrote. Type names are
+built with a depth cap and `Struct.toString()` is never called: it recurses
+until `StackOverflowError` on `class Node { Node next; }`, the canonical linked
+list.
+
+### `mj/recycle`
+
+No parameters, result `null`. Drops the compiler's class loader so the next
+analysis picks up a recompile - a student rebuilding their compiler while the
+editor stays open. Reuse is otherwise correct and cheaper: `Recorder.reset()` is
+injected into `parse()` and the parser's static fields are constants, so no
+state carries between parses, while a fresh loader per compile would define a
+new `Parser` class every time and leak classes.
 
 ### `mj/shutdown`
 
@@ -160,8 +229,14 @@ The client is expected to recycle the process when it sees a protocol anomaly.
 
 ```
 npm run build:java   # javac + jar -> mjlsp/mjlsp.jar
-npm run test:java    # the JSON codec and framing self-test
+npm run test:java    # the JSON codec and framing, then the compiler-backed suite
 ```
+
+`SelfTest` needs nothing but the JDK. `CompilerSelfTest` needs a compiler on the
+classpath and **skips with status 0** when there is none, because
+`MicroJava.jar` is gitignored and a fresh clone does not have it. It sweeps the
+message reverse map over every token-kind label, analyses the course fixtures,
+and pins the self-referential class and the lexical-error path.
 
 `mjlsp/out/` and `mjlsp/mjlsp.jar` are build artifacts and are gitignored;
 `vscode:prepublish` builds the jar, and `.vscodeignore` keeps the Java sources
