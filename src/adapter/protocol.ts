@@ -32,9 +32,23 @@ export interface LogNotification {
     message: string;
 }
 
+/**
+ * A soft deadline has passed and the adapter is saying so.
+ *
+ * The task is still running when this arrives and the adapter cannot stop it -
+ * Java offers no way to abort a thread that is not cooperating. Ending it is
+ * the client's job, which is the only reason this notification exists.
+ */
+export const DEADLINE_EXCEEDED = 'deadline-exceeded';
+
 export interface StatusNotification {
+    /** `deadline-exceeded` is the only state the adapter sends today. */
     state: string;
     detail?: string;
+    /** The request that outstayed its deadline. */
+    method?: string;
+    elapsedMs?: number;
+    deadlineMs?: number;
 }
 
 /**
@@ -186,7 +200,30 @@ export interface AnalyzeResult {
     timings: { parseMs: number; totalMs: number };
 }
 
-export interface AnalyzeParams {
+/**
+ * A soft deadline, in milliseconds, that the adapter only *reports* on.
+ *
+ * It cannot enforce one: a student's parser can loop forever inside `parse()`
+ * and Java cannot abort it. Passing this buys an `mj/status` notification
+ * saying so, which is how a client tells a slow compile from one that is never
+ * coming back without inferring it from silence. Omitting it asks for no
+ * report. Enforcement is always the client killing the process.
+ */
+export interface SoftDeadline {
+    deadlineMs?: number;
+}
+
+export interface ProbeParams extends SoftDeadline {
+    /**
+     * Load the parser and parse a fixture, filling in the tracing checks.
+     *
+     * Not side-effect free - the parser ends up instrumented and frozen in the
+     * compiler's shared `ClassPool` - so it is opt-in.
+     */
+    deep?: boolean;
+}
+
+export interface AnalyzeParams extends SoftDeadline {
     /** Path of the file being analysed, for the compiler's own messages. */
     path: string;
     /** The current buffer contents - not read from disk. */

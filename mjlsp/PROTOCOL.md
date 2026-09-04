@@ -46,6 +46,44 @@ JVM silently gets the first one's instrumented bytecode, ordered by classpath.
 Comparing a student's compiler against the reference therefore means two
 processes, with the comparison done by the client.
 
+## Threading, and what a deadline means here
+
+The thread reading stdin does not run the compiler. Everything that touches it —
+`mj/analyze`, a **deep** `mj/probe`, `mj/recycle` — is queued onto one worker
+thread; everything else is answered on the read loop. So responses can arrive
+out of order, which JSON-RPC allows and `vscode-jsonrpc` correlates by id.
+
+This is not about throughput. `parse()` runs a *student's* parser, which can
+loop forever, and until it ran off the read loop one non-terminating program
+froze the whole adapter: no further request could even be read, so a client had
+nothing to tell "slow" from "hung" and no way to stop it politely.
+
+The worker is **single-threaded**, so requests stay serialised — one class
+loader, one injected recorder, and a trace that can only be attributed to the
+parse that produced it. `mj/recycle` is queued rather than answered on the read
+loop for both of those reasons: `Pipeline` is synchronised, so running it inline
+would block on the parse in progress and reintroduce the freeze, and recycling
+*before* that parse finished would drop the loader out from under it.
+
+Both worker threads are **daemons**. A hung task cannot be aborted — Java offers
+no way to stop a thread that is not cooperating, and interrupting a tight loop
+that never blocks does nothing — but making them daemons means the JVM still
+exits once the read loop returns. `mj/shutdown` therefore works *during* a hang.
+The client's hard kill remains the backstop, for what that cannot reach.
+
+Any compiler-touching request may carry a **soft deadline**:
+
+```jsonc
+{ "deadlineMs": 2000 }   // optional; absent or <= 0 means no report
+```
+
+It is **advisory**. When a task outstays it, the adapter sends one `mj/status`
+notification and nothing else happens: the task keeps running and its result is
+still delivered if it ever finishes. That is the honest contract — the adapter
+cannot enforce a deadline, so it reports one, and the client decides whether to
+keep waiting or kill. What the report buys is the ability to tell a slow compile
+from a parse that is never coming back, without inferring it from silence.
+
 Nothing in `mjlsp` is compiled against the MicroJava compiler. It is reached
 reflectively, because `TracingClassLoader` intercepts every `ssw*` name and
 defines it itself rather than delegating, which puts those classes in a
@@ -58,7 +96,7 @@ namespace that is not assignment-compatible with the adapter's own. A bare JDK
 ### `mj/probe`
 
 ```jsonc
-{ "deep": false }   // optional, default false
+{ "deep": false, "deadlineMs": 2000 }   // both optional
 ```
 
 Describes the adapter and the configured compiler. A **shallow** probe (the
@@ -106,11 +144,13 @@ produce a tree.
 ### `mj/analyze`
 
 ```jsonc
-{ "path": "Test.mj", "source": "program Test { … }" }
+{ "path": "Test.mj", "source": "program Test { … }", "deadlineMs": 2000 }
 ```
 
 Analyses the buffer, never the file on disk. `path` is only a label for
-messages and defaults to `<buffer>`; a missing `source` is `-32602`.
+messages and defaults to `<buffer>`; a missing `source` is `-32602`, refused on
+the read loop rather than queued behind a parse. `deadlineMs` is optional and
+advisory — see the threading section.
 
 ```jsonc
 {
@@ -191,28 +231,54 @@ list.
 
 ### `mj/recycle`
 
-No parameters, result `null`. Drops the compiler's class loader so the next
-analysis picks up a recompile - a student rebuilding their compiler while the
-editor stays open. Reuse is otherwise correct and cheaper: `Recorder.reset()` is
-injected into `parse()` and the parser's static fields are constants, so no
-state carries between parses, while a fresh loader per compile would define a
-new `Parser` class every time and leak classes.
+Result `null`, and it takes only the optional `deadlineMs`. Drops the compiler's
+class loader so the next analysis picks up a recompile - a student rebuilding
+their compiler while the editor stays open. Reuse is otherwise correct and
+cheaper: `Recorder.reset()` is injected into `parse()` and the parser's static
+fields are constants, so no state carries between parses, while a fresh loader
+per compile would define a new `Parser` class every time and leak classes.
+
+It runs on the worker, behind whatever parse is in progress. That ordering is
+the point: recycling ahead of a running analysis would pull the loader out from
+under it.
+
+The other reason to call this is an **unbalanced trace**. javassist's
+`insertAfter` is not `asFinally`, so a rule method that threw skips its `exit`
+entry - and whatever threw also left the compiler mid-flight, with `Tab` parked
+inside a scope it never closed. The analysis in hand is still evidence and
+should be kept; it is the *next* parse that would inherit the mess.
 
 ### `mj/shutdown`
 
-No parameters, result `null`. The adapter replies and then stops its read loop.
-`exit`, as a notification, stops it without a reply.
+No parameters, result `null`. Answered on the read loop - not the worker - so it
+still works while a parse is running or hung. The adapter replies, stops
+reading, and the JVM exits because the worker threads are daemons. `exit`, as a
+notification, stops it without a reply.
 
-A client must still be prepared to kill the process: a student's parser can
-loop forever inside `parse()`, and Java offers no way to abort a thread that is
-not cooperating, so a hung adapter can only be ended from outside.
+A client should still be prepared to kill the process. A student's parser can
+loop forever inside `parse()` and Java offers no way to abort a thread that is
+not cooperating, so nothing in here can promise to end one - the daemon threads
+make the *normal* hang exit cleanly, and the kill covers what they cannot reach.
 
 ## Notifications, adapter to client
 
 | Method | Params | When |
 |---|---|---|
 | `mj/log` | `{ level: "info" \| "warn" \| "error", message }` | anything worth saying that is not a response — one is sent at startup |
-| `mj/status` | `{ state, detail? }` | reserved for the supervisor's status line |
+| `mj/status` | `{ state, detail?, … }` | a state change worth acting on; `deadline-exceeded` is the only state sent today |
+
+```jsonc
+{
+  "state": "deadline-exceeded",
+  "detail": "mj/analyze has been running for 2137 ms, past its 2000 ms deadline. …",
+  "method": "mj/analyze",
+  "elapsedMs": 2137,
+  "deadlineMs": 2000
+}
+```
+
+Sent **once** per request that outstays its `deadlineMs`, while that request is
+still running. It is a report, not a cancellation — see the threading section.
 
 Both directions are provisioned from the first version even though nothing yet
 needs them, because a debugger is stateful and bidirectional and retrofitting
@@ -235,16 +301,47 @@ carrying the exception name and the top of its stack. Recovering from an
 `Error` is not generally safe, but the alternative is a daemon that dies on
 every student program that trips a `StackOverflowError` — and `Struct.toString()`
 does exactly that on `class Node { Node next; }`, the canonical linked list.
-The client is expected to recycle the process when it sees a protocol anomaly.
+
+**A `-32803` is an answer, not a broken process.** The adapter caught it and is
+still up, so a client must not restart over one - otherwise a student whose
+program trips a `StackOverflowError` pays a JVM start per keystroke.
+
+## Supervision, on the client side
+
+The reference implementation is `src/adapter/supervisor.ts`. It is written down
+here because every client needs the same policy, and because the adapter's
+behaviour above only makes sense paired with it.
+
+| Signal | What the client does | Why not something else |
+|---|---|---|
+| no answer inside the hard deadline | kill the process, fail that one request, start a fresh one for the next | the only enforcement that exists; the request is *not* retried, because whatever hung the parser is still in the source |
+| `mj/status` `deadline-exceeded` | surface it, kill nothing | the hard timer is already running; acting on both kills on two clocks |
+| the process exits unasked (any code) | fail the in-flight request, replace the process | a clean exit at the wrong moment is still a process that has to be replaced |
+| an unbalanced trace | keep the result, `mj/recycle` before the next request | the damage is to what comes *next*, not to the analysis in hand |
+| an answer the client cannot read | fail the request, replace the process | a desynchronised stream has no position to resynchronise from |
+| `adapter.protocol` ≠ the client's | refuse this compiler outright | a stale jar says the same thing on every restart; restarts are for transient faults |
+| `-32803` | hand it to the caller | see above - the adapter is fine |
+
+Two things it does not do. It does not start a JVM for a compiler nobody has
+asked about, and it does not coalesce superseded requests: the queue is FIFO,
+because debouncing belongs to the editor client that knows what the user is
+still typing, and a queue that silently drops requests is the wrong thing to
+hand an agent.
+
+Repeated failures inside a window stop the replacements, so a compiler that
+crashes on startup cannot spawn JVMs in a loop.
 
 ## Building
 
 ```
 npm run build:java   # javac + jar -> mjlsp/mjlsp.jar
-npm run test:java    # the JSON codec and framing, then the compiler-backed suite
+npm run test:java    # the JSON codec, the framing and the worker, then the
+                     # compiler-backed suite
 ```
 
-`SelfTest` needs nothing but the JDK. `CompilerSelfTest` needs a compiler on the
+`SelfTest` needs nothing but the JDK: the JSON codec, the `Content-Length`
+framing, and the worker's ordering, its daemon threads and its deadline
+reporting. `CompilerSelfTest` needs a compiler on the
 classpath and **skips with status 0** when there is none, because
 `MicroJava.jar` is gitignored and a fresh clone does not have it. It sweeps the
 message reverse map over every token-kind label, analyses the course fixtures,
