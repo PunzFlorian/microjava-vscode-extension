@@ -17,14 +17,33 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
+import { fileURLToPath } from 'url';
 import { MicroJavaLexer } from './antlr/MicroJavaLexer';
 import { MicroJavaParser } from './antlr/MicroJavaParser';
 import { SymbolCollector, SymbolNode, SymbolNodeKind } from './SymbolCollector';
 import { buildCompletions, Symbols } from './completions';
+import { AdapterSupervisor } from './adapter/supervisor';
+import { toDiagnostics } from './compilerDiagnostics';
+import { CompilerTier } from './compilerTier';
+import {
+  AdapterInitOptions,
+  COMPILER_PATH_NOTIFICATION,
+  CompilerPathNotification,
+  TIER_NOTIFICATION
+} from './tier';
 
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
+
+/**
+ * The compiler tier, wired up in `onInitialize` once the client has said where
+ * `mjlsp.jar` is. Absent when the extension is running without it, which is
+ * not an error - the ANTLR tier then answers everything, which is the whole
+ * point of the tier split.
+ */
+let supervisor: AdapterSupervisor | undefined;
+let compilerTier: CompilerTier | undefined;
 
 interface Analysis {
   version: number;
@@ -145,7 +164,66 @@ function analyze(document: TextDocument): Analysis {
   return analysis;
 }
 
-connection.onInitialize((_params: InitializeParams): InitializeResult => {
+/**
+ * The path to name in the compiler's messages.
+ *
+ * Only a label - the buffer is what gets analysed, never the file on disk - so
+ * a URI that is not a file (an untitled buffer) falls back to the URI itself
+ * rather than failing the analysis.
+ */
+function labelFor(uri: string): string {
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return uri;
+  }
+}
+
+/**
+ * Brings the compiler tier up, if the client told us where the adapter is.
+ *
+ * Nothing here starts a JVM: the supervisor spawns one the first time a
+ * compiler is actually asked something, and a shallow probe is the first thing
+ * asked. A student with no compiler configured never pays for one.
+ */
+function startCompilerTier(options: AdapterInitOptions): void {
+  if (!options.adapterJar) {
+    return;
+  }
+  const adapterJar = options.adapterJar;
+  supervisor = new AdapterSupervisor({
+    adapterJar,
+    onEvent: (event) => {
+      // The adapter's own log, and every restart, recycle and kill. Worth
+      // having in the trace when a student reports "it stopped underlining".
+      connection.console.log(`[mjlsp ${event.kind}] ${event.compilerPath}: ${event.detail}`);
+    }
+  });
+
+  const activeSupervisor = supervisor;
+  compilerTier = new CompilerTier({
+    probe: (compilerPath) => activeSupervisor.probe(compilerPath),
+    analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    // Pull diagnostics cannot be pushed to, so a late answer is announced by
+    // asking the client to pull again.
+    onReady: () => void connection.languages.diagnostics.refresh(),
+    onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
+  });
+}
+
+function useCompiler(notification: CompilerPathNotification): void {
+  compilerTier?.setCompiler(notification.compilerPath, notification.searched ?? []);
+}
+
+connection.onInitialize((params: InitializeParams): InitializeResult => {
+  const options = (params.initializationOptions ?? {}) as Partial<AdapterInitOptions>;
+  startCompilerTier({
+    adapterJar: options.adapterJar ?? null,
+    compilerPath: options.compilerPath ?? null,
+    searched: options.searched
+  });
+  useCompiler({ compilerPath: options.compilerPath ?? null, searched: options.searched });
+
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -165,16 +243,59 @@ connection.onInitialize((_params: InitializeParams): InitializeResult => {
   };
 });
 
+/**
+ * Diagnostics, from whichever tier is entitled to speak.
+ *
+ * The ANTLR analysis runs either way - it is what the outline and completion
+ * are built from - but its *diagnostics* are dropped while a compiler is
+ * available. That is the scoped hard rule: a configured compiler is the
+ * authority on whether a program is correct, and a second opinion from a
+ * grammar that is a year out of date is how valid code gets flagged as broken.
+ *
+ * While the compiler's answer for this version is still coming, the report is
+ * `unchanged` rather than empty, so what is on screen stays put instead of
+ * flickering off on every keystroke. There is nothing to keep on the very
+ * first pull, which is the one case that shows nothing for ~300 ms.
+ */
 connection.languages.diagnostics.on(async (params) => {
   const document = documents.get(params.textDocument.uri);
-  if (document) {
+  if (!document) {
+    return { kind: 'full', items: [] } satisfies DocumentDiagnosticReport;
+  }
+
+  const structure = analyze(document);
+  const answer = compilerTier?.requestDiagnostics({
+    uri: document.uri,
+    version: document.version,
+    path: labelFor(document.uri),
+    source: document.getText()
+  }) ?? { kind: 'antlr' as const };
+
+  if (answer.kind === 'fresh') {
     return {
       kind: 'full',
-      items: analyze(document).diagnostics
+      resultId: answer.resultId,
+      items: toDiagnostics(answer.result)
     } satisfies DocumentDiagnosticReport;
   }
 
-  return { kind: 'full', items: [] };
+  if (answer.kind === 'pending') {
+    if (params.previousResultId) {
+      return { kind: 'unchanged', resultId: params.previousResultId } satisfies DocumentDiagnosticReport;
+    }
+    return { kind: 'full', items: [] } satisfies DocumentDiagnosticReport;
+  }
+
+  return {
+    kind: 'full',
+    items: structure.diagnostics
+  } satisfies DocumentDiagnosticReport;
+});
+
+connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPathNotification) => {
+  useCompiler(notification);
+  // The tier may have changed, and with it who is allowed to answer.
+  void connection.languages.diagnostics.refresh();
 });
 
 connection.onDocumentSymbol(params => {
@@ -184,6 +305,7 @@ connection.onDocumentSymbol(params => {
 
 documents.onDidClose(event => {
   analysisCache.delete(event.document.uri);
+  compilerTier?.forget(event.document.uri);
 });
 
 connection.onCompletion(
@@ -196,6 +318,24 @@ connection.onCompletion(
     return buildCompletions(analyze(document).symbols);
   }
 );
+
+/**
+ * A JVM outlives the language server unless it is told not to.
+ *
+ * `onShutdown` is the request; `onExit` is the notification that follows it,
+ * and also the only thing that arrives when the client goes away abruptly - so
+ * both stop the processes, and `dispose()` is safe to run twice.
+ */
+async function stopCompilerTier(): Promise<void> {
+  compilerTier?.dispose();
+  compilerTier = undefined;
+  const running = supervisor;
+  supervisor = undefined;
+  await running?.dispose();
+}
+
+connection.onShutdown(() => stopCompilerTier());
+connection.onExit(() => void stopCompilerTier());
 
 documents.listen(connection);
 connection.listen();
