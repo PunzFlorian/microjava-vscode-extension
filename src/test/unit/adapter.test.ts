@@ -6,13 +6,16 @@ import * as path from 'path';
 import { AdapterConnection } from '../../adapter/connection';
 import {
   AnalyzeResult,
+  DEADLINE_EXCEEDED,
   isProtocolCompatible,
   LogNotification,
   missingEssentials,
   PROTOCOL_VERSION,
   ProbeResult,
+  StatusNotification,
   SymbolInfo
 } from '../../adapter/protocol';
+import { AdapterSupervisor, SupervisorEvent } from '../../adapter/supervisor';
 
 // out/test/unit/adapter.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -322,5 +325,141 @@ suite('mjlsp analyze', () => {
 
     assert.strictEqual(after.errorCount, before.errorCount);
     assert.strictEqual(after.trace.length, before.trace.length);
+  });
+
+  test('a shallow probe is answered while an analysis is in flight', async function () {
+    this.timeout(20000);
+    // M3 moved the compiler work onto a worker thread, so the read loop stays
+    // answerable. Both settling is the claim; which first is the scheduler's
+    // business, and asserting an order here would be a flaky test.
+    const [analysis, probe] = await Promise.all([
+      adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') }),
+      adapter!.probe()
+    ]);
+
+    assert.strictEqual(analysis.errorCount, 0);
+    assert.strictEqual(probe.adapter.protocol, PROTOCOL_VERSION);
+  });
+
+  test('a soft deadline is reported, and the analysis still answers', async function () {
+    this.timeout(20000);
+    // The adapter cannot abort a parse, so the deadline is a notification and
+    // nothing else - this is the wire evidence for that. A fresh process is
+    // used because the first analysis also builds the reflected message map,
+    // which is the slowest one there is.
+    const reports: StatusNotification[] = [];
+    const slow = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: COMPILER_JAR,
+      onStatus: (notification) => reports.push(notification)
+    });
+    try {
+      const result = await slow.analyze({
+        path: 'test.mj',
+        source: fixture('test.mj'),
+        deadlineMs: 1
+      });
+
+      assert.strictEqual(result.errorCount, 0, 'the deadline must not cancel the analysis');
+      if (result.timings.totalMs <= 1) {
+        this.skip(); // it genuinely beat its deadline; nothing to report
+      }
+      const exceeded = reports.filter((report) => report.state === DEADLINE_EXCEEDED);
+      assert.strictEqual(exceeded.length, 1, JSON.stringify(reports));
+      assert.strictEqual(exceeded[0].method, 'mj/analyze');
+      assert.ok((exceeded[0].elapsedMs ?? 0) >= 1, JSON.stringify(exceeded[0]));
+      assert.match(exceeded[0].detail ?? '', /cannot abort it/);
+    } finally {
+      await slow.shutdown();
+    }
+  });
+});
+
+suite('adapter supervision, against a real JVM', () => {
+
+  let supervisor: AdapterSupervisor | undefined;
+  const events: SupervisorEvent[] = [];
+
+  function fixture(name: string): string {
+    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
+  }
+
+  suiteSetup(function () {
+    if (!canRun) {
+      this.skip();
+    }
+    supervisor = new AdapterSupervisor({
+      adapterJar: ADAPTER_JAR,
+      onEvent: (event) => events.push(event)
+    });
+  });
+
+  suiteTeardown(async function () {
+    this.timeout(20000);
+    await supervisor?.dispose();
+  });
+
+  test('the supervisor answers through a process it started itself', async function () {
+    this.timeout(30000);
+    const result = await supervisor!.analyze(COMPILER_JAR, {
+      path: 'test.mj',
+      source: fixture('test.mj')
+    });
+
+    assert.strictEqual(result.errorCount, 0);
+    assert.ok(result.trace.length > 100);
+    assert.strictEqual(supervisor!.runningCount, 1);
+    assert.strictEqual(supervisor!.unavailableReason(COMPILER_JAR), null);
+  });
+
+  test('a queue of analyses comes back in order, through one process', async function () {
+    this.timeout(30000);
+    const paths = ['Valid.mj', 'prims.mj', 'test.mj', 'Valid.mj'];
+    const results = await Promise.all(
+      paths.map((name) => supervisor!.analyze(COMPILER_JAR, { path: name, source: fixture(name) }))
+    );
+
+    assert.deepStrictEqual(results.map((result) => result.path), paths);
+    // One class loader, one recorder: the same source has to give the same
+    // trace whatever ran between the two.
+    assert.strictEqual(results[3].trace.length, results[0].trace.length);
+    assert.strictEqual(supervisor!.runningCount, 1, 'one compiler, one JVM');
+  });
+
+  test('two compiler paths get two JVMs', async function () {
+    this.timeout(30000);
+    // REPO_ROOT is a directory with no compiler classes in it, which is enough
+    // to prove the keying: the process starts and the handshake passes, the
+    // probe simply reports nothing useful in it.
+    const probe = await supervisor!.probe(REPO_ROOT);
+
+    assert.strictEqual(probe.compiler.kind, 'directory');
+    assert.strictEqual(supervisor!.runningCount, 2, 'ClassPool.getDefault() is a static singleton');
+  });
+
+  test('the supervisor recycles the class loader on request', async function () {
+    this.timeout(30000);
+    const before = await supervisor!.analyze(COMPILER_JAR, {
+      path: 'Valid.mj',
+      source: fixture('Valid.mj')
+    });
+    await supervisor!.recycle(COMPILER_JAR, 'the test asked');
+    const after = await supervisor!.analyze(COMPILER_JAR, {
+      path: 'Valid.mj',
+      source: fixture('Valid.mj')
+    });
+
+    assert.strictEqual(after.trace.length, before.trace.length);
+    assert.ok(
+      events.some((event) => event.kind === 'recycled' && /the test asked/.test(event.detail)),
+      JSON.stringify(events.filter((event) => event.kind === 'recycled'))
+    );
+  });
+
+  test('nothing was restarted or given up on along the way', function () {
+    const trouble = events.filter(
+      (event) => event.kind === 'restarted' || event.kind === 'unavailable' || event.kind === 'stderr'
+    );
+    assert.deepStrictEqual(trouble, [], 'the reference compiler should never need a restart');
   });
 });

@@ -13,6 +13,7 @@ import {
     AnalyzeParams,
     AnalyzeResult,
     LogNotification,
+    ProbeParams,
     ProbeResult,
     StatusNotification,
 } from './protocol';
@@ -128,8 +129,9 @@ export class AdapterConnection {
      * ClassPool. That is what this process exists for, but it is why the
      * shallow probe is the default.
      */
-    probe(deep = false): Promise<ProbeResult> {
-        return this.request<ProbeResult>(AdapterMethod.probe, { deep });
+    probe(deep = false, deadlineMs?: number): Promise<ProbeResult> {
+        const params: ProbeParams = deadlineMs === undefined ? { deep } : { deep, deadlineMs };
+        return this.request<ProbeResult>(AdapterMethod.probe, params);
     }
 
     analyze(params: AnalyzeParams): Promise<AnalyzeResult> {

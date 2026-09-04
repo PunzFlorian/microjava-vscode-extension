@@ -338,4 +338,16 @@ final class Json {
     static String asString(Object value) {
         return value instanceof String s ? s : null;
     }
+
+    /**
+     * A JSON number as a long, or {@code fallback} when it is absent or is
+     * something else.
+     *
+     * The parser yields {@code Long} for an integer and {@code Double} for a
+     * fraction, and a client writing JSON has no way to insist on either - so
+     * both are accepted rather than one being the contract.
+     */
+    static long asLong(Object value, long fallback) {
+        return value instanceof Number number ? number.longValue() : fallback;
+    }
 }
