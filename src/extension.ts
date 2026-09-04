@@ -12,10 +12,28 @@ import {
 import { MicroJavaCodeLensProvider } from "./MicroJavaCodeLensProvider";
 import { CompilerError, errorCount, parseCompilerOutput } from "./compilerOutput";
 import { compilerJarCandidates, JAR_NAME } from "./compilerPath";
+import {
+  AdapterInitOptions,
+  COMPILER_PATH_NOTIFICATION,
+  CompilerPathNotification,
+  Tier,
+  TIER_NOTIFICATION,
+  TierState
+} from "./tier";
 
 let client: LanguageClient;
 let compilerDiagnostics: vscode.DiagnosticCollection;
 let outputChannel: vscode.OutputChannel;
+let tierStatus: vscode.StatusBarItem;
+/**
+ * Which tier the server says is answering.
+ *
+ * The run command reads it to decide whether to publish diagnostics of its own:
+ * while the compiler tier is live, the language server has already reported
+ * every error in the buffer, and a second set from the file on disk would
+ * underline each one twice.
+ */
+let currentTier: Tier = 'antlr';
 
 /**
  * The jar is deliberately not shipped inside the .vsix, so it has to be located
@@ -36,6 +54,52 @@ function resolveCompilerJar(context: vscode.ExtensionContext): { jarPath: string
   return found ? { jarPath: found } : { searched };
 }
 
+/**
+ * Where the compiler is, in the shape the server expects.
+ *
+ * Resolution stays on this side of the wire because the setting and the
+ * workspace folders are the client's to read; the server is told the answer.
+ */
+function compilerPathNotification(context: vscode.ExtensionContext): CompilerPathNotification {
+  const resolved = resolveCompilerJar(context);
+  return 'jarPath' in resolved
+    ? { compilerPath: resolved.jarPath }
+    : { compilerPath: null, searched: resolved.searched };
+}
+
+/**
+ * Shows which tier is answering, because the two are not interchangeable.
+ *
+ * With a compiler configured the diagnostics are the ones the student's work is
+ * graded by; without one they are a year-old grammar's best effort at
+ * *structure*, which never reports a semantic error. A student who cannot tell
+ * those apart will read "no problems" as "correct".
+ */
+function showTier(state: TierState): void {
+  currentTier = state.tier;
+  if (state.tier === 'compiler') {
+    // The language server now underlines every error in the *buffer*,
+    // continuously and with the message's enum code. The run command's own
+    // diagnostics were the same errors from the file on disk, so keeping both
+    // draws every squiggle twice - see the guard in the run command.
+    compilerDiagnostics.clear();
+    tierStatus.text = '$(check) MicroJava: compiler';
+    tierStatus.tooltip = new vscode.MarkdownString(
+      `Diagnostics come from the configured MicroJava compiler.\n\n\`${state.detail}\``
+    );
+    tierStatus.backgroundColor = undefined;
+  } else {
+    tierStatus.text = '$(alert) MicroJava: syntax only';
+    tierStatus.tooltip = new vscode.MarkdownString(
+      'No MicroJava compiler is available, so only **syntax** errors are reported -' +
+      ' nothing semantic, and nothing type-related.\n\n' +
+      `${state.detail}\n\nSet \`microjava.compilerPath\` to change that.`
+    );
+    tierStatus.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+  }
+  tierStatus.show();
+}
+
 function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
   compilerDiagnostics.set(uri, errors.map(error => {
     // Compiler positions are 1-based in both axes, VS Code is 0-based.
@@ -53,7 +117,9 @@ export function activate(context: vscode.ExtensionContext) {
 
   outputChannel = vscode.window.createOutputChannel('MicroJava');
   compilerDiagnostics = vscode.languages.createDiagnosticCollection('microjava-compiler');
-  context.subscriptions.push(outputChannel, compilerDiagnostics);
+  tierStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  tierStatus.command = 'workbench.action.openSettings';
+  context.subscriptions.push(outputChannel, compilerDiagnostics, tierStatus);
 
   const runCommand = vscode.commands.registerCommand('microjava.runFile', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -110,7 +176,12 @@ export function activate(context: vscode.ExtensionContext) {
       }
 
       const output = parseCompilerOutput(compileStdout);
-      publishCompilerErrors(documentUri, output.errors);
+      // Only when nothing else is reporting them. With the compiler tier live
+      // the language server has already underlined these, from the buffer
+      // rather than from disk, so publishing here would duplicate every one.
+      if (currentTier !== 'compiler') {
+        publishCompilerErrors(documentUri, output.errors);
+      }
 
       const errors = errorCount(output);
       if (errors > 0) {
@@ -205,8 +276,16 @@ export function activate(context: vscode.ExtensionContext) {
     debug: { module: serverModule, transport: TransportKind.ipc, options: { execArgv: ["--nolazy", "--inspect=6009"] } },
   };
 
+  // Ships inside the .vsix, unlike the compiler jar - see .vscodeignore.
+  const adapterJar = path.join(context.extensionPath, 'mjlsp', 'mjlsp.jar');
+  const initializationOptions: AdapterInitOptions = {
+    adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
+    ...compilerPathNotification(context)
+  };
+
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "microjava" }],
+    initializationOptions
   };
 
   client = new LanguageClient(
@@ -214,6 +293,26 @@ export function activate(context: vscode.ExtensionContext) {
     "MicroJava Language Server",
     serverOptions,
     clientOptions
+  );
+
+  context.subscriptions.push(client.onNotification(TIER_NOTIFICATION, (state: TierState) => showTier(state)));
+
+  // The compiler can move without the extension restarting: the setting
+  // changes, or a folder carrying the jar is added to the workspace. Re-resolve
+  // and tell the server, which re-probes and re-pulls diagnostics.
+  const republishCompilerPath = () => {
+    // Rejects only when the client is stopped or failed to start, and a setting
+    // changed after that is nothing to report to the user.
+    client.sendNotification(COMPILER_PATH_NOTIFICATION, compilerPathNotification(context))
+      .catch(error => outputChannel.appendLine(`Could not tell the server about the compiler: ${error}`));
+  };
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('microjava.compilerPath')) {
+        republishCompilerPath();
+      }
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath)
   );
 
   client.start();
