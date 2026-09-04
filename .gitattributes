@@ -1,0 +1,8 @@
+# Recorded mj/analyze responses, produced by `npm run record:goldens`. They are
+# evidence rather than source: ~89k lines of one-field-per-line JSON that would
+# otherwise bury the code in every review. Marking them generated collapses
+# them in GitHub diffs and keeps them out of the language statistics.
+#
+# Deliberately not `-diff`: a re-record has to stay readable, which is why the
+# recorder sorts keys and zeroes timings in the first place.
+test-fixtures/adapter/*.json linguist-generated=true
