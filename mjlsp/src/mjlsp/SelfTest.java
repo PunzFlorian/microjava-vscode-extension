@@ -5,8 +5,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Self-test for the two hand-written pieces of the transport: the JSON codec
@@ -27,6 +30,8 @@ public final class SelfTest {
         jsonRejects();
         rpcEnvelopes();
         framingRoundTrip();
+        workerOrdersAndReports();
+        workerDeadlines();
 
         if (failures.isEmpty()) {
             System.out.println("mjlsp self-test: " + checks + " checks passed");
@@ -152,6 +157,128 @@ public final class SelfTest {
             failures.add("framing threw " + e);
             checks++;
         }
+    }
+
+    /**
+     * The worker answers in order, off the caller's thread, on a daemon.
+     *
+     * The daemon check is the load-bearing one: it is what makes
+     * {@code mj/shutdown} work while a parse is hung, because the JVM then
+     * exits once the read loop returns instead of waiting for a task that
+     * never finishes.
+     */
+    private static void workerOrdersAndReports() {
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        Worker worker = new Worker((method, elapsedMs, deadlineMs) -> events.add("deadline:" + method));
+        CountDownLatch done = new CountDownLatch(3);
+        List<Boolean> daemon = Collections.synchronizedList(new ArrayList<>());
+
+        Worker.Completion record = new Worker.Completion() {
+            @Override
+            public void ok(Object result) {
+                events.add("ok:" + result);
+                done.countDown();
+            }
+
+            @Override
+            public void failed(Throwable failure) {
+                events.add("failed:" + failure.getClass().getSimpleName());
+                done.countDown();
+            }
+        };
+
+        try {
+            worker.submit("first", 0, () -> {
+                daemon.add(Thread.currentThread().isDaemon());
+                return "one";
+            }, record);
+            worker.submit("second", 0, () -> "two", record);
+            // Deliberately an Error, not an Exception: StackOverflowError out of
+            // the compiler has to answer the request, not kill the worker.
+            worker.submit("third", 0, () -> {
+                throw new StackOverflowError("deep");
+            }, record);
+
+            eq(true, done.await(5, TimeUnit.SECONDS), "the worker finishes its queue");
+            eq(List.of("ok:one", "ok:two", "failed:StackOverflowError"), events,
+                    "one worker thread answers in submission order");
+            eq(List.of(true), daemon, "the worker thread is a daemon, so a hung task cannot"
+                    + " keep the JVM alive after the read loop returns");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failures.add("the worker test was interrupted");
+            checks++;
+        } finally {
+            worker.stop();
+        }
+    }
+
+    /**
+     * The deadline is a report, not a cancellation.
+     *
+     * A task past its deadline is announced once and then keeps running to its
+     * result, because Java cannot abort a thread that is not cooperating - the
+     * whole reason the client owns the kill.
+     */
+    private static void workerDeadlines() {
+        List<String> reports = Collections.synchronizedList(new ArrayList<>());
+        Worker worker = new Worker((method, elapsedMs, deadlineMs) ->
+                reports.add(method + " after " + (elapsedMs >= deadlineMs ? "its" : "less than its") + " deadline"));
+
+        CountDownLatch slowDone = new CountDownLatch(1);
+        CountDownLatch fastDone = new CountDownLatch(1);
+        List<Object> results = Collections.synchronizedList(new ArrayList<>());
+
+        try {
+            worker.submit("mj/analyze", 20, () -> {
+                Thread.sleep(300);
+                return "slow answer";
+            }, completion(results, slowDone));
+            eq(true, slowDone.await(5, TimeUnit.SECONDS), "a task past its deadline still finishes");
+            eq(List.of("mj/analyze after its deadline"), reports,
+                    "a task that outstays its deadline is reported once, by method");
+            eq(List.of("slow answer"), results,
+                    "the report does not cancel the task - its result still arrives");
+
+            reports.clear();
+            results.clear();
+            worker.submit("mj/probe", 5_000, () -> "fast answer", completion(results, fastDone));
+            eq(true, fastDone.await(5, TimeUnit.SECONDS), "a fast task finishes");
+            eq(List.of("fast answer"), results, "a fast task answers");
+            eq(List.of(), reports, "a task inside its deadline is not reported");
+
+            // Zero means "the client does its own timing"; scheduling a report
+            // for it would fire immediately on every request.
+            CountDownLatch noDeadline = new CountDownLatch(1);
+            worker.submit("mj/analyze", 0, () -> {
+                Thread.sleep(50);
+                return "untimed";
+            }, completion(results, noDeadline));
+            eq(true, noDeadline.await(5, TimeUnit.SECONDS), "an untimed task finishes");
+            eq(List.of(), reports, "no deadline means no report");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failures.add("the deadline test was interrupted");
+            checks++;
+        } finally {
+            worker.stop();
+        }
+    }
+
+    private static Worker.Completion completion(List<Object> results, CountDownLatch done) {
+        return new Worker.Completion() {
+            @Override
+            public void ok(Object result) {
+                results.add(result);
+                done.countDown();
+            }
+
+            @Override
+            public void failed(Throwable failure) {
+                results.add(failure);
+                done.countDown();
+            }
+        };
     }
 
     // ---------------------------------------------------------------- harness
