@@ -144,6 +144,11 @@ class FakeAdapter implements AdapterHandle {
   kill(): void {
     this.killed = true;
     this.hasExited = true;
+    // A real child reports its own death a tick after the signal, by which
+    // time the supervisor has already started the replacement. Firing it here
+    // is what makes this fake able to catch a late exit being mistaken for a
+    // fresh crash; while `kill` was silent, it could not.
+    setTimeout(() => this.options.onExit?.(null, 'SIGKILL'), 0);
   }
 
   /** Dies the way a crashing JVM does: an exit nobody asked for. */
@@ -343,6 +348,35 @@ suite('adapter supervisor, the hard kill', () => {
       ['fine.mj'],
       'retrying the source that hung the parser would just hang again'
     );
+    await fleetSupervisor.dispose();
+  });
+
+  /**
+   * Found against a compiler that really loops (`hang.test.ts`), because the
+   * fake used to kill silently. A killed JVM's exit arrives after the
+   * replacement has been started, and it was being read as a second, separate
+   * crash: it charged another failure against the restart budget, dropped the
+   * *replacement* from the host without killing it, and started a third
+   * process. So every hard deadline halved the restart allowance and leaked a
+   * JVM.
+   */
+  test('the killed process reporting its own death costs neither a restart nor a process', async () => {
+    const fleet = new FakeFleet([{ analyze: 'hang' }, {}]);
+    const events: SupervisorEvent[] = [];
+    const fleetSupervisor = supervisor(fleet, { requestTimeoutMs: 40, onEvent: (event) => events.push(event) });
+
+    await assert.rejects(() => fleetSupervisor.analyze('/a.jar', { path: 'hangs.mj', source: 'x' }));
+    await fleetSupervisor.analyze('/a.jar', { path: 'fine.mj', source: 'y' });
+    // Long enough for the killed process's exit to arrive and be ignored.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    assert.deepStrictEqual(
+      events.filter((event) => event.kind === 'restarted').map((event) => event.detail.split(':')[0]),
+      ['timeout'],
+      'the SIGKILL we sent came back as a crash of its own'
+    );
+    assert.strictEqual(fleet.started.length, 2, 'a third process was started for the exit we caused');
+    assert.strictEqual(fleet.started[1].killed, false, 'the replacement was dropped along with the process it replaced');
     await fleetSupervisor.dispose();
   });
 
