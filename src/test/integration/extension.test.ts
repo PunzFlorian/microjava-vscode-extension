@@ -37,43 +37,79 @@ suite('MicroJava extension', () => {
     await waitFor('extension activation', () => ext.isActive);
   });
 
-  test('the language server reports syntax errors', async () => {
+  test('the language server reports a syntax error, and says which tier found it', async function () {
     // This is the test that proves the server process actually came up: without
     // its antlr4ts runtime it crashes on load, highlighting still works, and no
     // diagnostic ever arrives.
+    //
+    // Which tier answers depends on whether a compiler was found. Both are
+    // asserted rather than one being assumed, because getting this wrong is
+    // invisible - a syntax error is the one thing both tiers report.
     const document = await openFixture('SyntaxError.mj');
+    const compilerAvailable = jarIsPresent(EXTENSION_ID);
+    const source = compilerAvailable ? 'microjava' : 'antlr';
 
     const diagnostics = await waitFor(
-      'a syntax diagnostic from the language server',
+      `a syntax diagnostic from the ${source} tier`,
       () => {
-        const found = diagnosticsFrom(document.uri, 'antlr');
+        const found = diagnosticsFrom(document.uri, source);
         return found.length > 0 ? found : undefined;
       }
     );
 
-    // The fixture omits the semicolon after `x = 1` on line 6 (1-based), but a
-    // recursive-descent parser only notices at the *next* token - the `}` on
-    // line 7, index 6. Pinned deliberately: it documents that this tier blames
-    // the token it tripped over, not the omission site. The compiler tier
-    // reports the same class of error more precisely.
-    assert.strictEqual(diagnostics.length, 1);
-    assert.strictEqual(diagnostics[0].range.start.line, 6);
-    assert.strictEqual(diagnostics[0].message, "missing ';' at '}'");
+    if (!compilerAvailable) {
+      // The fixture omits the semicolon after `x = 1` on line 6 (1-based), but
+      // a recursive-descent parser only notices at the *next* token - the `}`
+      // on line 7, index 6. Pinned deliberately: this tier blames the token it
+      // tripped over, not the omission site.
+      assert.strictEqual(diagnostics.length, 1);
+      assert.strictEqual(diagnostics[0].range.start.line, 6);
+      assert.strictEqual(diagnostics[0].message, "missing ';' at '}'");
+      return;
+    }
+
+    // The compiler tier carries the `Errors.Message` enum name, which the ANTLR
+    // tier has no equivalent of.
+    assert.ok(
+      diagnostics.some(diagnostic => diagnostic.code === 'TOKEN_EXPECTED'),
+      diagnostics.map(diagnostic => `${diagnostic.code}: ${diagnostic.message}`).join(', ')
+    );
   });
 
-  test('a valid file with a block comment produces no syntax errors', async () => {
+  test('the ANTLR tier emits no diagnostics while a compiler is available', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
+    // The scoped hard rule. Two tiers reporting the same file means the older
+    // grammar gets a vote on correctness, and the year it falls behind the
+    // language spec is the year it starts flagging valid programs.
+    const document = await openFixture('SyntaxError.mj');
+    await waitFor('the compiler tier to answer', () =>
+      diagnosticsFrom(document.uri, 'microjava').length > 0
+    );
+
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'antlr').map(d => d.message),
+      [],
+      'the ANTLR tier spoke over the compiler'
+    );
+  });
+
+  test('a valid file with a block comment produces no diagnostics from any tier', async () => {
     const document = await openFixture('Valid.mj');
     await waitFor('the language server to have analysed the document', () => {
       const ext = vscode.extensions.getExtension(EXTENSION_ID);
       return ext?.isActive === true;
     });
 
-    // Give the pull-diagnostics round trip a chance to report something wrong
-    // before asserting that it does not.
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Long enough for the pull-diagnostics round trip *and* the compiler tier's
+    // ~300 ms debounce plus a JVM start, so this is not asserting silence
+    // before anyone had a chance to speak.
+    await new Promise(resolve => setTimeout(resolve, 4000));
 
     assert.deepStrictEqual(
-      diagnosticsFrom(document.uri, 'antlr').map(d => d.message),
+      vscode.languages.getDiagnostics(document.uri).map(d => `${d.source}: ${d.message}`),
       [],
       'block comments or a valid construct were flagged'
     );
@@ -176,6 +212,76 @@ suite('MicroJava extension', () => {
     assert.ok(inserted(find('Math')).includes('('), 'a method should still insert a call');
   });
 
+  test('the compiler tier reports a semantic error the grammar cannot see', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
+    // The whole point of Phase 1, end to end and with nothing run: opening the
+    // file is enough. `undefinedVar not found` is a *resolution* failure, so no
+    // grammar can produce it - the ANTLR tier parses this file cleanly.
+    const document = await openFixture('SemanticError.mj');
+
+    const diagnostics = await waitFor(
+      'a semantic diagnostic from the compiler tier',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'microjava');
+        return found.length > 0 ? found : undefined;
+      }
+    );
+
+    assert.strictEqual(diagnostics.length, 1);
+    assert.strictEqual(diagnostics[0].code, 'NOT_FOUND');
+    assert.match(diagnostics[0].message, /undefinedVar/);
+
+    // The compiler says `-- line 6 col 21`, but column 21 is the semicolon:
+    // it reports at the lookahead token, not the one the message names. The
+    // identifier is at column 9 (1-based), and that is where the squiggle has
+    // to be - so this asserts the underlined text, not the reported number.
+    assert.strictEqual(diagnostics[0].range.start.line, 5);
+    const line = document.lineAt(5).text;
+    assert.strictEqual(
+      line.slice(diagnostics[0].range.start.character, diagnostics[0].range.end.character),
+      'undefinedVar'
+    );
+  });
+
+  test('the compiler tier analyses the buffer, not the file on disk', async function () {
+    if (!jarIsPresent(EXTENSION_ID)) {
+      return this.skip();
+    }
+
+    // The distinction the run command cannot make: it saves first and compiles
+    // a path. A student typing gets an answer about the text in front of them,
+    // and this is the assertion that the two are not being confused.
+    const document = await openFixture('Valid.mj');
+    await waitFor('the tier to settle on the compiler', () =>
+      diagnosticsFrom(document.uri, 'microjava').length === 0 &&
+      vscode.extensions.getExtension(EXTENSION_ID)?.isActive === true
+    );
+
+    const edit = new vscode.WorkspaceEdit();
+    // A name that resolves to nothing, inside main(), never written to disk.
+    edit.insert(document.uri, new vscode.Position(8, 4), 'noSuchName = 1;\n');
+    await vscode.workspace.applyEdit(edit);
+
+    try {
+      const diagnostics = await waitFor(
+        'the compiler to report the unsaved edit',
+        () => {
+          const found = diagnosticsFrom(document.uri, 'microjava')
+            .filter(diagnostic => diagnostic.code === 'NOT_FOUND');
+          return found.length > 0 ? found : undefined;
+        }
+      );
+      assert.match(diagnostics[0].message, /noSuchName/);
+      assert.strictEqual(document.isDirty, true, 'the fixture must not have been saved');
+    } finally {
+      // Never save the edit: the fixture has to stay as it is on disk.
+      await revertActiveEditor();
+    }
+  });
+
   test('a semantic error fails the run and does not produce an .obj', async function () {
     if (!jarIsPresent(EXTENSION_ID)) {
       return this.skip();
@@ -187,18 +293,12 @@ suite('MicroJava extension', () => {
 
     await vscode.commands.executeCommand('microjava.runFile');
 
-    const diagnostics = await waitFor(
-      'a compiler diagnostic',
-      () => {
-        const found = diagnosticsFrom(document.uri, 'microjava');
-        return found.length > 0 ? found : undefined;
-      }
+    // The diagnostic itself now comes from the language server, continuously,
+    // rather than from this one compile - so what the run has to be judged on
+    // is the guard: no `.obj`, and nothing run.
+    await waitFor('a compiler diagnostic', () =>
+      diagnosticsFrom(document.uri, 'microjava').length > 0
     );
-
-    assert.match(diagnostics[0].message, /undefinedVar/);
-    // `-- line 6 col 21` in the compiler's 1-based coordinates.
-    assert.strictEqual(diagnostics[0].range.start.line, 5);
-
     assert.strictEqual(
       fs.existsSync(objPath),
       false,
@@ -206,28 +306,25 @@ suite('MicroJava extension', () => {
     );
   });
 
-  test('editing clears the compiler diagnostics', async function () {
+  test('one error is underlined once, not once per producer', async function () {
     if (!jarIsPresent(EXTENSION_ID)) {
       return this.skip();
     }
 
+    // The run command used to publish its own diagnostics from the compiled
+    // file. With the tier live those are the same errors, so both together
+    // squiggled every one twice.
     const document = await openFixture('SemanticError.mj');
-
-    await vscode.commands.executeCommand('microjava.runFile');
     await waitFor('a compiler diagnostic', () =>
       diagnosticsFrom(document.uri, 'microjava').length > 0
     );
 
-    const edit = new vscode.WorkspaceEdit();
-    edit.insert(document.uri, new vscode.Position(0, 0), '\n');
-    await vscode.workspace.applyEdit(edit);
+    await vscode.commands.executeCommand('microjava.runFile');
+    await new Promise(resolve => setTimeout(resolve, 1500));
 
-    await waitFor('the compiler diagnostics to be cleared', () =>
-      diagnosticsFrom(document.uri, 'microjava').length === 0
-    );
-
-    // Never save the edit: the fixture has to stay as it is on disk.
-    await revertActiveEditor();
+    const messages = vscode.languages.getDiagnostics(document.uri)
+      .filter(diagnostic => /undefinedVar/.test(diagnostic.message));
+    assert.strictEqual(messages.length, 1, messages.map(d => `${d.source}: ${d.message}`).join(' | '));
   });
 
   test('a real course file compiles, runs and reports nothing', async function () {
