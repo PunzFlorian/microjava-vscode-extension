@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { compilerJarCandidates, JAR_NAME } from '../../client/compilerPath';
+import { compilerJarCandidates, JAR_NAME } from '../../../client/compilerPath';
 
 const WORKSPACE = path.join(path.sep, 'work', 'course');
 const EXTENSION = path.join(path.sep, 'ext', 'microjava-support');

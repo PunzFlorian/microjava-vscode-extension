@@ -3,15 +3,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DiagnosticSeverity } from 'vscode-languageserver';
 
-import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../../adapter/protocol';
-import { COMPILER_SOURCE, toDiagnostics, unreportedErrorCount } from '../../server/diagnostics';
+import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../../../adapter/protocol';
+import { COMPILER_SOURCE, toDiagnostics, unreportedErrorCount } from '../../../server/diagnostics';
 
 // out/test/unit/compilerDiagnostics.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 
 /** A recorded `mj/analyze` response - real compiler output, no JVM needed. */
 function golden(fixture: string): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'test-fixtures', 'adapter', `${fixture}.json`);
+  const file = path.join(REPO_ROOT, 'goldens', `${fixture}.json`);
   return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
 }
 

@@ -2,12 +2,12 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { joinAnalysis, joinSymbols, JoinResult } from '../../adapter/join';
-import { AnalyzeResult, SymbolInfo, TraceEntry } from '../../adapter/protocol';
-import { buildTraceTree, deepestRuleAt, isRuleNode, spanContains, walkTree } from '../../adapter/trace';
+import { joinAnalysis, joinSymbols, JoinResult } from '../../../adapter/join';
+import { AnalyzeResult, SymbolInfo, TraceEntry } from '../../../adapter/protocol';
+import { buildTraceTree, deepestRuleAt, isRuleNode, spanContains, walkTree } from '../../../adapter/trace';
 
 // out/test/unit/traceJoin.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test-fixtures');
 
 /**
@@ -17,7 +17,7 @@ const FIXTURE_DIR = path.join(REPO_ROOT, 'test-fixtures');
  * shape. Re-record with `npm run record:goldens`.
  */
 function golden(fixture: string): AnalyzeResult {
-  const file = path.join(FIXTURE_DIR, 'adapter', `${fixture}.json`);
+  const file = path.join(REPO_ROOT, 'goldens', `${fixture}.json`);
   return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
 }
 

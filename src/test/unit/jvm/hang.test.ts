@@ -3,17 +3,17 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { AdapterConnection } from '../../adapter/connection';
-import { AnalyzeResult, DEADLINE_EXCEEDED, StatusNotification } from '../../adapter/protocol';
+import { AdapterConnection } from '../../../adapter/connection';
+import { AnalyzeResult, DEADLINE_EXCEEDED, StatusNotification } from '../../../adapter/protocol';
 import {
   AdapterSupervisor,
   AdapterTimeoutError,
   AdapterUnavailableError,
   SupervisorEvent
-} from '../../adapter/supervisor';
+} from '../../../adapter/supervisor';
 
 // out/test/unit/hang.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
 const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
 
