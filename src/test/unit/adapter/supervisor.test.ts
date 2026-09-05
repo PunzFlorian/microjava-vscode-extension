@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { StartAdapterOptions } from '../../adapter/connection';
+import { StartAdapterOptions } from '../../../adapter/connection';
 import {
   AnalyzeParams,
   AnalyzeResult,
@@ -9,7 +9,7 @@ import {
   ProbeResult,
   StatusNotification,
   TraceEntry
-} from '../../adapter/protocol';
+} from '../../../adapter/protocol';
 import {
   AdapterDesyncError,
   AdapterExitError,
@@ -19,7 +19,7 @@ import {
   AdapterUnavailableError,
   StartAdapter,
   SupervisorEvent
-} from '../../adapter/supervisor';
+} from '../../../adapter/supervisor';
 
 /**
  * The supervisor is tested against a stand-in adapter, not against a JVM.

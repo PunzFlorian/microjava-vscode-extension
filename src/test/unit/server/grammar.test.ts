@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { analyze } from './analyzeHelper';
+import { analyze } from '../support/analyzeHelper';
 
 const VALID_PROGRAM = `program P
   final int MAX = 10;

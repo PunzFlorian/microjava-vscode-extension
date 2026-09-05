@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { analyze } from './analyzeHelper';
+import { analyze } from '../support/analyzeHelper';
 
 /**
  * Real MicroJava programs from the course, used verbatim. The reference compiler
@@ -15,7 +15,7 @@ import { analyze } from './analyzeHelper';
  * will catch it.
  */
 
-const FIXTURES = path.join(__dirname, '..', '..', '..', 'test-fixtures');
+const FIXTURES = path.join(__dirname, '..', '..', '..', '..', 'test-fixtures');
 
 function read(name: string): string {
   return fs.readFileSync(path.join(FIXTURES, name), 'utf8');

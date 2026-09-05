@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { errorCount, parseCompilerOutput } from '../../client/runOutput';
+import { errorCount, parseCompilerOutput } from '../../../client/runOutput';
 
 suite('parseCompilerOutput', () => {
 

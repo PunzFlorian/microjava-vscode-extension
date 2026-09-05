@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import { buildCompletions, KEYWORDS } from '../../server/completions';
-import { analyze } from './analyzeHelper';
+import { buildCompletions, KEYWORDS } from '../../../server/completions';
+import { analyze } from '../support/analyzeHelper';
 
 function itemFor(label: string, symbols: Parameters<typeof buildCompletions>[0]) {
   const item = buildCompletions(symbols).find(completion => completion.label === label);

@@ -21,6 +21,7 @@ out/**/*.map
 .vscode-test.mjs
 .vscode-test/**
 test-fixtures/**
+goldens/**
 
 # The compiler jar is the institute's, mixed with Javassist and Gson and with no
 # license file, so it is not ours to redistribute. It is resolved at run time

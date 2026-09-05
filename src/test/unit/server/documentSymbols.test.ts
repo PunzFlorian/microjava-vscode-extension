@@ -1,10 +1,10 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { SymbolNode } from '../../server/symbols';
-import { analyze } from './analyzeHelper';
+import { SymbolNode } from '../../../server/symbols';
+import { analyze } from '../support/analyzeHelper';
 
-const FIXTURES = path.join(__dirname, '..', '..', '..', 'test-fixtures');
+const FIXTURES = path.join(__dirname, '..', '..', '..', '..', 'test-fixtures');
 
 /** `kind name: detail` per node, so a whole outline can be asserted at once. */
 function outline(nodes: SymbolNode[], depth = 0): string[] {

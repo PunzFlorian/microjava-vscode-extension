@@ -1,8 +1,8 @@
 import * as assert from 'assert';
 
-import { AnalyzeResult, ProbeResult, PROTOCOL_VERSION } from '../../adapter/protocol';
-import { Cancellable, CompilerTier, Scheduler, TierDocument } from '../../server/compilerTier';
-import { TierState } from '../../shared/tier';
+import { AnalyzeResult, ProbeResult, PROTOCOL_VERSION } from '../../../adapter/protocol';
+import { Cancellable, CompilerTier, Scheduler, TierDocument } from '../../../server/compilerTier';
+import { TierState } from '../../../shared/tier';
 
 /**
  * A scheduler the test drives by hand.
