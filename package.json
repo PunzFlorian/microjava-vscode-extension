@@ -17,7 +17,7 @@
   "activationEvents": [
     "onLanguage:microjava"
   ],
-  "main": "./out/extension.js",
+  "main": "./out/client/extension.js",
   "contributes": {
     "languages": [
       {
@@ -72,12 +72,13 @@
     "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:stub",
     "lint": "eslint src",
     "test": "mocha",
-    "antlr4ts": "antlr4ts -visitor src/antlr/MicroJava.g4",
+    "test:jvm": "mocha --no-config --ui tdd 'out/test/unit/jvm/**/*.test.js'",
+    "antlr4ts": "antlr4ts -visitor -o src/grammar/generated src/grammar/MicroJava.g4",
     "test:integration": "vscode-test",
     "pretest:integration": "npm run compile",
     "test:all": "npm test && npm run test:java && npm run test:integration",
-    "build:java": "javac --release 17 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src mjlsp/src/mjlsp/Main.java mjlsp/src/mjlsp/SelfTest.java mjlsp/src/mjlsp/CompilerSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
-    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.CompilerSelfTest",
+    "build:java": "javac --release 17 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src:mjlsp/test mjlsp/src/mjlsp/Main.java mjlsp/test/mjlsp/SelfTest.java mjlsp/test/mjlsp/compiler/CompilerSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
+    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest",
     "build:stub": "node mjlsp/build-stub.mjs",
     "record:goldens": "npm run compile && node out/tools/recordGoldens.js"
   },
