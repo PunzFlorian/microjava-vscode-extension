@@ -258,6 +258,18 @@ class CompilerHost {
     private timer: NodeJS.Timeout | undefined;
     /** Set while we are the ones ending the process, so its exit is expected. */
     private ending = false;
+    /**
+     * Which process the callbacks below are allowed to speak for.
+     *
+     * A killed JVM's `exit` arrives a tick or more after the kill, and by then
+     * the replacement has already been started - so `ending` alone cannot tell
+     * the two apart, and the late exit was read as a fresh crash: it charged a
+     * second failure, dropped the *replacement* from `handle` without killing
+     * it, and started a third process. Every hard deadline therefore cost two
+     * of the restart budget and leaked one JVM. Stamping each process and
+     * ignoring anything a superseded one says is what actually separates them.
+     */
+    private generation = 0;
     /** Queued ahead of the next request, after a parse that left damage. */
     private recycleBeforeNext: string | undefined;
     private failureTimes: number[] = [];
@@ -402,17 +414,29 @@ class CompilerHost {
         }
 
         this.ending = false;
+        const generation = ++this.generation;
         try {
             this.handle = this.options.startAdapter({
                 adapterJar: this.options.adapterJar,
                 compilerPath: this.compilerPath,
                 javaExecutable: this.options.javaExecutable,
                 jvmArgs: this.options.jvmArgs,
-                onLog: (notification: LogNotification) =>
-                    this.emit('log', `${notification.level}: ${notification.message}`),
-                onStatus: (notification: StatusNotification) => this.onStatus(notification),
-                onStderr: (chunk: string) => this.emit('stderr', chunk.trimEnd()),
-                onExit: (code, signal) => this.onExit(code, signal),
+                onLog: (notification: LogNotification) => {
+                    if (generation === this.generation) {
+                        this.emit('log', `${notification.level}: ${notification.message}`);
+                    }
+                },
+                onStatus: (notification: StatusNotification) => {
+                    if (generation === this.generation) {
+                        this.onStatus(notification);
+                    }
+                },
+                onStderr: (chunk: string) => {
+                    if (generation === this.generation) {
+                        this.emit('stderr', chunk.trimEnd());
+                    }
+                },
+                onExit: (code, signal) => this.onExit(generation, code, signal),
             });
         } catch (error) {
             // A `java` that cannot be spawned arrives here rather than as a
@@ -518,8 +542,11 @@ class CompilerHost {
         );
     }
 
-    private onExit(code: number | null, signal: NodeJS.Signals | null): void {
+    private onExit(generation: number, code: number | null, signal: NodeJS.Signals | null): void {
         const detail = signal ? `killed by ${signal}` : `exited with code ${code}`;
+        if (generation !== this.generation) {
+            return; // a process we have already replaced, reporting its own death
+        }
         if (this.ending) {
             return; // we asked for this
         }
