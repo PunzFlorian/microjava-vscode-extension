@@ -1,0 +1,251 @@
+/**
+ * The wire contract between the extension and the `mjlsp` Java adapter.
+ *
+ * Deliberately transport-agnostic: no `vscode` import, and no LSP vocabulary.
+ * Positions are `{ line, col }` as the MicroJava compiler reports them
+ * (1-based, and `col` counts characters), never LSP `Range`s; sources are
+ * plain paths, never URIs. Translating to LSP is the language server's job, so
+ * that a stdio server, and later an MCP skin, can sit on the same core.
+ *
+ * The Java mirror of this file is mjlsp/PROTOCOL.md.
+ */
+
+/** Bumped whenever the wire format changes incompatibly. */
+export const PROTOCOL_VERSION = 1;
+
+/** Requests the adapter answers. */
+export const AdapterMethod = {
+    probe: 'mj/probe',
+    analyze: 'mj/analyze',
+    recycle: 'mj/recycle',
+    shutdown: 'mj/shutdown',
+} as const;
+
+/** Notifications the adapter sends, unprompted. */
+export const AdapterNotification = {
+    log: 'mj/log',
+    status: 'mj/status',
+} as const;
+
+export interface LogNotification {
+    level: 'info' | 'warn' | 'error';
+    message: string;
+}
+
+/**
+ * A soft deadline has passed and the adapter is saying so.
+ *
+ * The task is still running when this arrives and the adapter cannot stop it -
+ * Java offers no way to abort a thread that is not cooperating. Ending it is
+ * the client's job, which is the only reason this notification exists.
+ */
+export const DEADLINE_EXCEEDED = 'deadline-exceeded';
+
+export interface StatusNotification {
+    /** `deadline-exceeded` is the only state the adapter sends today. */
+    state: string;
+    detail?: string;
+    /** The request that outstayed its deadline. */
+    method?: string;
+    elapsedMs?: number;
+    deadlineMs?: number;
+}
+
+/**
+ * How the configured compiler is laid out.
+ *
+ * `unset` means no `--compiler` was passed; `unreadable` means the path is a
+ * file that is not a readable jar.
+ */
+export type CompilerKind = 'jar' | 'directory' | 'missing' | 'unset' | 'unreadable';
+
+export interface ProbeResult {
+    adapter: { version: string; protocol: number };
+    java: { version: string; vendor: string };
+    compiler: { path: string | null; kind: CompilerKind; present: boolean };
+    /** Fully qualified class name -> present in the compiler. */
+    classes: Record<string, boolean>;
+    /** `javassist`, `gson` -> present on the compiler's classpath. */
+    libraries: Record<string, boolean>;
+    /**
+     * Null until the adapter can load and run a parse.
+     *
+     * Both checks are needed and they fail differently: a renamed `t`/`la`
+     * field makes the parser fail to load at all, while a lower-case rule
+     * method loads cleanly and produces an empty trace - silently.
+     */
+    tracing: {
+        parserLoads: boolean | null;
+        traceNonEmpty: boolean | null;
+        /** Present after a deep probe. */
+        traceEntries?: number;
+        /** Why a check failed, when one did. */
+        detail?: string;
+    };
+    warnings: string[];
+}
+
+/** One error, as the compiler reported it. */
+export interface CompilerDiagnostic {
+    /** 1-based, as the compiler counts. */
+    line: number;
+    col: number;
+    /** The formatted text, exactly as the compiler produced it. */
+    message: string;
+    /**
+     * The `Errors.Message` enum name, recovered from the text.
+     *
+     * Null when no message pattern matched - the error is still real and must
+     * still be shown; only its classification is missing.
+     */
+    code: string | null;
+    /** The one argument the message interpolated, when it takes one. */
+    argument: string | null;
+}
+
+export interface TokenInfo {
+    /** The enum constant's name: `ident`, `lbrace`, `eof`. */
+    kind: string;
+    /** The kind's label: `ident` labels as "identifier". Not the same string. */
+    label: string;
+    line: number;
+    col: number;
+    /**
+     * Literally `"none"` for punctuation, and null on a token the scanner
+     * rejected. Switch on `kind`; do not read this to decide what a token is.
+     */
+    val: string | null;
+    numVal: number;
+}
+
+export type SymbolKind = 'Con' | 'Var' | 'Type' | 'Meth' | 'Prog';
+
+/**
+ * One entry of the compiler's symbol table.
+ *
+ * Carries no position: an `Obj` has none, and inventing one would be worse
+ * than omitting it. Positions come from joining this against the trace.
+ */
+export interface SymbolInfo {
+    name: string;
+    kind: SymbolKind;
+    type: string | null;
+    level: number;
+    /** Constants only. */
+    value?: number;
+    /** Variables only. */
+    adr?: number;
+    /** Set on a method's first `parameterCount` members. */
+    parameter?: boolean;
+    /** Methods only. */
+    parameterCount?: number;
+    /** A program's globals, a class's fields, a method's parameters+locals. */
+    members?: SymbolInfo[];
+}
+
+export interface Symtab {
+    /** The compiler's own names: int, char, null, chr, ord, len. */
+    predeclared: string[];
+    /** Null when the parse never got as far as `program <ident>`. */
+    program: SymbolInfo | null;
+}
+
+/** A token as the recorder serialised it - not the same shape as TokenInfo. */
+export interface TraceToken {
+    kind: string;
+    line: number;
+    col: number;
+    numVal: number;
+    val: string;
+}
+
+/**
+ * One recorder entry.
+ *
+ * The tree link is `in`, not a parent pointer: `parent` is transient and does
+ * not survive serialisation, while `name` is uniquified (`Statement$7`) and
+ * `in` holds the enclosing entry's unique name. A rule's inclusive span ends
+ * at its exit entry's `token`; `laToken` is the next *unconsumed* token, so
+ * using it as the end overshoots by one token.
+ */
+export interface TraceEntry {
+    in: string | null;
+    name: string;
+    params?: Record<string, string>;
+    type: 'check' | 'error' | 'scan' | 'custom' | 'recover';
+    operation: 'enter' | 'exit';
+    laToken: TraceToken | null;
+    token: TraceToken | null;
+}
+
+export interface AnalyzeResult {
+    path: string;
+    errors: CompilerDiagnostic[];
+    /**
+     * The compiler's own count, which is authoritative over `errors.length`
+     * only in the sense that both come from the same list - it is reported
+     * separately so a mismatch is visible rather than assumed away.
+     */
+    errorCount: number;
+    tokens: TokenInfo[];
+    /**
+     * Every rule, check, scan, error and recovery the parser went through -
+     * including errors that `errDist` suppressed and the compiler never
+     * printed. **Not a diagnostic source**; use `errors` for that.
+     */
+    trace: TraceEntry[];
+    symtab: Symtab;
+    /** Ambiguities hit while classifying errors. Normally empty. */
+    messageWarnings: string[];
+    timings: { parseMs: number; totalMs: number };
+}
+
+/**
+ * A soft deadline, in milliseconds, that the adapter only *reports* on.
+ *
+ * It cannot enforce one: a student's parser can loop forever inside `parse()`
+ * and Java cannot abort it. Passing this buys an `mj/status` notification
+ * saying so, which is how a client tells a slow compile from one that is never
+ * coming back without inferring it from silence. Omitting it asks for no
+ * report. Enforcement is always the client killing the process.
+ */
+export interface SoftDeadline {
+    deadlineMs?: number;
+}
+
+export interface ProbeParams extends SoftDeadline {
+    /**
+     * Load the parser and parse a fixture, filling in the tracing checks.
+     *
+     * Not side-effect free - the parser ends up instrumented and frozen in the
+     * compiler's shared `ClassPool` - so it is opt-in.
+     */
+    deep?: boolean;
+}
+
+export interface AnalyzeParams extends SoftDeadline {
+    /** Path of the file being analysed, for the compiler's own messages. */
+    path: string;
+    /** The current buffer contents - not read from disk. */
+    source: string;
+}
+
+/** Whether an adapter speaks a wire format this client understands. */
+export function isProtocolCompatible(probe: ProbeResult): boolean {
+    return probe.adapter.protocol === PROTOCOL_VERSION;
+}
+
+/**
+ * The classes without which nothing can be analysed, whatever the milestone.
+ * `Probe` warns about each one it cannot find; this is the client-side view.
+ */
+export function missingEssentials(probe: ProbeResult): string[] {
+    const essential = [
+        'ssw.mj.TracingClassLoader',
+        'ssw.mj.Recorder',
+        'ssw.mj.Errors',
+        'ssw.mj.impl.Parser',
+        'ssw.mj.impl.Scanner',
+    ];
+    return essential.filter((name) => probe.classes[name] !== true);
+}

@@ -1,0 +1,16 @@
+program Garbage
+  final int MAX = ;
+  int counter
+  class Broken {
+    int i;
+    char[[] a;
+  }
+{
+  void main()
+    int x, y;
+  {
+    x = 1 +;
+    y = x MAX;
+    print(y);
+  }
+}

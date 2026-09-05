@@ -9,6 +9,11 @@ tsconfig.json
 notes.txt
 vsc-extension-quickstart.md
 src/**
+mjlsp/src/**
+mjlsp/out/**
+mjlsp/PROTOCOL.md
+mjlsp/stub/**
+mjlsp/build-stub.mjs
 out/test/**
 out/**/*.map
 **/*.ts
@@ -20,3 +25,6 @@ test-fixtures/**
 # license file, so it is not ours to redistribute. It is resolved at run time
 # instead - see compilerPath.ts and the microjava.compilerPath setting.
 MicroJava.jar
+
+# Cut from that jar, so it is no more ours to ship, and it is a test fixture.
+mjlsp/stub-compiler.jar

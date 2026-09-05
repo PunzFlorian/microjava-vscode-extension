@@ -1,0 +1,142 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { closeAllEditors, diagnosticsFrom, jarIsPresent, openFixture, waitFor } from './helpers';
+
+const EXTENSION_ID = 'PunzFlorian.microjava-support';
+
+/**
+ * The two ends of the tier policy, in a real editor.
+ *
+ * `extension.test.ts` covers the compiler tier answering and the ANTLR tier
+ * staying quiet behind it. What neither it nor the unit tests could reach is
+ * the *switching*: that changing `microjava.compilerPath` re-points a running
+ * server at a different compiler, and that a compiler which never answers is
+ * eventually given up on and the ANTLR tier resumes. The second one had no way
+ * in at all - `compilerJarCandidates` falls back to the extension directory,
+ * which has the reference jar, so a bogus path still resolves to a working
+ * compiler.
+ *
+ * `mjlsp/stub-compiler.jar` is that way in: a real compiler by every check the
+ * probe makes, which spins forever on a program containing the identifier
+ * `hang` and reports `MAIN_NOT_FOUND` on everything else. Both properties are
+ * used below - the first to hang it, the second as a fingerprint that says
+ * which compiler answered.
+ */
+function stubCompiler(): string | undefined {
+  const extension = vscode.extensions.getExtension(EXTENSION_ID);
+  if (!extension) {
+    return undefined;
+  }
+  const stub = path.join(extension.extensionPath, 'mjlsp', 'stub-compiler.jar');
+  return fs.existsSync(stub) ? stub : undefined;
+}
+
+/** Points the setting at a compiler, or clears it. Global, so nothing is written into the fixtures. */
+async function useCompiler(compilerPath: string | undefined): Promise<void> {
+  await vscode.workspace
+    .getConfiguration('microjava')
+    .update('compilerPath', compilerPath, vscode.ConfigurationTarget.Global);
+}
+
+suite('switching tiers', () => {
+
+  const stub = stubCompiler();
+
+  suiteSetup(function () {
+    // The stub is cut from MicroJava.jar, so it needs both that and a build.
+    if (!stub || !jarIsPresent(EXTENSION_ID)) {
+      this.skip();
+    }
+  });
+
+  suiteTeardown(async () => {
+    await useCompiler(undefined);
+    await closeAllEditors();
+  });
+
+  /**
+   * A student rebuilds their compiler somewhere else and points the setting at
+   * it; the editor is supposed to follow without being restarted. Nothing
+   * tested that, because until now every configured path resolved to the same
+   * reference jar and a switch was indistinguishable from no switch.
+   */
+  test('a change of setting re-points a running server at a different compiler', async function () {
+    this.timeout(60000);
+
+    const document = await openFixture('Valid.mj');
+    await useCompiler(undefined);
+    await waitFor(
+      'the reference compiler to accept the file',
+      () => diagnosticsFrom(document.uri, 'microjava').length === 0
+    );
+
+    await useCompiler(stub);
+
+    // `MAIN_NOT_FOUND` on a file with a `main` is the stub's fingerprint: the
+    // reference compiler never says it here, so only the new compiler can be
+    // answering.
+    const fromStub = await waitFor(
+      'the stub compiler to answer instead',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'microjava');
+        return found.length > 0 ? found : undefined;
+      }
+    );
+    assert.deepStrictEqual(fromStub.map(diagnostic => diagnostic.code), ['MAIN_NOT_FOUND']);
+
+    await useCompiler(undefined);
+    await waitFor(
+      'the reference compiler to take over again',
+      () => diagnosticsFrom(document.uri, 'microjava').length === 0
+    );
+  });
+
+  /**
+   * The fallback nobody had ever seen happen. A parser stuck in a loop is
+   * killed on the hard deadline and replaced, and the same source hangs the
+   * replacement - so this walks the supervisor through its whole restart
+   * budget, one dead JVM at a time, until it gives up and the tier drops back
+   * to reporting syntax only.
+   *
+   * Slow by construction: four hard deadlines at five seconds each, plus a JVM
+   * start for every one of them.
+   */
+  test('a compiler that never answers is given up on, and syntax errors come back', async function () {
+    this.timeout(180000);
+
+    await useCompiler(stub);
+    const document = await openFixture('Hangs.mj');
+
+    // While a compiler is merely slow it is still *available*, and the scoped
+    // hard rule keeps the ANTLR tier silent behind it. This is the state the
+    // fallback has to escape from.
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'antlr'),
+      [],
+      'the ANTLR tier reported before the compiler had been given up on'
+    );
+
+    const recovered = await waitFor(
+      'the ANTLR tier to take over from the hung compiler',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'antlr');
+        return found.length > 0 ? found : undefined;
+      },
+      170000
+    );
+
+    // The file is missing a `;`, which is the one thing both tiers can see -
+    // so its reappearance is the fallback, not a leftover.
+    assert.ok(
+      recovered.some(diagnostic => /;/.test(diagnostic.message)),
+      `expected the missing semicolon, got: ${recovered.map(d => d.message).join(', ')}`
+    );
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'microjava'),
+      [],
+      'the hung compiler is still publishing'
+    );
+  });
+});

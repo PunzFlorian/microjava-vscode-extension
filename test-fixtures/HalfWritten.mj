@@ -1,0 +1,15 @@
+program HalfWritten
+  final int MAX = 3;
+  int counter;
+  class Node {
+    int val;
+    Node next;
+  }
+{
+  void main()
+    int x, y;
+    Node head;
+  {
+    head = new Node;
+    x = 1;
+    y = x + MAX *
