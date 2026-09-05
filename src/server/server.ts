@@ -1,0 +1,341 @@
+import {
+  createConnection,
+  TextDocuments,
+  Diagnostic,
+  DiagnosticSeverity,
+  ProposedFeatures,
+  InitializeParams,
+  InitializeResult,
+  TextDocumentSyncKind,
+  type DocumentDiagnosticReport,
+  TextDocumentPositionParams,
+  CompletionItem,
+  DocumentSymbol,
+  SymbolKind
+} from 'vscode-languageserver/node';
+
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
+import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
+import { fileURLToPath } from 'url';
+import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
+import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
+import { SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
+import { buildCompletions, Symbols } from './completions';
+import { AdapterSupervisor } from '../adapter/supervisor';
+import { toDiagnostics } from './diagnostics';
+import { CompilerTier } from './compilerTier';
+import {
+  AdapterInitOptions,
+  COMPILER_PATH_NOTIFICATION,
+  CompilerPathNotification,
+  TIER_NOTIFICATION
+} from '../shared/tier';
+
+
+const connection = createConnection(ProposedFeatures.all);
+const documents = new TextDocuments(TextDocument);
+
+/**
+ * The compiler tier, wired up in `onInitialize` once the client has said where
+ * `mjlsp.jar` is. Absent when the extension is running without it, which is
+ * not an error - the ANTLR tier then answers everything, which is the whole
+ * point of the tier split.
+ */
+let supervisor: AdapterSupervisor | undefined;
+let compilerTier: CompilerTier | undefined;
+
+interface Analysis {
+  version: number;
+  diagnostics: Diagnostic[];
+  symbols: Symbols;
+  documentSymbols: DocumentSymbol[];
+}
+
+/**
+ * The outline comes from the ANTLR tier because it is *structure*: it has to be
+ * available while the file is half-written and with no compiler configured. What
+ * a name means - which declaration it resolves to, what type it has - is a
+ * question for the compiler tier, which is why there is no definition or hover
+ * provider here.
+ */
+const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
+  class: SymbolKind.Class,
+  singleton: SymbolKind.Object,
+  method: SymbolKind.Method,
+  field: SymbolKind.Field,
+  constant: SymbolKind.Constant,
+  variable: SymbolKind.Variable
+};
+
+function toDocumentSymbol(node: SymbolNode): DocumentSymbol {
+  return {
+    name: node.name,
+    detail: node.detail,
+    kind: SYMBOL_KINDS[node.kind],
+    range: node.range,
+    selectionRange: node.selectionRange,
+    children: node.children.map(toDocumentSymbol)
+  };
+}
+
+/**
+ * One analysis per document version. Completion and diagnostics used to lex and
+ * parse the whole file separately, so every keystroke cost two full parses.
+ */
+const analysisCache = new Map<string, Analysis>();
+
+/**
+ * Collects lexer and parser errors as diagnostics. The lexer reports errors
+ * without an offending token, so the position has to come from the line and
+ * column arguments in that case.
+ */
+class DiagnosticErrorListener implements ANTLRErrorListener<any> {
+  public readonly diagnostics: Diagnostic[] = [];
+  // Keyed on position and message rather than token identity: ANTLR can report
+  // the same token from several rules, but two different messages on one token
+  // are both worth showing.
+  private readonly seen = new Set<string>();
+
+  syntaxError(
+    _recognizer: Recognizer<any, any>,
+    offendingSymbol: any,
+    line: number,
+    charPositionInLine: number,
+    msg: string,
+    _e: RecognitionException | undefined
+  ): void {
+    const key = `${line}:${charPositionInLine}:${msg}`;
+    if (this.seen.has(key)) {
+      return;
+    }
+    this.seen.add(key);
+
+    const token = offendingSymbol as Token | undefined;
+    const length = token?.text?.length || 1;
+
+    this.diagnostics.push({
+      severity: DiagnosticSeverity.Error,
+      range: {
+        start: { line: Math.max(0, line - 1), character: charPositionInLine },
+        end: { line: Math.max(0, line - 1), character: charPositionInLine + length },
+      },
+      message: msg,
+      source: "antlr",
+    });
+  }
+}
+
+function analyze(document: TextDocument): Analysis {
+  const cached = analysisCache.get(document.uri);
+  if (cached && cached.version === document.version) {
+    return cached;
+  }
+
+  const inputStream = CharStreams.fromString(document.getText());
+  const lexer = new MicroJavaLexer(inputStream);
+  const listener = new DiagnosticErrorListener();
+
+  // Without a replacement listener, removing the default one dropped every
+  // lexical error silently.
+  lexer.removeErrorListeners();
+  lexer.addErrorListener(listener);
+
+  const tokenStream = new CommonTokenStream(lexer);
+  const parser = new MicroJavaParser(tokenStream);
+  parser.removeErrorListeners();
+  parser.addErrorListener(listener);
+
+  const collector = new SymbolCollector();
+  collector.visitProgram(parser.program());
+
+  const analysis: Analysis = {
+    version: document.version,
+    diagnostics: listener.diagnostics,
+    symbols: {
+      variables: collector.variables,
+      methods: collector.methods,
+      classes: collector.classes
+    },
+    documentSymbols: collector.documentSymbols.map(toDocumentSymbol)
+  };
+
+  analysisCache.set(document.uri, analysis);
+  return analysis;
+}
+
+/**
+ * The path to name in the compiler's messages.
+ *
+ * Only a label - the buffer is what gets analysed, never the file on disk - so
+ * a URI that is not a file (an untitled buffer) falls back to the URI itself
+ * rather than failing the analysis.
+ */
+function labelFor(uri: string): string {
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return uri;
+  }
+}
+
+/**
+ * Brings the compiler tier up, if the client told us where the adapter is.
+ *
+ * Nothing here starts a JVM: the supervisor spawns one the first time a
+ * compiler is actually asked something, and a shallow probe is the first thing
+ * asked. A student with no compiler configured never pays for one.
+ */
+function startCompilerTier(options: AdapterInitOptions): void {
+  if (!options.adapterJar) {
+    return;
+  }
+  const adapterJar = options.adapterJar;
+  supervisor = new AdapterSupervisor({
+    adapterJar,
+    onEvent: (event) => {
+      // The adapter's own log, and every restart, recycle and kill. Worth
+      // having in the trace when a student reports "it stopped underlining".
+      connection.console.log(`[mjlsp ${event.kind}] ${event.compilerPath}: ${event.detail}`);
+    }
+  });
+
+  const activeSupervisor = supervisor;
+  compilerTier = new CompilerTier({
+    probe: (compilerPath) => activeSupervisor.probe(compilerPath),
+    analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    // Pull diagnostics cannot be pushed to, so a late answer is announced by
+    // asking the client to pull again.
+    onReady: () => void connection.languages.diagnostics.refresh(),
+    onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
+  });
+}
+
+function useCompiler(notification: CompilerPathNotification): void {
+  compilerTier?.setCompiler(notification.compilerPath, notification.searched ?? []);
+}
+
+connection.onInitialize((params: InitializeParams): InitializeResult => {
+  const options = (params.initializationOptions ?? {}) as Partial<AdapterInitOptions>;
+  startCompilerTier({
+    adapterJar: options.adapterJar ?? null,
+    compilerPath: options.compilerPath ?? null,
+    searched: options.searched
+  });
+  useCompiler({ compilerPath: options.compilerPath ?? null, searched: options.searched });
+
+  return {
+    capabilities: {
+      textDocumentSync: TextDocumentSyncKind.Incremental,
+      diagnosticProvider: {
+        interFileDependencies: false,
+        workspaceDiagnostics: false
+      },
+      documentSymbolProvider: true,
+      completionProvider: {
+        resolveProvider: false,
+        // Identifier characters are not trigger characters: VS Code already
+        // asks for completions while a word is being typed, and listing every
+        // letter reopened the popup on every keystroke.
+        triggerCharacters: ['.', '(']
+      }
+    }
+  };
+});
+
+/**
+ * Diagnostics, from whichever tier is entitled to speak.
+ *
+ * The ANTLR analysis runs either way - it is what the outline and completion
+ * are built from - but its *diagnostics* are dropped while a compiler is
+ * available. That is the scoped hard rule: a configured compiler is the
+ * authority on whether a program is correct, and a second opinion from a
+ * grammar that is a year out of date is how valid code gets flagged as broken.
+ *
+ * While the compiler's answer for this version is still coming, the report is
+ * `unchanged` rather than empty, so what is on screen stays put instead of
+ * flickering off on every keystroke. There is nothing to keep on the very
+ * first pull, which is the one case that shows nothing for ~300 ms.
+ */
+connection.languages.diagnostics.on(async (params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document) {
+    return { kind: 'full', items: [] } satisfies DocumentDiagnosticReport;
+  }
+
+  const structure = analyze(document);
+  const answer = compilerTier?.requestDiagnostics({
+    uri: document.uri,
+    version: document.version,
+    path: labelFor(document.uri),
+    source: document.getText()
+  }) ?? { kind: 'antlr' as const };
+
+  if (answer.kind === 'fresh') {
+    return {
+      kind: 'full',
+      resultId: answer.resultId,
+      items: toDiagnostics(answer.result)
+    } satisfies DocumentDiagnosticReport;
+  }
+
+  if (answer.kind === 'pending') {
+    if (params.previousResultId) {
+      return { kind: 'unchanged', resultId: params.previousResultId } satisfies DocumentDiagnosticReport;
+    }
+    return { kind: 'full', items: [] } satisfies DocumentDiagnosticReport;
+  }
+
+  return {
+    kind: 'full',
+    items: structure.diagnostics
+  } satisfies DocumentDiagnosticReport;
+});
+
+connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPathNotification) => {
+  useCompiler(notification);
+  // The tier may have changed, and with it who is allowed to answer.
+  void connection.languages.diagnostics.refresh();
+});
+
+connection.onDocumentSymbol(params => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? analyze(document).documentSymbols : [];
+});
+
+documents.onDidClose(event => {
+  analysisCache.delete(event.document.uri);
+  compilerTier?.forget(event.document.uri);
+});
+
+connection.onCompletion(
+  (params: TextDocumentPositionParams): CompletionItem[] => {
+    const document = documents.get(params.textDocument.uri);
+    if (!document) {
+      return [];
+    }
+
+    return buildCompletions(analyze(document).symbols);
+  }
+);
+
+/**
+ * A JVM outlives the language server unless it is told not to.
+ *
+ * `onShutdown` is the request; `onExit` is the notification that follows it,
+ * and also the only thing that arrives when the client goes away abruptly - so
+ * both stop the processes, and `dispose()` is safe to run twice.
+ */
+async function stopCompilerTier(): Promise<void> {
+  compilerTier?.dispose();
+  compilerTier = undefined;
+  const running = supervisor;
+  supervisor = undefined;
+  await running?.dispose();
+}
+
+connection.onShutdown(() => stopCompilerTier());
+connection.onExit(() => void stopCompilerTier());
+
+documents.listen(connection);
+connection.listen();

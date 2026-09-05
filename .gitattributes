@@ -5,4 +5,4 @@
 #
 # Deliberately not `-diff`: a re-record has to stay readable, which is why the
 # recorder sorts keys and zeroes timings in the first place.
-test-fixtures/adapter/*.json linguist-generated=true
+goldens/*.json linguist-generated=true

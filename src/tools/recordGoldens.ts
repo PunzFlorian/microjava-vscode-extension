@@ -1,5 +1,5 @@
 /**
- * Records real `mj/analyze` responses into `test-fixtures/adapter/`.
+ * Records real `mj/analyze` responses into `goldens/`.
  *
  * The join and the trace rebuild are pure data transforms, so their tests
  * should not need a JVM or the gitignored compiler jar - but they must still be
@@ -38,7 +38,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
 const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test-fixtures');
-const GOLDEN_DIR = path.join(FIXTURE_DIR, 'adapter');
+const GOLDEN_DIR = path.join(REPO_ROOT, 'goldens');
 
 /**
  * The five course and hand-written fixtures, plus three damaged ones.
