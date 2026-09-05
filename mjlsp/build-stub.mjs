@@ -53,7 +53,7 @@ mkdirSync(STUB_OUT, { recursive: true });
 // Compiled against the reference jar, because the stub parser uses the real
 // Scanner, Tab, Token and Errors - only the parsing is fake.
 run('javac', [
-  '--release', '17',
+  '--release', '21',
   '-encoding', 'UTF-8',
   '-classpath', COMPILER_JAR,
   '-d', STUB_OUT,

@@ -3,6 +3,22 @@
 All notable changes to the "microjava-support" extension are documented in this
 file, following [Keep a Changelog](http://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+
+- **Requires a JDK 21 or newer** (was 17). `mjlsp.jar` is now built with
+  `--release 21`, which is what the reference `MicroJava.jar` itself targets,
+  so nothing that could run the compiler loses the adapter.
+
+### Added
+
+- A GitHub Actions check on every pull request: `tsc`, `eslint`, the unit
+  suite and the Java self-tests, on Linux. The runner cannot have
+  `MicroJava.jar`, so the job asserts the exact number of tests that ran and
+  skipped rather than trusting a green exit — a suite that silently stops
+  running fails the check.
+
 ## [0.3.0] — 2026-09-05
 
 No change to what the extension does. It is now built and typed against the
