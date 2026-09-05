@@ -3,8 +3,23 @@
 		"module": "Node16",
 		"target": "ES2022",
 		"outDir": "out",
+		/* ESNext.Disposable because @types/node 24 declares [Symbol.dispose] and
+		   [Symbol.asyncDispose] members across its own .d.ts files. Without it
+		   they are 55 errors in 16 files, none of them in this code. Node 24 has
+		   both symbols at runtime, so the lib describes the host it runs on. */
 		"lib": [
-			"ES2022"
+			"ES2022",
+			"ESNext.Disposable"
+		],
+		/* Listed rather than left to automatic @types inclusion. VS Code 1.136
+		   bundles TypeScript 6.0.3 for the editor, and 6.x no longer pulls in
+		   every node_modules/@types package on its own - without this the
+		   editor cannot see @types/node or @types/mocha and reports hundreds
+		   of errors that `tsc` on 5.9 does not. @types/vscode is not listed
+		   because it resolves through `import ... from "vscode"`. */
+		"types": [
+			"node",
+			"mocha"
 		],
 		"sourceMap": true,
 		"rootDir": "src",
