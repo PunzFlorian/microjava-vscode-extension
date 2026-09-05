@@ -3,6 +3,42 @@
 All notable changes to the "microjava-support" extension are documented in this
 file, following [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.3.0] — 2026-09-05
+
+No change to what the extension does. It is now built and typed against the
+versions it actually runs on, rather than the ones the project scaffold picked
+in its first commit.
+
+### Changed
+
+- **Requires VS Code 1.136 or newer** (was 1.98). This is the one change here a
+  user can see: on an older VS Code the extension no longer installs, and 0.2.0
+  remains the last version available there. The floor is measured rather than
+  guessed — the extension host runs **Node 24.18.1 on Electron 42**, and the
+  types now describe that host. Typing against the older Node hid APIs that
+  exist; typing against a newer one would promise APIs the host does not have,
+  which fails in a student's editor while `tsc` stays quiet.
+- Upgraded the language-server stack to 10.x (`vscode-languageclient`,
+  `vscode-languageserver`) and `vscode-jsonrpc` to 9.x. No call site changed —
+  every LSP symbol this extension names kept its shape across the major.
+- Brought the development toolchain current: eslint 10, mocha 12, TypeScript
+  5.9, `@typescript-eslint` 8.69. TypeScript stops short of 7.x because
+  `@typescript-eslint` does not support it yet; the code itself already
+  typechecks clean under 7.0.2.
+
+### Fixed
+
+- The editor no longer reports errors the build does not. VS Code 1.136 bundles
+  TypeScript 6.x, which stopped pulling in `node_modules/@types` packages on its
+  own, so every file that imported `path`, `fs` or `child_process` was underlined
+  in red while `tsc` reported nothing. The `@types` this project relies on are
+  now named explicitly, and the editor, the build and the current compiler all
+  agree.
+- Dependency declarations are typechecked again. `skipLibCheck` was introduced
+  and removed within this release; it had been masking both a missing
+  `ESNext.Disposable` lib entry and a real declaration mismatch in
+  `vscode-jsonrpc` 8.x that the 9.x upgrade resolves.
+
 ## [0.2.0] — 2026-09-05
 
 Diagnostics while typing now come from the MicroJava compiler itself, rather
