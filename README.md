@@ -24,10 +24,11 @@ compile-and-run for `.mj` files.
 
 ## Requirements
 
-A JDK on `PATH`, and a MicroJava compiler. Set `microjava.compilerPath`, or put
-`MicroJava.jar` (the reference compiler and MicroJava VM) in the workspace
-folder. Without one the extension still highlights, outlines and completes, and
-reports syntax errors - the status bar says so. The compiler is invoked as:
+A JDK 21 or newer on `PATH`, and a MicroJava compiler. Set
+`microjava.compilerPath`, or put `MicroJava.jar` (the reference compiler and
+MicroJava VM) in the workspace folder. Without one the extension still
+highlights, outlines and completes, and reports syntax errors - the status bar
+says so. The compiler is invoked as:
 
 ```sh
 java -jar MicroJava.jar Program.mj      # compile: writes Program.obj
