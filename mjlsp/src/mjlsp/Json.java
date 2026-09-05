@@ -23,16 +23,16 @@ import java.util.Map;
  * integral number -> Long, fractional number -> Double, true/false -> Boolean,
  * null -> null.
  */
-final class Json {
+public final class Json {
 
     private Json() {
     }
 
     /** An already-serialised JSON fragment, written out verbatim. */
-    static final class Raw {
-        final String json;
+    public static final class Raw {
+        public final String json;
 
-        Raw(String json) {
+        public Raw(String json) {
             this.json = json;
         }
     }

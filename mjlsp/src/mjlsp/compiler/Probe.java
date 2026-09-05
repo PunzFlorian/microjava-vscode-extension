@@ -1,4 +1,4 @@
-package mjlsp;
+package mjlsp.compiler;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,7 +26,7 @@ import java.util.zip.ZipFile;
  * method fails *silently*). Both need a real load and a real parse, so they
  * arrive with the pipeline and are reported as null until then.
  */
-final class Probe {
+public final class Probe {
 
     private Probe() {
     }
@@ -50,7 +50,7 @@ final class Probe {
             "javassist", "javassist/ClassPool.class",
             "gson", "com/google/gson/Gson.class");
 
-    static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
+    public static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
             Pipeline deepProbe) {
         List<String> warnings = new ArrayList<>();
 

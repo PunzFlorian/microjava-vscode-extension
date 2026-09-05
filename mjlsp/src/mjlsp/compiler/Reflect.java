@@ -1,4 +1,4 @@
-package mjlsp;
+package mjlsp.compiler;
 
 import java.io.Reader;
 import java.io.StringReader;

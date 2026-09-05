@@ -1,4 +1,4 @@
-package mjlsp;
+package mjlsp.compiler;
 
 import java.util.IdentityHashMap;
 import java.util.Map;

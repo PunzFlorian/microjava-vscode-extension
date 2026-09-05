@@ -1,4 +1,6 @@
-package mjlsp;
+package mjlsp.compiler;
+
+import mjlsp.Json;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,7 +27,7 @@ import java.util.Map;
  * a bottleneck, since a compile is milliseconds, and it is the only way the
  * trace can be attributed to the parse that produced it.
  */
-final class Pipeline {
+public final class Pipeline {
 
     /**
      * The smallest program the reference grammar accepts, used to prove that a
@@ -39,7 +41,7 @@ final class Pipeline {
     private MessageCodes messages;
 
     /** Drops the loader so the next request picks up a recompiled compiler. */
-    synchronized void recycle() {
+    public synchronized void recycle() {
         reflect = null;
         messages = null;
     }
@@ -52,7 +54,7 @@ final class Pipeline {
         return reflect;
     }
 
-    synchronized Map<String, Object> analyze(String path, String source) {
+    public synchronized Map<String, Object> analyze(String path, String source) {
         long startedAt = System.nanoTime();
         Reflect mj = reflect();
 
