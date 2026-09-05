@@ -1,0 +1,118 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: compile, lint, unit + Java self-tests
+    runs-on: ubuntu-latest
+
+    env:
+      # What a runner without MicroJava.jar is expected to see. These are
+      # asserted, not just observed: the jar is gitignored and both
+      # `build:stub` and CompilerSelfTest exit 0 when it is missing, so a
+      # suite that silently stops running would otherwise still be green.
+      # Change these numbers deliberately, in the same commit as the tests.
+      EXPECTED_PASSING: 122
+      EXPECTED_PENDING: 30
+      EXPECTED_JAVA_CHECKS: 66
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # Node 24 is what the extension host runs and what @types/node targets.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # Current LTS. The runner's JDK is a build-time tool only: `build:java`
+      # passes --release 21, which pins source, target and the visible API, so
+      # what CI produces still runs on the JDK 21 the course compiler targets.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - run: npm ci
+
+      # tsc first: eslint passes happily on code that does not compile.
+      - name: Compile
+        run: npm run compile
+
+      - name: Lint
+        run: npm run lint
+
+      # `pretest` re-runs compile + lint and then builds the Java side and the
+      # stub compiler. The stub build is a no-op without MicroJava.jar.
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee unit.log
+
+      - name: Java self-tests
+        run: |
+          set -o pipefail
+          npm run test:java 2>&1 | tee java.log
+
+      - name: Assert nothing stopped running
+        if: always()
+        run: |
+          fail=0
+
+          # `|| true`: the step runs even when a suite failed, and a missing
+          # line is a mismatch to report, not a shell error.
+          passing=$(grep -oE '[0-9]+ passing' unit.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
+          pending=$(grep -oE '[0-9]+ pending' unit.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
+          java_checks=$(grep -oE 'mjlsp self-test: [0-9]+ checks passed' java.log 2>/dev/null \
+            | tail -1 | grep -oE '[0-9]+' || true)
+          : "${passing:=0}" "${pending:=0}" "${java_checks:=0}"
+
+          {
+            echo '### Ran without `MicroJava.jar`'
+            echo
+            echo '| | expected | actual |'
+            echo '|---|---:|---:|'
+            echo "| unit passing | $EXPECTED_PASSING | $passing |"
+            echo "| unit pending | $EXPECTED_PENDING | $pending |"
+            echo "| \`mjlsp.SelfTest\` checks | $EXPECTED_JAVA_CHECKS | $java_checks |"
+            echo
+            echo 'Not covered here: the 521 `CompilerSelfTest` checks, the 30 JVM'
+            echo 'tests and the integration suite all need the compiler jar, which'
+            echo 'CI cannot have. Green means the pure layers work.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          check() {
+            if [ "$2" != "$3" ]; then
+              echo "::error::$1: expected $2, got $3"
+              fail=1
+            fi
+          }
+          check 'unit tests passing'  "$EXPECTED_PASSING"     "$passing"
+          check 'unit tests pending'  "$EXPECTED_PENDING"     "$pending"
+          check 'mjlsp.SelfTest checks' "$EXPECTED_JAVA_CHECKS" "$java_checks"
+
+          # The compiler self-test must report that it skipped. If it ever
+          # reports checks instead, a jar reached the runner and these
+          # expectations no longer describe what is being run.
+          if ! grep -q 'mjlsp compiler self-test: SKIPPED' java.log 2>/dev/null; then
+            echo '::error::CompilerSelfTest did not skip - is MicroJava.jar on the runner?'
+            fail=1
+          fi
+
+          if [ "$fail" -ne 0 ]; then
+            echo
+            echo 'A count changed. If that was intended, update the EXPECTED_*'
+            echo 'values in .github/workflows/check.yml in the same commit.'
+            exit 1
+          fi
