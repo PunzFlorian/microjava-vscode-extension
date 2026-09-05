@@ -8,6 +8,14 @@
 		],
 		"sourceMap": true,
 		"rootDir": "src",
+		/* Dependency .d.ts files are not checked against our lib. `vscode-jsonrpc`
+		   8.x declares LinkedMap's iterators as IterableIterator, which no longer
+		   satisfies Map's MapIterator once @types/node 24 pulls in the newer lib
+		   (MapIterator carries [Symbol.dispose]). It is a declaration mismatch in a
+		   type we never name, not a runtime one. Our own use of those APIs is still
+		   fully checked - skipLibCheck only skips the .d.ts files themselves.
+		   Removable by upgrading the LSP stack from 9.x to 10.x; see the changelog. */
+		"skipLibCheck": true,
 		"strict": true,   /* enable all strict type-checking options */
 		/* Additional Checks */
 		// "noImplicitReturns": true, /* Report error when not all code paths in function return a value. */
