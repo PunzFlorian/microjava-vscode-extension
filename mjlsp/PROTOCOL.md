@@ -88,7 +88,7 @@ Nothing in `mjlsp` is compiled against the MicroJava compiler. It is reached
 reflectively, because `TracingClassLoader` intercepts every `ssw*` name and
 defines it itself rather than delegating, which puts those classes in a
 namespace that is not assignment-compatible with the adapter's own. A bare JDK
-(`--release 17`) is the whole build dependency, which is also what lets
+(`--release 21`) is the whole build dependency, which is also what lets
 `mjlsp.jar` ship inside the `.vsix` while the compiler jar cannot.
 
 ## Requests
