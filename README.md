@@ -1,9 +1,9 @@
 # MicroJava Support
 
 VS Code language support for **MicroJava**, the teaching language used in the
-compiler construction course at JKU Linz. Syntax highlighting, live syntax
-diagnostics, completion, and a one-click compile-and-run for `.mj` files using
-the bundled reference compiler.
+compiler construction course at JKU Linz. Syntax highlighting, live diagnostics
+from a real MicroJava compiler, completion, an outline, and a one-click
+compile-and-run for `.mj` files.
 
 ## Features
 
@@ -24,8 +24,10 @@ the bundled reference compiler.
 
 ## Requirements
 
-A JDK on `PATH`, and `MicroJava.jar` (the reference compiler and MicroJava VM)
-placed in the extension root. It is invoked as:
+A JDK on `PATH`, and a MicroJava compiler. Set `microjava.compilerPath`, or put
+`MicroJava.jar` (the reference compiler and MicroJava VM) in the workspace
+folder. Without one the extension still highlights, outlines and completes, and
+reports syntax errors - the status bar says so. The compiler is invoked as:
 
 ```sh
 java -jar MicroJava.jar Program.mj      # compile: writes Program.obj
@@ -50,8 +52,9 @@ the highlighting nor the comment-toggle command offers it.
 
 ## Known limitations
 
-- Diagnostics while typing are **syntactic only**. Semantic errors appear after
-  a run, not on every keystroke.
+- With **no compiler available**, diagnostics are syntactic only: an ANTLR
+  grammar cannot report an undeclared name or a type error. The status bar shows
+  `MicroJava: syntax only` when this is the case.
 - Completion is flat: every name declared anywhere in the file is offered, with
   no scope filtering.
 - **No go-to-definition, references, hover or rename.** These need a name to be
@@ -72,6 +75,9 @@ npm install
 npm run antlr4ts   # regenerate src/antlr/* from src/antlr/MicroJava.g4
 npm run compile    # tsc -p ./  ->  out/
 npm test           # eslint + mocha unit tests
+npm run build:java # the mjlsp Java adapter -> mjlsp/mjlsp.jar
+npm run test:java  # the adapter's own two suites
+npm run test:all   # unit, Java and the VS Code integration tests
 ```
 
 Press <kbd>F5</kbd> to launch an Extension Development Host.
@@ -81,8 +87,13 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | Path | Contents |
 |------|----------|
 | `src/extension.ts` | Client activation, `microjava.runFile`, compiler invocation and output parsing |
-| `src/server.ts` | Language server: diagnostics and completion, one analysis cached per document version |
-| `src/compilerOutput.ts` | Parses errors out of the compiler's stdout |
+| `src/server.ts` | Language server: diagnostics, completion and the outline, one analysis cached per document version |
+| `src/compilerTier.ts` | Which tier answers a diagnostics pull, and the debounce in front of the compiler |
+| `src/compilerDiagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
+| `src/tier.ts` | What the client and server say to each other about the active tier |
+| `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join |
+| `mjlsp/` | The `mjlsp` Java adapter and its wire contract - see `mjlsp/PROTOCOL.md` |
+| `src/compilerOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
 | `src/SymbolCollector.ts` | Collects declared names from the parse tree |
 | `src/MicroJavaCodeLensProvider.ts` | The Run CodeLens |
 | `src/antlr/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
