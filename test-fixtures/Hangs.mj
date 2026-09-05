@@ -1,0 +1,8 @@
+program Hangs
+{
+  void main()
+    int hang;
+  {
+    hang = 1
+  }
+}
