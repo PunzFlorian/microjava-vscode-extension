@@ -3,7 +3,7 @@
 All notable changes to the "microjava-support" extension are documented in this
 file, following [Keep a Changelog](http://keepachangelog.com/).
 
-## [Unreleased]
+## [0.2.0] — 2026-09-05
 
 Diagnostics while typing now come from the MicroJava compiler itself, rather
 than from a grammar that only approximates it.
