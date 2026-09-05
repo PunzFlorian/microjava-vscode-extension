@@ -1,5 +1,8 @@
 package mjlsp;
 
+import mjlsp.compiler.Pipeline;
+import mjlsp.compiler.Probe;
+
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.LinkedHashMap;

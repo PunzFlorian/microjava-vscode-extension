@@ -1,4 +1,6 @@
-package mjlsp;
+package mjlsp.compiler;
+
+import mjlsp.Json;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

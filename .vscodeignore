@@ -11,6 +11,7 @@ vsc-extension-quickstart.md
 src/**
 mjlsp/src/**
 mjlsp/out/**
+mjlsp/test/**
 mjlsp/PROTOCOL.md
 mjlsp/stub/**
 mjlsp/build-stub.mjs
