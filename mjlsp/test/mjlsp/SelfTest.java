@@ -2,14 +2,18 @@ package mjlsp;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /**
  * Self-test for the two hand-written pieces of the transport: the JSON codec
@@ -32,6 +36,7 @@ public final class SelfTest {
         framingRoundTrip();
         workerOrdersAndReports();
         workerDeadlines();
+        reflectionStaysInOnePlace();
 
         if (failures.isEmpty()) {
             System.out.println("mjlsp self-test: " + checks + " checks passed");
@@ -279,6 +284,58 @@ public final class SelfTest {
                 done.countDown();
             }
         };
+    }
+
+    /**
+     * The claim {@code Reflect}'s own documentation makes, checked.
+     *
+     * "No other class in the adapter calls getField or getMethod. That is the
+     * point: the reflection surface is wide - a dozen class names, field names
+     * and method names, several of them on code that students write themselves
+     * - so it is kept where it can be read in one sitting and where a failure
+     * says which coupling broke."
+     *
+     * Splitting the adapter into packages put most of that out of reach behind
+     * package-private, but not all: anything in {@code mjlsp.compiler} could
+     * still reach for {@code java.lang.reflect} directly and quietly add a
+     * fourteenth coupling somewhere nobody thinks to look. This is the part the
+     * compiler cannot express, so it is a check instead of a modifier.
+     *
+     * Reads the sources rather than the classes on purpose: an import is what a
+     * person adds, and it is what shows up in a diff.
+     */
+    private static void reflectionStaysInOnePlace() {
+        Path sources = Path.of("mjlsp", "src");
+        if (!Files.isDirectory(sources)) {
+            // Run from somewhere other than the repository root. Skipping is
+            // right: a self-test that cannot see the sources has nothing to say
+            // about them, and failing here would only teach people to ignore it.
+            return;
+        }
+
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> tree = Files.walk(sources)) {
+            for (Path file : tree.filter(p -> p.toString().endsWith(".java")).toList()) {
+                if (file.endsWith(Path.of("compiler", "Reflect.java"))) {
+                    continue;
+                }
+                String text = Files.readString(file, StandardCharsets.UTF_8);
+                if (text.contains("java.lang.reflect")
+                        || text.contains(".getMethod(")
+                        || text.contains(".getField(")
+                        || text.contains(".getDeclaredMethod(")
+                        || text.contains(".getDeclaredField(")) {
+                    offenders.add(sources.relativize(file).toString());
+                }
+            }
+        } catch (IOException e) {
+            failures.add("could not read the adapter sources: " + e);
+            checks++;
+            return;
+        }
+
+        eq(List.of(), offenders,
+                "only compiler/Reflect.java reaches for java.lang.reflect");
     }
 
     // ---------------------------------------------------------------- harness
