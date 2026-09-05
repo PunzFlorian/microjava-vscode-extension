@@ -17,7 +17,7 @@
   "activationEvents": [
     "onLanguage:microjava"
   ],
-  "main": "./out/extension.js",
+  "main": "./out/client/extension.js",
   "contributes": {
     "languages": [
       {
@@ -72,7 +72,7 @@
     "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:stub",
     "lint": "eslint src",
     "test": "mocha",
-    "antlr4ts": "antlr4ts -visitor src/antlr/MicroJava.g4",
+    "antlr4ts": "antlr4ts -visitor -o src/grammar/generated src/grammar/MicroJava.g4",
     "test:integration": "vscode-test",
     "pretest:integration": "npm run compile",
     "test:all": "npm test && npm run test:java && npm run test:integration",

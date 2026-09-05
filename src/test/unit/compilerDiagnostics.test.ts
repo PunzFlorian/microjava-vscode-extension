@@ -4,7 +4,7 @@ import * as path from 'path';
 import { DiagnosticSeverity } from 'vscode-languageserver';
 
 import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../../adapter/protocol';
-import { COMPILER_SOURCE, toDiagnostics, unreportedErrorCount } from '../../compilerDiagnostics';
+import { COMPILER_SOURCE, toDiagnostics, unreportedErrorCount } from '../../server/diagnostics';
 
 // out/test/unit/compilerDiagnostics.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');

@@ -21,8 +21,8 @@
  * are both injected. `server.ts` cannot be unit-tested (importing it opens a
  * connection), so the policy lives here where it can be.
  */
-import { AnalyzeResult, missingEssentials, ProbeResult } from './adapter/protocol';
-import { Tier, TierState } from './tier';
+import { AnalyzeResult, missingEssentials, ProbeResult } from '../adapter/protocol';
+import { Tier, TierState } from '../shared/tier';
 
 /** Cancellable delayed work, so tests can drive the clock. */
 export interface Cancellable {

@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { SymbolNode } from '../../SymbolCollector';
+import { SymbolNode } from '../../server/symbols';
 import { analyze } from './analyzeHelper';
 
 const FIXTURES = path.join(__dirname, '..', '..', '..', 'test-fixtures');

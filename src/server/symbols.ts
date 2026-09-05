@@ -6,7 +6,7 @@ import {
     TerminalNode,
     ErrorNode
 } from "antlr4ts/tree";
-import { MicroJavaVisitor } from "./antlr/MicroJavaVisitor";
+import { MicroJavaVisitor } from "../grammar/generated/MicroJavaVisitor";
 import {
     ProgramContext,
     ClassDeclContext,
@@ -17,7 +17,7 @@ import {
     SingletonDeclContext,
     FormParsContext,
     TypeContext,
-} from "./antlr/MicroJavaParser";
+} from "../grammar/generated/MicroJavaParser";
 
 /** Zero-based, so it maps straight onto an LSP range. */
 export interface SymbolPosition {

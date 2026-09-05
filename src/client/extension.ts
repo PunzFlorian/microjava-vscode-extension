@@ -9,8 +9,8 @@ import {
   ServerOptions,
   TransportKind,
 } from "vscode-languageclient/node";
-import { MicroJavaCodeLensProvider } from "./MicroJavaCodeLensProvider";
-import { CompilerError, errorCount, parseCompilerOutput } from "./compilerOutput";
+import { MicroJavaCodeLensProvider } from "./codeLens";
+import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
 import { compilerJarCandidates, JAR_NAME } from "./compilerPath";
 import {
   AdapterInitOptions,
@@ -19,7 +19,7 @@ import {
   Tier,
   TIER_NOTIFICATION,
   TierState
-} from "./tier";
+} from "../shared/tier";
 
 let client: LanguageClient;
 let compilerDiagnostics: vscode.DiagnosticCollection;
@@ -269,7 +269,7 @@ export function activate(context: vscode.ExtensionContext) {
     )
   );
 
-  const serverModule = path.join(context.extensionPath, "out", "server.js");
+  const serverModule = path.join(context.extensionPath, "out", "server", "server.js");
 
   const serverOptions: ServerOptions = {
     run: { module: serverModule, transport: TransportKind.ipc },
