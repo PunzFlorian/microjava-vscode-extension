@@ -11,6 +11,16 @@
 			"ES2022",
 			"ESNext.Disposable"
 		],
+		/* Listed rather than left to automatic @types inclusion. VS Code 1.136
+		   bundles TypeScript 6.0.3 for the editor, and 6.x no longer pulls in
+		   every node_modules/@types package on its own - without this the
+		   editor cannot see @types/node or @types/mocha and reports hundreds
+		   of errors that `tsc` on 5.9 does not. @types/vscode is not listed
+		   because it resolves through `import ... from "vscode"`. */
+		"types": [
+			"node",
+			"mocha"
+		],
 		"sourceMap": true,
 		"rootDir": "src",
 		"strict": true,   /* enable all strict type-checking options */
