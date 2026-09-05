@@ -25,7 +25,7 @@ export const KEYWORDS = [
 
 /**
  * Completion items for one document's symbols. Kept free of `vscode` and of the
- * connection so it stays unit-testable, same reason as `compilerOutput.ts`.
+ * connection so it stays unit-testable, same reason as `client/runOutput.ts`.
  *
  * Only methods get a snippet. MicroJava has no constructors, so a class or
  * singleton name is only ever written bare - as a type (`Node n;`), after `new`

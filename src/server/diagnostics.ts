@@ -2,7 +2,7 @@
  * Turns what the compiler reported into LSP diagnostics.
  *
  * Pure, and free of `vscode` and of any connection, so it is unit-testable -
- * the same reason `compilerOutput.ts` and `completions.ts` are separate files.
+ * the same reason `client/runOutput.ts` and `completions.ts` are separate files.
  * It imports only `vscode-languageserver`, never `/node`, which would open a
  * connection on load.
  *
@@ -23,7 +23,7 @@
  */
 import { Diagnostic, DiagnosticSeverity, Range } from 'vscode-languageserver';
 
-import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from './adapter/protocol';
+import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../adapter/protocol';
 
 /** Marks these as the compiler's, so the ANTLR tier's can be told apart. */
 export const COMPILER_SOURCE = 'microjava';

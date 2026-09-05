@@ -1,8 +1,8 @@
 import { CharStreams, CommonTokenStream, Token } from 'antlr4ts';
 import { ANTLRErrorListener, RecognitionException, Recognizer } from 'antlr4ts';
-import { MicroJavaLexer } from '../../antlr/MicroJavaLexer';
-import { MicroJavaParser } from '../../antlr/MicroJavaParser';
-import { SymbolCollector, SymbolNode } from '../../SymbolCollector';
+import { MicroJavaLexer } from '../../grammar/generated/MicroJavaLexer';
+import { MicroJavaParser } from '../../grammar/generated/MicroJavaParser';
+import { SymbolCollector, SymbolNode } from '../../server/symbols';
 
 export interface SyntaxError {
   line: number;

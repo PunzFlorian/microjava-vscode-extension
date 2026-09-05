@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { buildCompletions, KEYWORDS } from '../../completions';
+import { buildCompletions, KEYWORDS } from '../../server/completions';
 import { analyze } from './analyzeHelper';
 
 function itemFor(label: string, symbols: Parameters<typeof buildCompletions>[0]) {

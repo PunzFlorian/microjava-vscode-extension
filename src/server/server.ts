@@ -18,19 +18,19 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
 import { fileURLToPath } from 'url';
-import { MicroJavaLexer } from './antlr/MicroJavaLexer';
-import { MicroJavaParser } from './antlr/MicroJavaParser';
-import { SymbolCollector, SymbolNode, SymbolNodeKind } from './SymbolCollector';
+import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
+import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
+import { SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
 import { buildCompletions, Symbols } from './completions';
-import { AdapterSupervisor } from './adapter/supervisor';
-import { toDiagnostics } from './compilerDiagnostics';
+import { AdapterSupervisor } from '../adapter/supervisor';
+import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
 import {
   AdapterInitOptions,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
   TIER_NOTIFICATION
-} from './tier';
+} from '../shared/tier';
 
 
 const connection = createConnection(ProposedFeatures.all);
