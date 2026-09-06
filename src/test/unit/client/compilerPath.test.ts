@@ -1,19 +1,26 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { compilerJarCandidates, JAR_NAME } from '../../../client/compilerPath';
+import { compilerCandidates, compilerClasspath, JAR_NAME } from '../../../client/compilerPath';
 
 const WORKSPACE = path.join(path.sep, 'work', 'course');
 const EXTENSION = path.join(path.sep, 'ext', 'microjava-support');
+const MAVEN = path.join('target', 'classes');
 
-suite('compilerJarCandidates', () => {
+/** What Maven leaves under a root, which is now always searched before a jar. */
+function mavenOutput(root: string): string {
+  return path.join(root, MAVEN);
+}
+
+suite('compilerCandidates', () => {
 
   test('with nothing configured, the workspace is preferred over the extension', () => {
-    const candidates = compilerJarCandidates({
+    const candidates = compilerCandidates({
       workspaceRoots: [WORKSPACE],
       extensionPath: EXTENSION
     });
 
     assert.deepStrictEqual(candidates, [
+      mavenOutput(WORKSPACE),
       path.join(WORKSPACE, JAR_NAME),
       path.join(EXTENSION, JAR_NAME)
     ]);
@@ -21,7 +28,7 @@ suite('compilerJarCandidates', () => {
 
   test('a configured jar wins over everything', () => {
     const configured = path.join(path.sep, 'elsewhere', 'MicroJava.jar');
-    const candidates = compilerJarCandidates({
+    const candidates = compilerCandidates({
       configured,
       workspaceRoots: [WORKSPACE],
       extensionPath: EXTENSION
@@ -30,16 +37,20 @@ suite('compilerJarCandidates', () => {
     assert.strictEqual(candidates[0], configured);
   });
 
-  test('a configured directory has the jar name appended', () => {
+  test('a configured directory is offered as a jar folder and as class output', () => {
+    // Before Phase 2 a directory could only mean "the folder the jar is in".
+    // It can now also be the student's own `target/classes`, so both readings
+    // are offered rather than one being guessed - jar first, so an existing
+    // setting keeps meaning what it did.
     const dir = path.join(path.sep, 'elsewhere', 'build');
-    const candidates = compilerJarCandidates({ configured: dir });
+    const candidates = compilerCandidates({ configured: dir });
 
-    assert.deepStrictEqual(candidates, [path.join(dir, JAR_NAME)]);
+    assert.deepStrictEqual(candidates, [path.join(dir, JAR_NAME), dir]);
   });
 
   test('a relative setting resolves against the workspace, not the cwd', () => {
     // An absolute path to one machine is not a useful thing to commit.
-    const candidates = compilerJarCandidates({
+    const candidates = compilerCandidates({
       configured: path.join('tools', 'MicroJava.jar'),
       workspaceRoots: [WORKSPACE]
     });
@@ -49,33 +60,35 @@ suite('compilerJarCandidates', () => {
 
   test('a .JAR spelling is still recognised as a file', () => {
     const configured = path.join(path.sep, 'elsewhere', 'MICROJAVA.JAR');
-    const candidates = compilerJarCandidates({ configured });
+    const candidates = compilerCandidates({ configured });
 
     assert.deepStrictEqual(candidates, [configured]);
   });
 
   test('blank and whitespace settings are ignored', () => {
     for (const configured of ['', '   ', undefined]) {
-      const candidates = compilerJarCandidates({
+      const candidates = compilerCandidates({
         configured,
         workspaceRoots: [WORKSPACE]
       });
-      assert.deepStrictEqual(candidates, [path.join(WORKSPACE, JAR_NAME)]);
+      assert.deepStrictEqual(candidates, [mavenOutput(WORKSPACE), path.join(WORKSPACE, JAR_NAME)]);
     }
   });
 
   test('every workspace folder is searched, in order', () => {
     const second = path.join(path.sep, 'work', 'other');
-    const candidates = compilerJarCandidates({ workspaceRoots: [WORKSPACE, second] });
+    const candidates = compilerCandidates({ workspaceRoots: [WORKSPACE, second] });
 
     assert.deepStrictEqual(candidates, [
+      mavenOutput(WORKSPACE),
+      mavenOutput(second),
       path.join(WORKSPACE, JAR_NAME),
       path.join(second, JAR_NAME)
     ]);
   });
 
   test('a duplicate is listed once, so the error message does not repeat itself', () => {
-    const candidates = compilerJarCandidates({
+    const candidates = compilerCandidates({
       configured: path.join(WORKSPACE, JAR_NAME),
       workspaceRoots: [WORKSPACE],
       extensionPath: EXTENSION
@@ -83,12 +96,162 @@ suite('compilerJarCandidates', () => {
 
     assert.deepStrictEqual(candidates, [
       path.join(WORKSPACE, JAR_NAME),
+      mavenOutput(WORKSPACE),
       path.join(EXTENSION, JAR_NAME)
     ]);
   });
 
   test('with no workspace open the extension directory is still tried', () => {
-    const candidates = compilerJarCandidates({ extensionPath: EXTENSION });
+    const candidates = compilerCandidates({ extensionPath: EXTENSION });
     assert.deepStrictEqual(candidates, [path.join(EXTENSION, JAR_NAME)]);
+  });
+
+  // --- Phase 2: a student's own compiler is a directory of class files -----
+
+  test("the student's own class output is preferred over the reference jar", () => {
+    // Analysing with the reference while the student believes they are looking
+    // at their own work is the failure this ordering exists to prevent.
+    const candidates = compilerCandidates({
+      workspaceRoots: [WORKSPACE],
+      extensionPath: EXTENSION
+    });
+
+    assert.ok(
+      candidates.indexOf(mavenOutput(WORKSPACE)) < candidates.indexOf(path.join(WORKSPACE, JAR_NAME)),
+      'target/classes must come before MicroJava.jar'
+    );
+  });
+
+  test('IntelliJ module directories are listed, not guessed', () => {
+    // The directory is named after the module, so it cannot be predicted.
+    const production = path.join(WORKSPACE, 'out', 'production');
+    const candidates = compilerCandidates({
+      workspaceRoots: [WORKSPACE],
+      readDirectory: directory => (directory === production ? ['MicroJava', 'other'] : [])
+    });
+
+    assert.deepStrictEqual(candidates, [
+      mavenOutput(WORKSPACE),
+      path.join(production, 'MicroJava'),
+      path.join(production, 'other'),
+      path.join(WORKSPACE, JAR_NAME)
+    ]);
+  });
+
+  test('a project holding the edited file is searched even outside the workspace', () => {
+    // Whether the `.mj` files live inside the Maven project is the student's
+    // choice, not ours, so both are searched rather than one being required.
+    const project = path.join(path.sep, 'home', 'student', 'mj');
+    const candidates = compilerCandidates({
+      activeFile: path.join(project, 'programs', 'Test.mj'),
+      exists: candidate => candidate === path.join(project, 'pom.xml')
+    });
+
+    assert.deepStrictEqual(candidates, [mavenOutput(project)]);
+  });
+
+  test('the nearest project wins when they are nested', () => {
+    const outer = path.join(path.sep, 'home', 'student');
+    const inner = path.join(outer, 'mj');
+    const candidates = compilerCandidates({
+      activeFile: path.join(inner, 'src', 'Test.mj'),
+      exists: candidate =>
+        candidate === path.join(inner, 'pom.xml') || candidate === path.join(outer, 'pom.xml')
+    });
+
+    assert.deepStrictEqual(candidates, [mavenOutput(inner), mavenOutput(outer)]);
+  });
+
+  test('the walk up stops at the workspace folder', () => {
+    // A stray `target` above the whole workspace must not pull the search out
+    // of the project the student is working in.
+    const above = path.join(path.sep, 'work');
+    const candidates = compilerCandidates({
+      workspaceRoots: [WORKSPACE],
+      activeFile: path.join(WORKSPACE, 'programs', 'Test.mj'),
+      exists: candidate => candidate === path.join(above, 'target')
+    });
+
+    assert.ok(
+      !candidates.includes(mavenOutput(above)),
+      `the search escaped the workspace: ${candidates.join(', ')}`
+    );
+  });
+
+  test('a gradle project is recognised too', () => {
+    const project = path.join(path.sep, 'home', 'student', 'mj');
+    const candidates = compilerCandidates({
+      activeFile: path.join(project, 'Test.mj'),
+      exists: candidate => candidate === path.join(project, 'build.gradle.kts')
+    });
+
+    assert.deepStrictEqual(candidates, [mavenOutput(project)]);
+  });
+
+  test('with no active file nothing is walked, and nothing throws', () => {
+    const candidates = compilerCandidates({ workspaceRoots: [WORKSPACE] });
+    assert.deepStrictEqual(candidates, [mavenOutput(WORKSPACE), path.join(WORKSPACE, JAR_NAME)]);
+  });
+});
+
+suite('compilerClasspath', () => {
+  const CLASSES = path.join(WORKSPACE, 'target', 'classes');
+  const JAR = path.join(WORKSPACE, JAR_NAME);
+
+  test('a jar stands alone - it carries javassist, gson and the template', () => {
+    const entries = compilerClasspath({
+      found: JAR,
+      candidates: [JAR, path.join(EXTENSION, JAR_NAME)],
+      isDirectory: () => false
+    });
+
+    assert.deepStrictEqual(entries, [JAR]);
+  });
+
+  test("a student's class directory is paired with the reference jar behind it", () => {
+    // target/classes holds their ssw.mj.impl.* and nothing else: javassist and
+    // gson are dependencies, not build output.
+    const entries = compilerClasspath({
+      found: CLASSES,
+      candidates: [CLASSES, JAR],
+      isDirectory: candidate => candidate === CLASSES
+    });
+
+    assert.deepStrictEqual(entries, [CLASSES, JAR]);
+  });
+
+  test("the student's entry comes first, always", () => {
+    // Reversed, their parser loses to the reference one and the extension
+    // analyses a solution they did not write - see the M0 self-test.
+    const entries = compilerClasspath({
+      found: CLASSES,
+      candidates: [JAR, CLASSES],
+      isDirectory: candidate => candidate === CLASSES
+    });
+
+    assert.strictEqual(entries[0], CLASSES);
+  });
+
+  test('a directory with no jar anywhere is offered alone, not silently dropped', () => {
+    // It will not get far, but the probe reporting what is missing beats the
+    // extension deciding there is no compiler at all.
+    const entries = compilerClasspath({
+      found: CLASSES,
+      candidates: [CLASSES],
+      isDirectory: () => true
+    });
+
+    assert.deepStrictEqual(entries, [CLASSES]);
+  });
+
+  test('a jar that does not exist is not paired in', () => {
+    const entries = compilerClasspath({
+      found: CLASSES,
+      candidates: [CLASSES, JAR],
+      isDirectory: candidate => candidate === CLASSES,
+      exists: () => false
+    });
+
+    assert.deepStrictEqual(entries, [CLASSES]);
   });
 });
