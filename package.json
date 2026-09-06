@@ -77,8 +77,8 @@
     "test:integration": "vscode-test",
     "pretest:integration": "npm run compile",
     "test:all": "npm test && npm run test:java && npm run test:integration",
-    "build:java": "javac --release 21 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src:mjlsp/test mjlsp/src/mjlsp/Main.java mjlsp/test/mjlsp/SelfTest.java mjlsp/test/mjlsp/compiler/CompilerSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
-    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest",
+    "build:java": "javac --release 21 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src:mjlsp/test mjlsp/src/mjlsp/Main.java mjlsp/test/mjlsp/SelfTest.java mjlsp/test/mjlsp/compiler/CompilerSelfTest.java mjlsp/test/mjlsp/compiler/ClasspathOrderSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
+    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest && npm run build:stub && java -cp \"mjlsp/out:mjlsp/stub/out:MicroJava.jar\" mjlsp.compiler.ClasspathOrderSelfTest",
     "build:stub": "node mjlsp/build-stub.mjs",
     "record:goldens": "npm run compile && node out/tools/recordGoldens.js"
   },

@@ -105,10 +105,12 @@ jobs:
           # The compiler self-test must report that it skipped. If it ever
           # reports checks instead, a jar reached the runner and these
           # expectations no longer describe what is being run.
-          if ! grep -q 'mjlsp compiler self-test: SKIPPED' java.log 2>/dev/null; then
-            echo '::error::CompilerSelfTest did not skip - is MicroJava.jar on the runner?'
-            fail=1
-          fi
+          for suite in 'mjlsp compiler self-test' 'mjlsp classpath-order self-test'; do
+            if ! grep -q "$suite: SKIPPED" java.log 2>/dev/null; then
+              echo "::error::$suite did not skip - is MicroJava.jar on the runner?"
+              fail=1
+            fi
+          done
 
           if [ "$fail" -ne 0 ]; then
             echo
