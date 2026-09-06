@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as vscode from 'vscode';
 import {
+  adapterJarIsPresent,
   closeAllEditors,
   diagnosticsFrom,
   fixture,
@@ -19,6 +20,19 @@ const EXTENSION_ID = 'PunzFlorian.microjava-support';
  * loads, the CodeLens, and the compile-and-run command end to end.
  */
 suite('MicroJava extension', () => {
+
+  suiteSetup(async () => {
+    // Say so once, plainly, rather than letting every compiler-tier
+    // expectation die on a 20-second timeout that reads like a broken adapter.
+    // `pretest:integration` builds it; this catches the case where the suite
+    // was started some other way.
+    await openFixture('Valid.mj');
+    assert.ok(
+      adapterJarIsPresent(EXTENSION_ID),
+      'mjlsp/mjlsp.jar is missing, so the extension can only run the ANTLR tier.'
+        + ' Run `npm run build:java`.'
+    );
+  });
 
   suiteTeardown(async () => {
     await closeAllEditors();

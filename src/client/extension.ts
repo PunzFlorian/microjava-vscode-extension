@@ -153,7 +153,7 @@ function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
   }));
 }
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
 
   outputChannel = vscode.window.createOutputChannel('MicroJava');
   compilerDiagnostics = vscode.languages.createDiagnosticCollection('microjava-compiler');
@@ -355,7 +355,20 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath)
   );
 
-  client.start();
+  // Awaited, so activation is only reported complete once the server can
+  // actually answer. Started fire-and-forget, `activate` returns while the
+  // client is still coming up, and a `.mj` file that was already open when the
+  // window did gets no diagnostics at all: the pull that VS Code makes on open
+  // arrives before there is a provider to serve it, and nothing asks again
+  // until the student types. Waiting here also makes `extension.isActive` mean
+  // what a test reading it assumes it means.
+  await client.start();
+
+  // The first pull for documents that were already open has, by then, been
+  // answered by nobody. The server's handler for this notification asks the
+  // client to pull again, which is the only way a late answer reaches a
+  // pull-based client.
+  republishCompilerPath();
 }
 
 export function deactivate(): Thenable<void> | undefined {

@@ -48,6 +48,24 @@ export async function closeAllEditors(): Promise<void> {
  * The compiler jar is not part of the source tree, so the tests that actually
  * compile something have to skip rather than fail when it is absent.
  */
+/**
+ * Whether the adapter jar the extension spawns is actually built.
+ *
+ * `mjlsp.jar` is a build artefact, not source, and a missing one is invisible
+ * at run time by design: the extension falls back to the ANTLR tier and keeps
+ * working. In a test that silence is the wrong answer - every compiler-tier
+ * expectation then dies on a timeout that reads like a broken adapter rather
+ * than a missing build step, which is exactly how this suite once looked
+ * regressed when it was only unbuilt.
+ */
+export function adapterJarIsPresent(extensionId: string): boolean {
+  const ext = vscode.extensions.getExtension(extensionId);
+  if (!ext) {
+    return false;
+  }
+  return fs.existsSync(path.join(ext.extensionPath, 'mjlsp', 'mjlsp.jar'));
+}
+
 export function jarIsPresent(extensionId: string): boolean {
   const ext = vscode.extensions.getExtension(extensionId);
   if (!ext) {
