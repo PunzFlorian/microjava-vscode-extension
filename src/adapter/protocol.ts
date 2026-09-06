@@ -62,7 +62,12 @@ export type CompilerKind = 'jar' | 'directory' | 'missing' | 'unset' | 'unreadab
 export interface ProbeResult {
     adapter: { version: string; protocol: number };
     java: { version: string; vendor: string };
-    compiler: { path: string | null; kind: CompilerKind; present: boolean };
+    /**
+     * `path` and `kind` describe the *primary* entry - the student's own
+     * compiler - because that is what decides which milestone they are at.
+     * `entries` is the whole classpath the adapter ran with.
+     */
+    compiler: { path: string | null; kind: CompilerKind; present: boolean; entries?: string[] };
     /** Fully qualified class name -> present in the compiler. */
     classes: Record<string, boolean>;
     /** `javassist`, `gson` -> present on the compiler's classpath. */
@@ -83,6 +88,47 @@ export interface ProbeResult {
         detail?: string;
     };
     warnings: string[];
+}
+
+/**
+ * One compiler, as the JVM has to see it: classpath entries joined with the
+ * platform's path delimiter, the student's own first.
+ *
+ * A student's compiler is a directory of loose `.class` files holding their
+ * `ssw.mj.impl.*` and nothing else - javassist, gson and the institute's
+ * template are dependencies, not build output - so it only runs when the
+ * reference jar is behind it on the classpath. Measured in the M0 self-test:
+ * `TracingClassLoader` honours that order, and a parser loaded from a
+ * directory is still instrumented.
+ *
+ * It stays a single string because that is what identifies a JVM: the
+ * supervisor keys one process per compiler, and two different entry lists must
+ * be two different processes. Use the helpers rather than splitting by hand.
+ */
+export type CompilerClasspath = string;
+
+/** The delimiter `java -cp` uses, which is what this string is destined for. */
+const ENTRY_DELIMITER = process.platform === 'win32' ? ';' : ':';
+
+/** Joins entries, primary first, dropping empty ones. */
+export function joinEntries(entries: readonly string[]): CompilerClasspath {
+    return entries.filter(entry => entry.length > 0).join(ENTRY_DELIMITER);
+}
+
+/** The entries of a classpath, primary first. */
+export function splitEntries(classpath: CompilerClasspath): string[] {
+    return classpath.split(ENTRY_DELIMITER).filter(entry => entry.length > 0);
+}
+
+/**
+ * The entry the student pointed at - the one whose capabilities are theirs.
+ *
+ * Everything user-facing names this rather than the whole classpath: the
+ * reference jar behind it is plumbing, and a status bar reading
+ * `/home/me/mj/target/classes:/opt/MicroJava.jar` teaches nobody anything.
+ */
+export function primaryOf(classpath: CompilerClasspath): string {
+    return splitEntries(classpath)[0] ?? classpath;
 }
 
 /** One error, as the compiler reported it. */

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Map;
 
 /**
  * Phase 2 M0: with two compiler entries on the classpath, which parser does
@@ -100,6 +101,8 @@ public final class ClasspathOrderSelfTest {
         eq(true, ((List<?>) result.get("tokens")).size() > 20,
                 "the jar still supplies what the directory does not");
 
+        probeSplitsCapabilityFromInfrastructure();
+
         if (failures.isEmpty()) {
             System.out.println("mjlsp classpath-order self-test: " + checks + " checks passed");
             return;
@@ -110,6 +113,50 @@ public final class ClasspathOrderSelfTest {
             System.out.println("  - " + failure);
         }
         System.exit(1);
+    }
+
+    /**
+     * A probe over two entries must read capabilities from the student's and
+     * infrastructure from both.
+     *
+     * This is the assertion M3 stands on. The reference jar carries a complete
+     * {@code ssw.mj.impl}, so a probe that counted its classes would report a
+     * milestone the student has not reached - offering them goto-def and type
+     * errors backed by a solution they did not write, under their own
+     * filename. The stub directory holds exactly one class, which makes the
+     * distinction measurable: {@code Tab} is in the jar and not in the
+     * directory, so it must come back missing.
+     *
+     * javassist and gson go the other way. They are what the jar is behind the
+     * student *for*, so finding them there is success, not noise.
+     */
+    @SuppressWarnings("unchecked")
+    private static void probeSplitsCapabilityFromInfrastructure() {
+        Path stubDirectory = STUB_CLASS.getParent().getParent().getParent().getParent();
+        Path jar = Path.of("MicroJava.jar");
+        if (!Files.isRegularFile(jar)) {
+            System.out.println("  MicroJava.jar not present, skipping the two-entry probe");
+            return;
+        }
+
+        Map<String, Object> probe = Probe.run(
+                List.of(stubDirectory.toString(), jar.toString()), "self-test", 0, null);
+        Map<String, Object> compiler = (Map<String, Object>) probe.get("compiler");
+        Map<String, Object> classes = (Map<String, Object>) probe.get("classes");
+        Map<String, Object> libraries = (Map<String, Object>) probe.get("libraries");
+
+        eq("directory", compiler.get("kind"), "the primary entry is what the compiler is reported as");
+        eq(2, ((List<?>) compiler.get("entries")).size(), "both entries are reported");
+        eq(stubDirectory.toString(), compiler.get("path"),
+                "the path names the student's own entry, not the jar behind it");
+
+        eq(true, classes.get("ssw.mj.impl.Parser"),
+                "a class the student has is found in their own entry");
+        eq(false, classes.get("ssw.mj.impl.Tab"),
+                "a class only the reference jar has is NOT counted as the student's");
+
+        eq(true, libraries.get("javassist"), "infrastructure is found across every entry");
+        eq(true, libraries.get("gson"), "infrastructure is found across every entry");
     }
 
     private static boolean declares(Class<?> owner, String fieldName) {

@@ -21,7 +21,7 @@
  * are both injected. `server.ts` cannot be unit-tested (importing it opens a
  * connection), so the policy lives here where it can be.
  */
-import { AnalyzeResult, missingEssentials, ProbeResult } from '../adapter/protocol';
+import { AnalyzeResult, missingEssentials, primaryOf, ProbeResult } from '../adapter/protocol';
 import { Tier, TierState } from '../shared/tier';
 
 /** Cancellable delayed work, so tests can drive the clock. */
@@ -152,7 +152,7 @@ export class CompilerTier {
         }
         // Optimistic, and deliberately so: the ANTLR tier must not start
         // emitting diagnostics for the moment it takes to find out.
-        this.publish('compiler', `checking ${compilerPath}`);
+        this.publish('compiler', `checking ${primaryOf(compilerPath)}`);
         void this.checkCompiler(compilerPath);
     }
 
@@ -221,7 +221,7 @@ export class CompilerTier {
             }
             this.pending.delete(document.uri);
             this.fresh.set(document.uri, { version: document.version, result });
-            this.publish('compiler', compilerPath);
+            this.publish('compiler', primaryOf(compilerPath));
             this.deps.onReady(document.uri);
         } catch (error) {
             if (this.disposed) {
@@ -268,16 +268,16 @@ export class CompilerTier {
             if (missing.length > 0) {
                 // Nameable and actionable: these are the classes the whole
                 // design reflects over, so say which ones are absent.
-                this.ruleOut(`${compilerPath} is missing ${missing.join(', ')}`);
+                this.ruleOut(`${primaryOf(compilerPath)} is missing ${missing.join(', ')}`);
                 return;
             }
-            this.publish('compiler', compilerPath);
+            this.publish('compiler', primaryOf(compilerPath));
         } catch (error) {
             if (this.disposed || this.compilerPath !== compilerPath) {
                 return;
             }
             const detail = error instanceof Error ? error.message : String(error);
-            this.ruleOut(`${compilerPath} could not be inspected: ${detail}`);
+            this.ruleOut(`${primaryOf(compilerPath)} could not be inspected: ${detail}`);
         }
     }
 

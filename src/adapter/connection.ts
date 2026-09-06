@@ -61,6 +61,10 @@ export class AdapterConnection {
     }
 
     static start(options: StartAdapterOptions): AdapterConnection {
+        // `compilerPath` is itself a classpath - a student's own compiler is a
+        // directory of class files that only runs with the reference jar
+        // behind it - so this concatenation puts the adapter first and the
+        // compiler's own entries after it, in the order they were resolved.
         const classpath = [options.adapterJar, options.compilerPath].join(path.delimiter);
         const args = [
             ...(options.jvmArgs ?? []),
