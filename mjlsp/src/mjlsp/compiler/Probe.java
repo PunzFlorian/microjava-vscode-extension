@@ -52,6 +52,25 @@ public final class Probe {
 
     public static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
             Pipeline deepProbe) {
+        return run(compilerPath == null ? List.of() : List.of(compilerPath), adapterVersion,
+                protocolVersion, deepProbe);
+    }
+
+    /**
+     * Probes a whole classpath, the student's own compiler first.
+     *
+     * The split matters and is not cosmetic. **Classes are looked for in the
+     * primary entry only**: the reference jar carries a complete
+     * {@code ssw.mj.impl}, so counting its classes would report a milestone the
+     * student has not reached - they would be offered goto-def and type errors
+     * backed by a solution they did not write. **Libraries are looked for
+     * across every entry**, because javassist and gson are infrastructure that
+     * the reference jar is there to supply; a student's {@code target/classes}
+     * is not expected to contain them and warning about it would be noise.
+     */
+    public static Map<String, Object> run(List<String> compilerEntries, String adapterVersion,
+            int protocolVersion, Pipeline deepProbe) {
+        String compilerPath = compilerEntries.isEmpty() ? null : compilerEntries.get(0);
         List<String> warnings = new ArrayList<>();
 
         Map<String, Object> adapter = new LinkedHashMap<>();
@@ -104,8 +123,20 @@ public final class Probe {
                     warnings.add("Missing from the compiler: " + className);
                 }
             }
+            List<Entries> everywhere = new ArrayList<>();
+            everywhere.add(entries);
+            for (String support : compilerEntries.subList(1, compilerEntries.size())) {
+                Entries supportEntries = entriesOf(Path.of(support));
+                if (supportEntries != null) {
+                    everywhere.add(supportEntries);
+                }
+            }
+
             for (Map.Entry<String, String> library : REQUIRED_LIBRARIES.entrySet()) {
-                boolean found = entries.has(library.getValue());
+                boolean found = false;
+                for (Entries source : everywhere) {
+                    found = found || source.has(library.getValue());
+                }
                 libraries.put(library.getKey(), found);
                 if (!found) {
                     warnings.add("Missing from the compiler's classpath: " + library.getKey()
@@ -128,12 +159,34 @@ public final class Probe {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("adapter", adapter);
         result.put("java", java);
+        compiler.put("entries", List.copyOf(compilerEntries));
         result.put("compiler", compiler);
         result.put("classes", classes);
         result.put("libraries", libraries);
         result.put("tracing", tracing);
         result.put("warnings", warnings);
         return result;
+    }
+
+    /**
+     * The entries of one classpath element, or null when it cannot be read.
+     *
+     * Unreadable is not an error for a *support* entry: the primary one has
+     * already reported the compiler's kind, and a missing jar behind it shows
+     * up as the libraries it was meant to supply going missing.
+     */
+    private static Entries entriesOf(Path path) {
+        if (!Files.exists(path)) {
+            return null;
+        }
+        if (Files.isDirectory(path)) {
+            return name -> Files.isRegularFile(path.resolve(name));
+        }
+        try {
+            return zipEntries(path);
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** Whether one class entry is present, however the compiler is laid out. */
