@@ -11,7 +11,8 @@ import {
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
-import { compilerJarCandidates, JAR_NAME } from "./compilerPath";
+import { compilerCandidates, compilerClasspath, JAR_NAME } from "./compilerPath";
+import { joinEntries } from "../adapter/protocol";
 import {
   AdapterInitOptions,
   COMPILER_PATH_NOTIFICATION,
@@ -43,15 +44,54 @@ let currentTier: Tier = 'antlr';
 function resolveCompilerJar(context: vscode.ExtensionContext): { jarPath: string } | { searched: string[] } {
   const configured = vscode.workspace.getConfiguration('microjava').get<string>('compilerPath');
   const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
+  const active = vscode.window.activeTextEditor?.document;
 
-  const searched = compilerJarCandidates({
+  const searched = compilerCandidates({
     configured,
     workspaceRoots,
-    extensionPath: context.extensionPath
+    extensionPath: context.extensionPath,
+    activeFile: active?.languageId === 'microjava' ? active.uri.fsPath : undefined,
+    exists: candidate => fs.existsSync(candidate),
+    readDirectory
   });
 
-  const found = searched.find(candidate => fs.existsSync(candidate));
-  return found ? { jarPath: found } : { searched };
+  const found = searched.find((candidate: string) => fs.existsSync(candidate));
+  if (!found) {
+    return { searched };
+  }
+
+  const entries = compilerClasspath({
+    found,
+    candidates: searched,
+    isDirectory,
+    exists: candidate => fs.existsSync(candidate)
+  });
+
+  return { jarPath: joinEntries(entries) };
+}
+
+function isDirectory(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The entries of a directory, or none when it is absent or unreadable.
+ *
+ * Resolution runs on every configuration change and on activation, so a
+ * missing `out/production` is the common case rather than an error.
+ */
+function readDirectory(directory: string): string[] {
+  try {
+    return fs.readdirSync(directory, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -113,7 +153,7 @@ function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
   }));
 }
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
 
   outputChannel = vscode.window.createOutputChannel('MicroJava');
   compilerDiagnostics = vscode.languages.createDiagnosticCollection('microjava-compiler');
@@ -315,7 +355,20 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath)
   );
 
-  client.start();
+  // Awaited, so activation is only reported complete once the server can
+  // actually answer. Started fire-and-forget, `activate` returns while the
+  // client is still coming up, and a `.mj` file that was already open when the
+  // window did gets no diagnostics at all: the pull that VS Code makes on open
+  // arrives before there is a provider to serve it, and nothing asks again
+  // until the student types. Waiting here also makes `extension.isActive` mean
+  // what a test reading it assumes it means.
+  await client.start();
+
+  // The first pull for documents that were already open has, by then, been
+  // answered by nobody. The server's handler for this notification asks the
+  // client to pull again, which is the only way a late answer reaches a
+  // pull-based client.
+  republishCompilerPath();
 }
 
 export function deactivate(): Thenable<void> | undefined {
