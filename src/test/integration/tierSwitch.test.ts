@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { closeAllEditors, diagnosticsFrom, jarIsPresent, openFixture, waitFor } from './helpers';
@@ -234,6 +235,91 @@ suite('milestone rows in the editor', () => {
     assert.ok(
       reported.some(diagnostic => /;/.test(diagnostic.message)),
       `expected the missing semicolon, got: ${reported.map(d => d.message).join(', ')}`
+    );
+  });
+});
+
+/**
+ * Recompile detection, where the student actually does it.
+ *
+ * Every other suite changes compilers by changing the *setting*, which is the
+ * thing a student almost never does: they press build. Two questions only a
+ * real editor can answer live here - whether a watcher rooted outside the
+ * workspace folder reports anything at all, and whether the rule-out that
+ * `scanner` earns is lifted by a rebuild rather than sticking until the
+ * setting is touched.
+ */
+suite('a rebuilt compiler in the editor', () => {
+
+  const scannerOnly = milestoneRow('scanner');
+  const withParser = milestoneRow('parser');
+  let workspace: string | undefined;
+
+  suiteSetup(function () {
+    if (!scannerOnly || !withParser || !jarIsPresent(EXTENSION_ID)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    if (workspace) {
+      fs.rmSync(workspace, { recursive: true, force: true });
+      workspace = undefined;
+    }
+  });
+
+  suiteTeardown(async () => {
+    await useCompiler(undefined);
+    await closeAllEditors();
+  });
+
+  test('writing the parser they were missing brings the compiler tier back', async function () {
+    this.timeout(120000);
+
+    // A copy, because the student's build output is what changes and the
+    // fixtures are shared with every other suite. Deliberately outside the
+    // workspace folder: a student's Maven project usually is, and a watcher
+    // that only works inside one would be useless here.
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-student-'));
+    const classes = path.join(workspace, 'classes');
+    fs.cpSync(scannerOnly!, classes, { recursive: true });
+
+    const document = await openFixture('SyntaxError.mj');
+    await useCompiler(classes);
+
+    // The Scanner row: no parser to construct, so the grammar answers.
+    await waitFor(
+      'the ANTLR tier to answer for a compiler without a parser',
+      () => diagnosticsFrom(document.uri, 'antlr').length > 0 || undefined,
+      40000
+    );
+
+    // The rebuild. No setting is touched from here on - which is the whole
+    // point, because until M4 nothing else lifted the rule-out.
+    for (const entry of fs.readdirSync(path.join(withParser!, 'ssw', 'mj', 'impl'))) {
+      fs.copyFileSync(
+        path.join(withParser!, 'ssw', 'mj', 'impl', entry),
+        path.join(classes, 'ssw', 'mj', 'impl', entry)
+      );
+    }
+
+    const reported = await waitFor(
+      'the rebuilt compiler to be noticed and to answer',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'microjava');
+        return found.length > 0 ? found : undefined;
+      },
+      60000
+    );
+
+    assert.ok(
+      reported.some(diagnostic => /;/.test(diagnostic.message)),
+      `expected the missing semicolon from their own parser, got: ${reported.map(d => d.message).join(', ')}`
+    );
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'antlr'),
+      [],
+      'and the grammar stands down again once their compiler can answer'
     );
   });
 });
