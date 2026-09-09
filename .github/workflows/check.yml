@@ -23,9 +23,13 @@ jobs:
       # `build:stub` and CompilerSelfTest exit 0 when it is missing, so a
       # suite that silently stops running would otherwise still be green.
       # Change these numbers deliberately, in the same commit as the tests.
-      EXPECTED_PASSING: 140
-      EXPECTED_PENDING: 30
-      EXPECTED_JAVA_CHECKS: 66
+      #
+      # `build:milestones` exits 0 without the jar too, so the seven tests in
+      # `jvm/milestones.test.ts` are part of the pending count rather than a
+      # suite that quietly disappeared.
+      EXPECTED_PASSING: 162
+      EXPECTED_PENDING: 37
+      EXPECTED_JAVA_CHECKS: 72
 
     steps:
       - uses: actions/checkout@v5
