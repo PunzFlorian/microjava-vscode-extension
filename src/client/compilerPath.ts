@@ -179,3 +179,44 @@ export function compilerClasspath(options: {
 
   return referenceJar ? [found, referenceJar] : [found];
 }
+
+/** One thing to watch: a folder, and what inside it counts as the compiler. */
+export interface CompilerWatchTarget {
+  /** The folder a watcher is rooted at. */
+  base: string;
+  /** A glob, relative to {@link base}. */
+  pattern: string;
+}
+
+/**
+ * What to watch so a rebuild of the configured compiler is noticed.
+ *
+ * A student rebuilds far more often than they touch a setting, and until the
+ * loader is dropped the editor keeps answering out of the compiler they had ten
+ * minutes ago. So every entry of the resolved classpath is watched, not just
+ * the student's own: replacing `MicroJava.jar` is the same event one level up,
+ * and a class directory that gains a `Tab.class` is a new milestone row.
+ *
+ * The two entry kinds are watched differently because the file system is:
+ *
+ * - A **directory** is a build output, and one `javac` run rewrites many files
+ *   at any depth in it - so the whole tree of `.class` files is the unit, and
+ *   the tier coalesces the burst.
+ * - A **jar** is one file, and watching its folder for exactly that name is
+ *   what catches the atomic replace a build performs (write a temporary, rename
+ *   over the target), which a watcher on the file itself can miss.
+ *
+ * Duplicate bases are not collapsed: two entries can share a folder and want
+ * different patterns, and a watcher per target is what keeps the mapping
+ * obvious. Nothing here touches the disk, so it is unit-testable.
+ */
+export function compilerWatchTargets(
+  entries: readonly string[],
+  isDirectory: (candidate: string) => boolean
+): CompilerWatchTarget[] {
+  // Forward slashes even on Windows: this is a glob, not a path, and
+  // `path.join` would produce a backslash that VS Code reads as an escape.
+  return entries.map(entry => isDirectory(entry)
+    ? { base: entry, pattern: '**/*.class' }
+    : { base: path.dirname(entry), pattern: path.basename(entry) });
+}

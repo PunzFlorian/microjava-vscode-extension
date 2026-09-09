@@ -66,6 +66,25 @@ export interface CompilerTierDeps {
     probe(compilerPath: string): Promise<ProbeResult>;
     analyze(compilerPath: string, request: { path: string; source: string }): Promise<AnalyzeResult>;
     /**
+     * Drops the compiler's class loader, so the next question re-reads the
+     * classes off the classpath.
+     *
+     * Optional because a client that never tells us about a rebuild never
+     * needs it, and because the ANTLR-only path must not require it. Rejecting
+     * is survivable: a process that cannot be recycled is replaced, and a
+     * replacement has a fresh loader by definition.
+     */
+    recycle?(compilerPath: string): Promise<void>;
+    /**
+     * Forgets a compiler's failure history, so it will be started again.
+     *
+     * A rebuild is the one event that can make a compiler which kept failing
+     * work, and the supervisor stops replacing a process that failed
+     * repeatedly - so without this a student whose parser threw on every
+     * analysis stays dead after fixing it.
+     */
+    clearFailures?(compilerPath: string): void;
+    /**
      * Fresh diagnostics exist for this document; ask again.
      *
      * With pull diagnostics the server cannot push a late answer, so it asks
@@ -87,11 +106,31 @@ export interface CompilerTierDeps {
     onInvalidated(): void;
     onTier(state: TierState): void;
     debounceMs?: number;
+    /**
+     * How long to wait for a rebuild to finish before looking at it.
+     *
+     * Separate from {@link debounceMs} because it is coalescing a different
+     * thing: not keystrokes, but the dozens of `.class` files one `javac` run
+     * writes.
+     */
+    reloadDebounceMs?: number;
     scheduler?: Scheduler;
 }
 
 /** ~300 ms: long enough to skip a burst of keystrokes, short enough to feel live. */
 const DEFAULT_DEBOUNCE_MS = 300;
+
+/**
+ * ~500 ms after the last `.class` written.
+ *
+ * One rebuild is a burst of file events, not one, and probing in the middle of
+ * it reads a directory that is half the old build and half the new - which is
+ * to say a row the student was never at. Long builds still outrun this and
+ * fire a second reload, which is correct rather than merely tolerable: the
+ * last reload is the one that decides, and every earlier one was a true
+ * statement about the classpath as it stood.
+ */
+const DEFAULT_RELOAD_DEBOUNCE_MS = 500;
 
 interface Pending {
     version: number;
@@ -99,7 +138,8 @@ interface Pending {
 }
 
 export class CompilerTier {
-    private readonly deps: Required<Pick<CompilerTierDeps, 'debounceMs' | 'scheduler'>> & CompilerTierDeps;
+    private readonly deps:
+        Required<Pick<CompilerTierDeps, 'debounceMs' | 'reloadDebounceMs' | 'scheduler'>> & CompilerTierDeps;
     private compilerPath: string | null = null;
     private searched: readonly string[] = [];
     /**
@@ -115,8 +155,10 @@ export class CompilerTier {
      * The compiler was asked and cannot do the job.
      *
      * Set by a probe that came back missing essentials, or by the supervisor
-     * giving up on the process. Cleared only when the configuration changes,
-     * because nothing else will have changed the answer.
+     * giving up on the process. Cleared when the configuration changes, and by
+     * a rebuild - those are the two events that can have changed the answer.
+     * A rebuild is the one that matters day to day: a student ruled out at the
+     * `scanner` row writes their parser, and nothing about the *setting* moved.
      */
     private ruledOut: string | undefined;
     /**
@@ -132,11 +174,16 @@ export class CompilerTier {
     private state: TierState = { tier: 'antlr', detail: 'no compiler configured', milestone: null };
     private readonly fresh = new Map<string, { version: number; result: AnalyzeResult }>();
     private readonly pending = new Map<string, Pending>();
+    /** The coalescing window for a rebuild, while one is open. */
+    private reloadTimer: Cancellable | undefined;
+    /** Whether a reload is in flight, for the status bar's spinner. */
+    private reloading = false;
     private disposed = false;
 
     constructor(deps: CompilerTierDeps) {
         this.deps = {
             debounceMs: DEFAULT_DEBOUNCE_MS,
+            reloadDebounceMs: DEFAULT_RELOAD_DEBOUNCE_MS,
             scheduler: setTimeoutScheduler,
             ...deps
         };
@@ -178,6 +225,9 @@ export class CompilerTier {
         // status bar would be naming a row the student is no longer at.
         this.milestone = null;
         this.backfilled = [];
+        // A rebuild of the compiler we are leaving is not news about the one we
+        // are moving to, and the probe below asks the same question anyway.
+        this.cancelReload();
         this.clearWork();
 
         if (!compilerPath) {
@@ -188,6 +238,29 @@ export class CompilerTier {
         // emitting diagnostics for the moment it takes to find out.
         this.publish('compiler', `checking ${primaryOf(compilerPath)}`);
         void this.checkCompiler(compilerPath);
+    }
+
+    /**
+     * The compiler at the configured path was rebuilt.
+     *
+     * The event `setCompiler` cannot express: same path, different compiler.
+     * A student rebuilding in IntelliJ gets a `target/classes` that may be at
+     * a new row, may finally hold a working parser, and certainly no longer
+     * matches anything already analysed - so all three of those are redone,
+     * coalesced behind one window because a build writes many files.
+     *
+     * A no-op with no compiler configured. There is nothing to recycle, and
+     * *finding* a compiler is the path notification's job, not this one's.
+     */
+    compilerRebuilt(): void {
+        if (this.disposed || !this.compilerPath) {
+            return;
+        }
+        this.reloadTimer?.cancel();
+        this.reloadTimer = this.deps.scheduler(() => {
+            this.reloadTimer = undefined;
+            void this.reload();
+        }, this.deps.reloadDebounceMs);
     }
 
     /**
@@ -221,10 +294,68 @@ export class CompilerTier {
 
     dispose(): void {
         this.disposed = true;
+        this.cancelReload();
         this.clearWork();
     }
 
     // -------------------------------------------------------------- internals
+
+    /**
+     * Looks at the rebuilt compiler: fresh loader, fresh row, fresh answers.
+     *
+     * Order is the whole content of this method. The loader is dropped before
+     * the probe because a probe is what decides the row and a stale loader
+     * would decide it off the previous build; the analyses are dropped before
+     * either, because the client may re-pull the moment the row changes and
+     * every cached result belongs to a compiler that no longer exists.
+     */
+    private async reload(): Promise<void> {
+        const compilerPath = this.compilerPath;
+        if (this.disposed || !compilerPath) {
+            return;
+        }
+        // The reason M4 is not cosmetic: a rebuild is the event that can undo a
+        // rule-out, and until now only touching the setting could.
+        this.ruledOut = undefined;
+        this.backfilled = [];
+        this.clearWork();
+        this.reloading = true;
+        // Optimistic for the same reason `setCompiler` is: the ANTLR tier must
+        // not put syntax errors on screen for the moment a reload takes.
+        this.publish('compiler', `reloading ${primaryOf(compilerPath)}`);
+
+        this.deps.clearFailures?.(compilerPath);
+        try {
+            await this.deps.recycle?.(compilerPath);
+        } catch {
+            // Survivable, and deliberately not surfaced: a process that cannot
+            // be recycled is replaced by the supervisor, and a replacement
+            // reads the classpath from scratch - which is what was wanted.
+        }
+        if (this.disposed || this.compilerPath !== compilerPath) {
+            return; // disposed, or the setting moved while we were recycling
+        }
+
+        // Cleared before the probe, not after: `checkCompiler` publishes the
+        // state the status bar settles on, and it has to be the one without a
+        // spinner in it.
+        this.reloading = false;
+        await this.checkCompiler(compilerPath);
+        if (this.disposed || this.compilerPath !== compilerPath) {
+            return;
+        }
+        // `clearWork` threw away answers the client is holding, and it has no
+        // way of knowing that. `ruleOut` does this itself; a reload that ends
+        // on the compiler tier is the case that would otherwise leave the file
+        // showing the previous build's errors until the student typed.
+        this.deps.onInvalidated();
+    }
+
+    private cancelReload(): void {
+        this.reloadTimer?.cancel();
+        this.reloadTimer = undefined;
+        this.reloading = false;
+    }
 
     private schedule(document: TierDocument): void {
         // A newer version supersedes: the analysis in flight is for text the
@@ -370,13 +501,15 @@ export class CompilerTier {
         // the reason are word for word what they already were - a student who
         // rebuilds with a new class has the same compiler at a new milestone.
         const backfilled = this.backfilled.length > 0 ? [...this.backfilled] : undefined;
+        const reloading = this.reloading ? true : undefined;
         if (this.state.tier === tier
             && this.state.detail === detail
             && this.state.milestone === this.milestone
+            && this.state.reloading === reloading
             && sameList(this.state.backfilled ?? [], backfilled ?? [])) {
             return;
         }
-        this.state = { tier, detail, milestone: this.milestone, backfilled };
+        this.state = { tier, detail, milestone: this.milestone, backfilled, reloading };
         this.deps.onTier(this.tierState);
     }
 }

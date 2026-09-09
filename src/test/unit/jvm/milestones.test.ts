@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as cp from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 import { capabilitiesOf, milestoneLabel, milestoneOf, supports } from '../../../adapter/capabilities';
@@ -212,6 +213,87 @@ suite('milestone rows, against real class directories', () => {
       assert.strictEqual(measured.failure, undefined, `${ROWS[index]} analysed`);
       assert.strictEqual(measured.traceEntries, first.traceEntries, `${ROWS[index]} trace`);
       assert.strictEqual(measured.symbols, first.symbols, `${ROWS[index]} symbols`);
+    }
+  });
+});
+
+suite('milestone rows, when the compiler is rebuilt', () => {
+
+  suiteSetup(function () {
+    if (!canRun) {
+      this.skip();
+    }
+  });
+
+  test('a rebuild at the same path moves the row, in a live process', async function () {
+    // M4's exit criterion. The student's path never changes - they write `Tab`
+    // and press build - so nothing about the *configuration* is different, and
+    // before M4 only a configuration change invalidated anything.
+    //
+    // The row is what this can measure. What it deliberately does not claim is
+    // that the *analysis* changes: with the reference jar behind the student's
+    // entry every row analyses identically, which is the measurement pinned in
+    // this file's first suite and the reason the model reads class presence.
+    this.timeout(60000);
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-rebuild-'));
+    const classes = path.join(workspace, 'classes');
+    fs.cpSync(rowDir('parser'), classes, { recursive: true });
+
+    const adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: joinEntries([classes, COMPILER_JAR]),
+      onLog: () => { },
+      onStderr: () => { }
+    });
+    try {
+      assert.strictEqual(milestoneOf(await adapter.probe()), 'parser', 'the student starts without Tab');
+
+      // The rebuild: one more class in the same directory, written under a
+      // process that has already read the old one.
+      fs.copyFileSync(
+        path.join(rowDir('tab'), 'ssw', 'mj', 'impl', 'Tab.class'),
+        path.join(classes, 'ssw', 'mj', 'impl', 'Tab.class')
+      );
+      await adapter.recycle();
+
+      assert.strictEqual(
+        milestoneOf(await adapter.probe()),
+        'tab',
+        'and the same process reports the new row without being restarted'
+      );
+      const analysis = await adapter.analyze({ path: '/tmp/P.mj', source: FIXTURE });
+      assert.ok(analysis.trace.length > 0, 'and it still analyses through a dropped loader');
+    } finally {
+      await adapter.shutdown().catch(() => { });
+      fs.rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test('a class removed by a rebuild moves the row back down', async function () {
+    // A build that fails after `mvn clean`, or a student deleting the file
+    // they were struggling with. Saying so beats answering as though the class
+    // were still there, which is what a cached row would do.
+    this.timeout(60000);
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-rebuild-'));
+    const classes = path.join(workspace, 'classes');
+    fs.cpSync(rowDir('tab'), classes, { recursive: true });
+
+    const adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: joinEntries([classes, COMPILER_JAR]),
+      onLog: () => { },
+      onStderr: () => { }
+    });
+    try {
+      assert.strictEqual(milestoneOf(await adapter.probe()), 'tab');
+
+      fs.rmSync(path.join(classes, 'ssw', 'mj', 'impl', 'Tab.class'));
+      await adapter.recycle();
+
+      assert.strictEqual(milestoneOf(await adapter.probe()), 'parser');
+    } finally {
+      await adapter.shutdown().catch(() => { });
+      fs.rmSync(workspace, { recursive: true, force: true });
     }
   });
 });

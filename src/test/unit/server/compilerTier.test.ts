@@ -106,6 +106,15 @@ interface Harness {
   ready: string[];
   analyses: Array<{ compilerPath: string; path: string; source: string }>;
   probes: string[];
+  recycles: string[];
+  clearedFailures: string[];
+  /**
+   * Every call the tier made to the adapter side, in order.
+   *
+   * A reload is mostly an ordering claim - drop the loader, *then* ask what the
+   * classes are - so the order is the thing worth asserting.
+   */
+  calls: string[];
   /** One entry per "re-pull everything" the tier asked for. */
   invalidations: number[];
   /** Lets the microtask queue drain, so an awaited probe or analysis lands. */
@@ -115,22 +124,37 @@ interface Harness {
 function harness(options: {
   probe?: (compilerPath: string) => Promise<ProbeResult>;
   analyze?: (compilerPath: string, request: { path: string; source: string }) => Promise<AnalyzeResult>;
+  recycle?: (compilerPath: string) => Promise<void>;
 } = {}): Harness {
   const clock = new ManualScheduler();
   const tiers: TierState[] = [];
   const ready: string[] = [];
   const analyses: Harness['analyses'] = [];
   const probes: string[] = [];
+  const recycles: string[] = [];
+  const clearedFailures: string[] = [];
+  const calls: string[] = [];
   const invalidations: number[] = [];
 
   const tier = new CompilerTier({
     probe: (compilerPath) => {
       probes.push(compilerPath);
+      calls.push(`probe ${compilerPath}`);
       return (options.probe ?? (() => Promise.resolve(probeResult())))(compilerPath);
     },
     analyze: (compilerPath, request) => {
       analyses.push({ compilerPath, ...request });
+      calls.push(`analyze ${compilerPath}`);
       return (options.analyze ?? ((_p, r) => Promise.resolve(analyzeResult(r.path))))(compilerPath, request);
+    },
+    recycle: (compilerPath) => {
+      recycles.push(compilerPath);
+      calls.push(`recycle ${compilerPath}`);
+      return (options.recycle ?? (() => Promise.resolve()))(compilerPath);
+    },
+    clearFailures: (compilerPath) => {
+      clearedFailures.push(compilerPath);
+      calls.push(`clearFailures ${compilerPath}`);
     },
     onReady: (uri) => ready.push(uri),
     onInvalidated: () => invalidations.push(invalidations.length),
@@ -146,11 +170,16 @@ function harness(options: {
     ready,
     analyses,
     probes,
+    recycles,
+    clearedFailures,
+    calls,
     settle: async () => {
-      // Two turns: the probe resolves on one, whatever it triggers on the next.
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      // One turn per `await` on the longest path there is, which is a reload:
+      // recycle, then the probe inside `checkCompiler`, then what each of them
+      // triggers. Turns are free; a reload that has not landed yet is not.
+      for (let turn = 0; turn < 8; turn++) {
+        await Promise.resolve();
+      }
     }
   };
 }
@@ -591,5 +620,223 @@ suite('compiler tier, housekeeping', () => {
 
     assert.strictEqual(test.tier.tier, 'compiler');
     assert.strictEqual(test.tier.tierState.detail, '/fast.jar');
+  });
+});
+
+/**
+ * A probe that answers differently each time it is asked.
+ *
+ * The whole subject of this suite is a compiler whose *path* does not change
+ * while its contents do, so a fixed probe cannot express any of it. The last
+ * result repeats once the list runs out.
+ */
+function changingProbe(results: readonly ProbeResult[]): () => Promise<ProbeResult> {
+  let asked = 0;
+  return () => {
+    const result = results[Math.min(asked, results.length - 1)];
+    asked++;
+    return Promise.resolve(result);
+  };
+}
+
+/** A row is written as the classes it is missing, as elsewhere in this file. */
+const AT_SCANNER = {
+  'ssw.mj.impl.Parser': false,
+  'ssw.mj.impl.Tab': false,
+  'ssw.mj.impl.Code': false
+};
+const AT_PARSER = { 'ssw.mj.impl.Tab': false, 'ssw.mj.impl.Code': false };
+const AT_TAB = { 'ssw.mj.impl.Code': false };
+
+suite('compiler tier, a rebuilt compiler', () => {
+
+  test('the loader is dropped before the compiler is asked what it is now', async () => {
+    // Order is the whole content of a reload: probing first would decide the
+    // row off the build that has just been replaced.
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    test.calls.length = 0;
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.deepStrictEqual(test.calls, [
+      'clearFailures /w/target/classes',
+      'recycle /w/target/classes',
+      'probe /w/target/classes'
+    ]);
+  });
+
+  test('one build is one reload, however many files it writes', async () => {
+    // `javac` writes a class file per class, and a watcher reports each one.
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.compilerRebuilt();
+    test.tier.compilerRebuilt();
+    test.tier.compilerRebuilt();
+    assert.strictEqual(test.clock.scheduledCount, 1, 'the earlier windows are cancelled');
+
+    test.clock.fire();
+    await test.settle();
+    assert.deepStrictEqual(test.recycles, ['/w/target/classes']);
+  });
+
+  test('a rebuild lifts a rule-out that only the setting could lift before', async () => {
+    // The reason M4 is not cosmetic. A student at the Scanner row is ruled out
+    // because there is no parser to run, then writes one - and until now the
+    // editor stayed on the ANTLR tier until they touched a setting.
+    const test = harness({
+      probe: changingProbe([probeResult(AT_SCANNER), probeResult(AT_PARSER)])
+    });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    assert.strictEqual(test.tier.tier, 'antlr');
+    assert.strictEqual(test.tier.row, 'scanner');
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'compiler');
+    assert.strictEqual(test.tier.row, 'parser');
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
+  });
+
+  test('the row can change without the path changing, and it is republished', async () => {
+    const test = harness({
+      probe: changingProbe([probeResult(AT_PARSER), probeResult(AT_TAB)])
+    });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    assert.deepStrictEqual(test.tier.tierState.backfilled, ['ssw.mj.impl.Tab', 'ssw.mj.impl.Code']);
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.strictEqual(test.tier.row, 'tab');
+    assert.deepStrictEqual(
+      test.tier.tierState.backfilled,
+      ['ssw.mj.impl.Code'],
+      'and the Tab that was being stood in for is the student`s own now'
+    );
+  });
+
+  test('the previous build`s answers are not handed out again', async () => {
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'fresh');
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    // Same document, same version, different compiler behind it.
+    assert.strictEqual(
+      test.tier.requestDiagnostics(document()).kind,
+      'pending',
+      'the cached analysis belongs to a compiler that no longer exists'
+    );
+  });
+
+  test('a reload asks the client to pull again', async () => {
+    // With pull diagnostics there is no second chance: the answers were thrown
+    // away and nothing else would ask for new ones.
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    const before = test.invalidations.length;
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.strictEqual(test.invalidations.length, before + 1);
+  });
+
+  test('the status bar says a reload is happening, and then stops saying it', async () => {
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    test.tiers.length = 0;
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+
+    assert.strictEqual(test.tiers[0].reloading, true, 'the spinner goes up immediately');
+    assert.strictEqual(test.tiers[0].tier, 'compiler', 'and the ANTLR tier does not get a turn');
+
+    await test.settle();
+    const settled = test.tiers[test.tiers.length - 1];
+    assert.strictEqual(settled.reloading, undefined, 'and comes down when the probe answers');
+    assert.strictEqual(settled.detail, '/w/target/classes');
+  });
+
+  test('a recycle that fails does not stop the reload', async () => {
+    // A process that cannot be recycled is replaced, and a replacement reads
+    // the classpath from scratch - which is what the recycle was for.
+    const test = harness({ recycle: () => Promise.reject(new Error('the process is gone')) });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    test.calls.length = 0;
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.deepStrictEqual(test.probes, ['/w/target/classes', '/w/target/classes']);
+    assert.strictEqual(test.tier.tier, 'compiler');
+    assert.strictEqual(test.tier.tierState.reloading, undefined);
+  });
+
+  test('a rebuild of the compiler being replaced is dropped', async () => {
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.compilerRebuilt();
+    test.tier.setCompiler('/opt/MicroJava.jar');
+    test.clock.fire();
+    await test.settle();
+
+    assert.deepStrictEqual(test.recycles, [], 'nothing is recycled for a compiler nobody uses');
+    assert.strictEqual(test.tier.tierState.detail, '/opt/MicroJava.jar');
+    assert.strictEqual(test.tier.tierState.reloading, undefined);
+  });
+
+  test('a rebuild with no compiler configured is a no-op', () => {
+    // Nothing to recycle, and *finding* a compiler is the path notification`s
+    // job - a `.class` file appearing under a folder nobody pointed at is not
+    // this event.
+    const test = harness();
+    test.tier.setCompiler(null, ['/w/MicroJava.jar']);
+
+    test.tier.compilerRebuilt();
+
+    assert.strictEqual(test.clock.scheduledCount, 0);
+    assert.deepStrictEqual(test.recycles, []);
+    assert.deepStrictEqual(test.probes, []);
+  });
+
+  test('a rebuild after dispose is a no-op', async () => {
+    const test = harness();
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.dispose();
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.deepStrictEqual(test.recycles, []);
   });
 });
