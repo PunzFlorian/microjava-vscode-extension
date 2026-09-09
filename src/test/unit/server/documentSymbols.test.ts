@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { SymbolNode } from '../../../server/symbols';
+import { SymbolNode, SymbolPosition } from '../../../server/symbols';
 import { analyze } from '../support/analyzeHelper';
 
 const FIXTURES = path.join(__dirname, '..', '..', '..', '..', 'test-fixtures');
@@ -113,5 +113,100 @@ suite('document symbols', () => {
       'method Call: int',
       'method main: void'
     ]);
+  });
+});
+
+/**
+ * What VS Code validates per symbol, and throws on the whole request for.
+ *
+ * `new DocumentSymbol(...)` rejects a `selectionRange` that is not inside its
+ * `range`, and the client converts a batch - so one bad node does not lose one
+ * entry, it loses the outline. That is how this reached a real editor as
+ * `Request textDocument/documentSymbol failed`.
+ */
+function containmentViolations(nodes: SymbolNode[], path = ''): string[] {
+  return nodes.flatMap(node => {
+    const inside = notBefore(node.selectionRange.start, node.range.start)
+      && notBefore(node.range.end, node.selectionRange.end);
+    return [
+      ...(inside ? [] : [`${path}${node.name}: ${JSON.stringify(node)}`]),
+      ...containmentViolations(node.children, `${path}${node.name}/`)
+    ];
+  });
+}
+
+function notBefore(left: SymbolPosition, right: SymbolPosition): boolean {
+  return left.line > right.line || (left.line === right.line && left.character >= right.character);
+}
+
+function names(nodes: SymbolNode[]): string[] {
+  return nodes.flatMap(node => [node.name, ...names(node.children)]);
+}
+
+/**
+ * The outline while a file is being typed, which is most of the time it is read.
+ *
+ * Two defects lived here and both only appear on input no fixture had, so both
+ * are pinned by construction rather than by example: one throwing accessor and
+ * one token the parser invented. See `identOf` in `symbols.ts`.
+ */
+suite('document symbols, while the file is unfinished', () => {
+
+  test('a declaration the parser had to recover inside keeps its name out of the outline', () => {
+    // The reduced case a mutation sweep found: `final` typed as `finaconst1`
+    // leaves the parser wanting an IDENT it can only invent, and an invented
+    // token carries the text `<missing IDENT>`, 15 characters wide, at a
+    // position it does not occupy - so its `selectionRange` escaped the
+    // declaration and the request failed.
+    const result = analyze('program Test\n\n    finaconst1 = 3;\n{\n    void main ( ) { }\n}\n');
+
+    assert.deepStrictEqual(containmentViolations(result.documentSymbols), []);
+    assert.ok(
+      !names(result.documentSymbols).some(name => name.includes('<missing')),
+      outline(result.documentSymbols).join(', ')
+    );
+    assert.ok(
+      !result.variables.some(name => name.includes('<missing')),
+      `and completion does not offer it either: ${result.variables.join(', ')}`
+    );
+  });
+
+  test('a class whose name has not been typed yet does not fail the request', () => {
+    // `ctx.IDENT()` on a single-IDENT rule is `getToken`, which throws rather
+    // than answering undefined - so `if (ctx.IDENT())` guarded nothing and the
+    // throw escaped the visitor.
+    assert.deepStrictEqual(outline(analyze('program P { class').documentSymbols), []);
+    assert.deepStrictEqual(outline(analyze('program P { class Node').documentSymbols), []);
+    assert.deepStrictEqual(outline(analyze('program P { final int').documentSymbols), []);
+    // And a name that *has* been typed is still reported, half-written rule or
+    // not - dropping the outline until the file parses is the other failure.
+    assert.deepStrictEqual(
+      outline(analyze('program P { void main (').documentSymbols),
+      ['method main: void']
+    );
+  });
+
+  test('every prefix of the course file has an outline VS Code would accept', () => {
+    // Typing the file one character at a time, which is the only way a student
+    // ever arrives at it. 97 of these prefixes used to throw.
+    const source = fs.readFileSync(path.join(FIXTURES, 'test.mj'), 'utf8');
+    const failures: string[] = [];
+
+    for (let length = 1; length <= source.length; length++) {
+      const prefix = source.slice(0, length);
+      try {
+        const symbols = analyze(prefix).documentSymbols;
+        failures.push(...containmentViolations(symbols).map(violation => `at ${length}: ${violation}`));
+        failures.push(
+          ...names(symbols)
+            .filter(name => name.includes('<missing'))
+            .map(name => `at ${length}: invented name ${name}`)
+        );
+      } catch (error) {
+        failures.push(`at ${length}: threw ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    assert.deepStrictEqual(failures.slice(0, 5), [], `${failures.length} prefixes are not answerable`);
   });
 });
