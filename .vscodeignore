@@ -15,6 +15,7 @@ mjlsp/test/**
 mjlsp/PROTOCOL.md
 mjlsp/stub/**
 mjlsp/build-stub.mjs
+mjlsp/build-milestones.mjs
 out/test/**
 out/**/*.map
 **/*.ts
@@ -30,3 +31,7 @@ MicroJava.jar
 
 # Cut from that jar, so it is no more ours to ship, and it is a test fixture.
 mjlsp/stub-compiler.jar
+
+# Also cut from it: one class directory per course milestone, holding a compiled
+# solution to the graded exercise. Test fixtures, and doubly not ours to ship.
+mjlsp/milestones/**

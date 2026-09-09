@@ -45,6 +45,7 @@ function probeResult(protocol = PROTOCOL_VERSION): ProbeResult {
     java: { version: '17', vendor: 'fake' },
     compiler: { path: '/fake', kind: 'jar', present: true },
     classes: {},
+    infrastructure: {},
     libraries: {},
     tracing: { parserLoads: null, traceNonEmpty: null },
     warnings: []

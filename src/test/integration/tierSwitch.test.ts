@@ -140,3 +140,100 @@ suite('switching tiers', () => {
     );
   });
 });
+
+/**
+ * The milestone rows, where the student can actually see them.
+ *
+ * `capabilities.test.ts` pins the model and `jvm/milestones.test.ts` pins the
+ * probe over real class directories. Neither can reach the consequence: that
+ * pointing the setting at a compiler which has not got as far as a parser
+ * hands the file back to the grammar instead of failing an analysis once per
+ * keystroke. `mjlsp/milestones/` is built by `npm run build:milestones` and,
+ * being cut from the gitignored jar, is absent on a fresh clone - so this
+ * suite skips rather than fails, the same contract as the stub above.
+ */
+function milestoneRow(row: string): string | undefined {
+  const extension = vscode.extensions.getExtension(EXTENSION_ID);
+  if (!extension) {
+    return undefined;
+  }
+  const dir = path.join(extension.extensionPath, 'mjlsp', 'milestones', row);
+  return fs.existsSync(dir) ? dir : undefined;
+}
+
+suite('milestone rows in the editor', () => {
+
+  const scannerOnly = milestoneRow('scanner');
+
+  suiteSetup(function () {
+    if (!scannerOnly || !jarIsPresent(EXTENSION_ID)) {
+      this.skip();
+    }
+  });
+
+  suiteTeardown(async () => {
+    await useCompiler(undefined);
+    await closeAllEditors();
+  });
+
+  test('a compiler with no parser yet gives the file back to the grammar', async function () {
+    this.timeout(60000);
+
+    const document = await openFixture('SyntaxError.mj');
+    await useCompiler(scannerOnly);
+
+    // A student at the Scanner row still gets their syntax errors - from the
+    // grammar, and labelled as such. What they must not get is a compiler
+    // tier that stays selected and fails every analysis: `Pipeline.analyze`
+    // constructs a parser, and there is not one to construct.
+    const reported = await waitFor(
+      'the ANTLR tier to answer for a compiler without a parser',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'antlr');
+        return found.length > 0 ? found : undefined;
+      },
+      40000
+    );
+
+    assert.ok(
+      reported.some(diagnostic => /;/.test(diagnostic.message)),
+      `expected the missing semicolon, got: ${reported.map(d => d.message).join(', ')}`
+    );
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'microjava'),
+      [],
+      'a compiler that cannot be run should not be reporting'
+    );
+  });
+
+  test('a compiler with a parser but no Tab still analyses, because the errors are its own', async function () {
+    this.timeout(60000);
+    const tabless = milestoneRow('parser');
+    if (!tabless) {
+      this.skip();
+      return;
+    }
+
+    const document = await openFixture('SyntaxError.mj');
+    await useCompiler(tabless);
+
+    // The other half of the row policy, and the one that is easy to get
+    // wrong: `+ Parser` is a *degraded* row, not a refused one. Their scanner
+    // and their parser produced this error, so it is theirs to show. What the
+    // row withholds is resolution - goto-definition and the rest - which the
+    // reference Tab behind them would otherwise answer.
+    const reported = await waitFor(
+      'the compiler tier to answer from a Tab-less compiler',
+      () => {
+        const found = diagnosticsFrom(document.uri, 'microjava');
+        return found.length > 0 ? found : undefined;
+      },
+      40000
+    );
+
+    assert.ok(
+      reported.some(diagnostic => /;/.test(diagnostic.message)),
+      `expected the missing semicolon, got: ${reported.map(d => d.message).join(', ')}`
+    );
+  });
+});

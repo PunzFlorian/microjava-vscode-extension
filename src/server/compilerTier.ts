@@ -21,8 +21,9 @@
  * are both injected. `server.ts` cannot be unit-tested (importing it opens a
  * connection), so the policy lives here where it can be.
  */
-import { AnalyzeResult, missingEssentials, primaryOf, ProbeResult } from '../adapter/protocol';
-import { Tier, TierState } from '../shared/tier';
+import { capabilitiesOf, milestoneLabel, supports } from '../adapter/capabilities';
+import { AnalyzeResult, primaryOf, ProbeResult } from '../adapter/protocol';
+import { Milestone, Tier, TierState } from '../shared/tier';
 
 /** Cancellable delayed work, so tests can drive the clock. */
 export interface Cancellable {
@@ -71,6 +72,19 @@ export interface CompilerTierDeps {
      * the client to re-pull. That is the mechanism the debounce rests on.
      */
     onReady(uri: string): void;
+    /**
+     * Every document's answer may have changed; re-pull all of them.
+     *
+     * `onReady` is the per-document version and covers the ordinary case, an
+     * analysis landing. This one exists for the case that has no document to
+     * name: a probe deciding the compiler cannot do the job at all. That
+     * verdict arrives *after* the refresh the compiler-path notification
+     * triggers, and with pull diagnostics there is no second chance - a client
+     * that is not asked again keeps the empty answer it already has, forever.
+     * Which is what happened: a ruled-out compiler left the file with no
+     * diagnostics from either tier until the student typed into it.
+     */
+    onInvalidated(): void;
     onTier(state: TierState): void;
     debounceMs?: number;
     scheduler?: Scheduler;
@@ -105,7 +119,17 @@ export class CompilerTier {
      * because nothing else will have changed the answer.
      */
     private ruledOut: string | undefined;
-    private state: TierState = { tier: 'antlr', detail: 'no compiler configured' };
+    /**
+     * The row the current compiler is at, once a probe has said so.
+     *
+     * Null while unprobed rather than `'nothing'`: the two are different
+     * situations and the status bar has to be able to tell them apart. Held
+     * separately from {@link state} because it survives an analysis failure -
+     * a compiler that times out is still at the milestone it was built to.
+     */
+    private milestone: Milestone | null = null;
+    private backfilled: readonly string[] = [];
+    private state: TierState = { tier: 'antlr', detail: 'no compiler configured', milestone: null };
     private readonly fresh = new Map<string, { version: number; result: AnalyzeResult }>();
     private readonly pending = new Map<string, Pending>();
     private disposed = false;
@@ -126,6 +150,11 @@ export class CompilerTier {
         return { ...this.state };
     }
 
+    /** The row the configured compiler is at, or null while unprobed. */
+    get row(): Milestone | null {
+        return this.milestone;
+    }
+
     /**
      * Points the tier at a compiler, or at none.
      *
@@ -144,6 +173,11 @@ export class CompilerTier {
         this.compilerPath = compilerPath;
         this.searched = searched;
         this.ruledOut = undefined;
+        // A different compiler is a different milestone, and the old row must
+        // not survive into the moment before the new probe answers - the
+        // status bar would be naming a row the student is no longer at.
+        this.milestone = null;
+        this.backfilled = [];
         this.clearWork();
 
         if (!compilerPath) {
@@ -264,11 +298,35 @@ export class CompilerTier {
             if (this.disposed || this.compilerPath !== compilerPath) {
                 return; // the setting changed while we were asking
             }
-            const missing = missingEssentials(probe);
-            if (missing.length > 0) {
-                // Nameable and actionable: these are the classes the whole
-                // design reflects over, so say which ones are absent.
-                this.ruleOut(`${primaryOf(compilerPath)} is missing ${missing.join(', ')}`);
+            const capabilities = capabilitiesOf(probe);
+            if (capabilities.missingInfrastructure.length > 0) {
+                // "Compiler found, infrastructure missing" - deliberately not
+                // the `nothing` row. The student has built something and it
+                // cannot run, and the fix is a classpath rather than more
+                // coursework, so the message has to say which thing is absent
+                // and what supplies it.
+                this.milestone = capabilities.row;
+                this.ruleOut(
+                    `found a compiler at ${primaryOf(compilerPath)}, but the classpath is missing` +
+                    ` ${capabilities.missingInfrastructure.join(', ')} - part of the institute's` +
+                    ' infrastructure, not something you write. Put MicroJava.jar where the' +
+                    ' extension can find it, or point microjava.compilerPath at it.'
+                );
+                return;
+            }
+
+            this.milestone = capabilities.row;
+            this.backfilled = capabilities.backfilled;
+            if (!supports(capabilities.row, 'diagnostics')) {
+                // Nothing to run: `Pipeline.analyze` constructs a parser and
+                // parses. Not a defect and not ruled out in the same sense -
+                // the row is real and named - but the ANTLR tier is what can
+                // answer a diagnostics pull, so say so and let it.
+                this.ruleOut(
+                    `${primaryOf(compilerPath)} is at ${milestoneLabel(capabilities.row)};` +
+                    ' the extension needs ssw.mj.impl.Parser before it can analyse with your' +
+                    ' own compiler.'
+                );
                 return;
             }
             this.publish('compiler', primaryOf(compilerPath));
@@ -285,6 +343,10 @@ export class CompilerTier {
         this.ruledOut = detail;
         this.clearWork();
         this.publish('antlr', detail);
+        // `clearWork` throws away the pending analyses the client is waiting
+        // on, and handing the file to the ANTLR tier is a different answer
+        // than the one already on screen. Both need the client to ask again.
+        this.deps.onInvalidated();
     }
 
     private noCompilerDetail(): string {
@@ -303,10 +365,18 @@ export class CompilerTier {
     }
 
     private publish(tier: Tier, detail: string): void {
-        if (this.state.tier === tier && this.state.detail === detail) {
+        // The row and the backfill are part of what the status bar renders, so
+        // a change in either has to reach the client even when the tier and
+        // the reason are word for word what they already were - a student who
+        // rebuilds with a new class has the same compiler at a new milestone.
+        const backfilled = this.backfilled.length > 0 ? [...this.backfilled] : undefined;
+        if (this.state.tier === tier
+            && this.state.detail === detail
+            && this.state.milestone === this.milestone
+            && sameList(this.state.backfilled ?? [], backfilled ?? [])) {
             return;
         }
-        this.state = { tier, detail };
+        this.state = { tier, detail, milestone: this.milestone, backfilled };
         this.deps.onTier(this.tierState);
     }
 }
