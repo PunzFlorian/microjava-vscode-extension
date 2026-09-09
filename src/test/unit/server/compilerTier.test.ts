@@ -39,21 +39,47 @@ class ManualScheduler {
   }
 }
 
+/**
+ * A probe of a compiler at the `code` row with everything it needs, unless
+ * told otherwise.
+ *
+ * `overrides` patch the four milestone classes, so a row is written as the one
+ * class it is missing. `essentials` false takes the institute's template away,
+ * which is the "this is not a MicroJava compiler at all" case and is now
+ * separate from any milestone.
+ */
 function probeResult(overrides: Record<string, boolean> = {}, essentials = true): ProbeResult {
-  const classes: Record<string, boolean> = essentials
+  const infrastructure: Record<string, boolean> = essentials
     ? {
       'ssw.mj.TracingClassLoader': true,
       'ssw.mj.Recorder': true,
       'ssw.mj.Errors': true,
-      'ssw.mj.impl.Parser': true,
-      'ssw.mj.impl.Scanner': true
+      'ssw.mj.scanner.Token': true,
+      'ssw.mj.symtab.Obj': true,
+      'ssw.mj.symtab.Scope': true,
+      'ssw.mj.symtab.Struct': true
     }
-    : {};
+    : {
+      'ssw.mj.TracingClassLoader': false,
+      'ssw.mj.Recorder': false,
+      'ssw.mj.Errors': false,
+      'ssw.mj.scanner.Token': false,
+      'ssw.mj.symtab.Obj': false,
+      'ssw.mj.symtab.Scope': false,
+      'ssw.mj.symtab.Struct': false
+    };
   return {
     adapter: { version: '0.0.0', protocol: PROTOCOL_VERSION },
     java: { version: '17', vendor: 'test' },
     compiler: { path: '/a.jar', kind: 'jar', present: true },
-    classes: { ...classes, ...overrides },
+    classes: {
+      'ssw.mj.impl.Scanner': true,
+      'ssw.mj.impl.Parser': true,
+      'ssw.mj.impl.Tab': true,
+      'ssw.mj.impl.Code': true,
+      ...overrides
+    },
+    infrastructure,
     libraries: { javassist: true, gson: true },
     tracing: { parserLoads: null, traceNonEmpty: null },
     warnings: []
@@ -80,6 +106,8 @@ interface Harness {
   ready: string[];
   analyses: Array<{ compilerPath: string; path: string; source: string }>;
   probes: string[];
+  /** One entry per "re-pull everything" the tier asked for. */
+  invalidations: number[];
   /** Lets the microtask queue drain, so an awaited probe or analysis lands. */
   settle(): Promise<void>;
 }
@@ -93,6 +121,7 @@ function harness(options: {
   const ready: string[] = [];
   const analyses: Harness['analyses'] = [];
   const probes: string[] = [];
+  const invalidations: number[] = [];
 
   const tier = new CompilerTier({
     probe: (compilerPath) => {
@@ -104,6 +133,7 @@ function harness(options: {
       return (options.analyze ?? ((_p, r) => Promise.resolve(analyzeResult(r.path))))(compilerPath, request);
     },
     onReady: (uri) => ready.push(uri),
+    onInvalidated: () => invalidations.push(invalidations.length),
     onTier: (state) => tiers.push(state),
     scheduler: clock.schedule
   });
@@ -112,6 +142,7 @@ function harness(options: {
     tier,
     clock,
     tiers,
+    invalidations,
     ready,
     analyses,
     probes,
@@ -170,6 +201,24 @@ suite('compiler tier, who answers', () => {
     assert.strictEqual(test.tier.tier, 'antlr');
     assert.match(test.tier.tierState.detail, /missing ssw\.mj\.TracingClassLoader/);
     assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+  });
+
+  test('ruling a compiler out asks the client to pull again', async () => {
+    // The one route a late answer has with pull diagnostics. The refresh that
+    // the compiler-path notification triggers happens *before* the probe
+    // answers, while the tier is still optimistically on the compiler and
+    // returning `pending` - so without a second ask the client keeps the empty
+    // answer it already has and the file has no diagnostics from either tier
+    // until the student types into it.
+    const test = harness({ probe: () => Promise.resolve(probeResult({}, false)) });
+    test.tier.setCompiler('/broken.jar');
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
+    assert.deepStrictEqual(test.invalidations, [], 'nothing to re-pull while still checking');
+
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'antlr');
+    assert.strictEqual(test.invalidations.length, 1, 'the verdict has to reach the client');
   });
 
   test('a compiler that cannot be inspected at all is refused, not retried forever', async () => {
@@ -347,6 +396,141 @@ suite('compiler tier, when the compiler misbehaves', () => {
     assert.strictEqual(test.tier.tier, 'antlr');
     assert.match(test.tier.tierState.detail, /is unavailable/);
     assert.strictEqual(test.tier.requestDiagnostics(document({ version: 2 })).kind, 'antlr');
+  });
+});
+
+suite('compiler tier, milestones', () => {
+
+  test('the row the compiler is at reaches the client with the tier', async () => {
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    assert.strictEqual(test.tier.row, 'code');
+    assert.strictEqual(test.tier.tierState.milestone, 'code');
+  });
+
+  test('the row is null while unprobed, not the bottom row', async () => {
+    // Optimistic-while-checking is the scoped hard rule, and it applies to the
+    // row as well: naming `nothing` for the ~300 ms before the probe answers
+    // would tell a student their compiler is empty and then take it back.
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    assert.strictEqual(test.tier.row, null);
+    assert.strictEqual(test.tier.tierState.milestone, null);
+
+    await test.settle();
+    assert.strictEqual(test.tier.row, 'code');
+  });
+
+  test('a Tab-less compiler stays on the compiler tier and says what is standing in', async () => {
+    const test = harness({
+      probe: () => Promise.resolve(probeResult({
+        'ssw.mj.impl.Tab': false,
+        'ssw.mj.impl.Code': false
+      }))
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    // Diagnostics are still theirs - their scanner and parser produced them -
+    // so the tier does not degrade. What changes is that the reference jar
+    // answering for Tab is named rather than left invisible.
+    assert.strictEqual(test.tier.tier, 'compiler');
+    assert.strictEqual(test.tier.row, 'parser');
+    assert.deepStrictEqual(test.tier.tierState.backfilled, ['ssw.mj.impl.Tab', 'ssw.mj.impl.Code']);
+  });
+
+  test('nothing is reported as standing in for a complete compiler', async () => {
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    assert.strictEqual(test.tier.tierState.backfilled, undefined);
+  });
+
+  test('a row below Parser hands the file back to the grammar, and names the row', async () => {
+    // `Pipeline.analyze` constructs a parser and parses; there is nothing to
+    // run without one. Not a defect - the row is real and named - but the
+    // ANTLR tier is what can answer a diagnostics pull.
+    const test = harness({
+      probe: () => Promise.resolve(probeResult({
+        'ssw.mj.impl.Parser': false,
+        'ssw.mj.impl.Tab': false,
+        'ssw.mj.impl.Code': false
+      }))
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'antlr');
+    assert.strictEqual(test.tier.row, 'scanner');
+    assert.match(test.tier.tierState.detail, /is at Scanner/);
+    assert.match(test.tier.tierState.detail, /needs ssw\.mj\.impl\.Parser/);
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+  });
+
+  test('a compiler found but unrunnable is not reported as an empty one', async () => {
+    // "Compiler found, infrastructure missing". The student has built all four
+    // classes and none of them can run, because javassist and gson are not on
+    // the classpath - measured as `NoClassDefFoundError:
+    // javassist/NotFoundException`, once per debounce. The row has to survive
+    // into the message or the advice becomes "write more code".
+    const probe = probeResult();
+    probe.libraries = { javassist: false, gson: false };
+    const test = harness({ probe: () => Promise.resolve(probe) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'antlr');
+    assert.strictEqual(test.tier.row, 'code', 'they built all four classes');
+    assert.match(test.tier.tierState.detail, /found a compiler at/);
+    assert.match(test.tier.tierState.detail, /javassist, gson/);
+    assert.match(test.tier.tierState.detail, /not something you write/);
+  });
+
+  test('the row is dropped when the compiler changes, before the new probe answers', async () => {
+    const test = harness({
+      probe: (path) => Promise.resolve(path === '/tabless'
+        ? probeResult({ 'ssw.mj.impl.Tab': false, 'ssw.mj.impl.Code': false })
+        : probeResult())
+    });
+
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+    assert.strictEqual(test.tier.row, 'code');
+
+    test.tier.setCompiler('/tabless');
+    assert.strictEqual(test.tier.row, null, 'the old row must not outlive its compiler');
+    await test.settle();
+    assert.strictEqual(test.tier.row, 'parser');
+  });
+
+  test('a row change is published even when the tier and the reason are unchanged', async () => {
+    // A student who writes Tab and rebuilds has the same compiler at the same
+    // path answering on the same tier. Deduplicating on tier and detail alone
+    // would leave the status bar naming the milestone they just left.
+    let hasTab = false;
+    const test = harness({
+      probe: () => Promise.resolve(probeResult({
+        'ssw.mj.impl.Tab': hasTab,
+        'ssw.mj.impl.Code': false
+      }))
+    });
+
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+    const before = test.tiers.length;
+    assert.strictEqual(test.tier.row, 'parser');
+
+    hasTab = true;
+    test.tier.setCompiler(null);
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.row, 'tab');
+    assert.ok(test.tiers.length > before, 'the new row has to reach the client');
+    assert.strictEqual(test.tiers[test.tiers.length - 1].milestone, 'tab');
   });
 });
 

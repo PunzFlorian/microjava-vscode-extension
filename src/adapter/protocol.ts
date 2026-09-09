@@ -10,8 +10,17 @@
  * The Java mirror of this file is mjlsp/PROTOCOL.md.
  */
 
-/** Bumped whenever the wire format changes incompatibly. */
-export const PROTOCOL_VERSION = 1;
+/**
+ * Bumped whenever the wire format changes incompatibly.
+ *
+ * 2: `classes` narrowed to the four classes a student writes, and the
+ * institute's template classes moved to `infrastructure`, which is looked for
+ * across the whole classpath rather than in the primary entry. A stale adapter
+ * would answer the old shape, and the new client would read the absent
+ * `infrastructure` as "the template is missing" and rule the compiler out with
+ * a wrong reason - so the mismatch has to be refused rather than tolerated.
+ */
+export const PROTOCOL_VERSION = 2;
 
 /** Requests the adapter answers. */
 export const AdapterMethod = {
@@ -68,9 +77,25 @@ export interface ProbeResult {
      * `entries` is the whole classpath the adapter ran with.
      */
     compiler: { path: string | null; kind: CompilerKind; present: boolean; entries?: string[] };
-    /** Fully qualified class name -> present in the compiler. */
+    /**
+     * The four classes the student writes -> present in the **primary entry**.
+     *
+     * `ssw.mj.impl.{Scanner,Parser,Tab,Code}`, and nothing else: these decide
+     * the milestone, so they are counted only where the student's own build
+     * output is. An absent one is not a defect.
+     */
     classes: Record<string, boolean>;
-    /** `javassist`, `gson` -> present on the compiler's classpath. */
+    /**
+     * The institute's template classes -> present **anywhere** on the
+     * classpath.
+     *
+     * Not milestone-scoped: whether the template lands in a student's
+     * `target/classes` or stays a dependency is not the extension's business,
+     * and the reference jar behind them supplies it either way. Missing from
+     * the whole classpath is a real defect.
+     */
+    infrastructure: Record<string, boolean>;
+    /** `javassist`, `gson` -> present anywhere on the compiler's classpath. */
     libraries: Record<string, boolean>;
     /**
      * Null until the adapter can load and run a parse.
@@ -282,16 +307,29 @@ export function isProtocolCompatible(probe: ProbeResult): boolean {
 }
 
 /**
- * The classes without which nothing can be analysed, whatever the milestone.
- * `Probe` warns about each one it cannot find; this is the client-side view.
+ * The infrastructure without which nothing can be analysed, whatever the
+ * milestone. `Probe` warns about each one it cannot find; this is the
+ * client-side view.
+ *
+ * Deliberately excludes `ssw.mj.impl.*`. A student who has not written their
+ * parser yet is at a milestone, not misconfigured, and reporting that as a
+ * missing essential is what would have made the capability model unreachable:
+ * every row below `parser` would have been ruled out before it could be named.
+ * Which row they are at is {@link Milestone}'s question; whether the classpath
+ * can run *anything* is this one's.
  */
 export function missingEssentials(probe: ProbeResult): string[] {
-    const essential = [
-        'ssw.mj.TracingClassLoader',
-        'ssw.mj.Recorder',
-        'ssw.mj.Errors',
-        'ssw.mj.impl.Parser',
-        'ssw.mj.impl.Scanner',
-    ];
-    return essential.filter((name) => probe.classes[name] !== true);
+    const missing = Object.entries(probe.infrastructure ?? {})
+        .filter(([, present]) => present !== true)
+        .map(([name]) => name);
+    // The tracing loader cannot instrument without javassist, and cannot
+    // serialise a trace without gson, so their absence is the same class of
+    // failure as a missing template class - measured: the analysis dies with
+    // `NoClassDefFoundError: javassist/NotFoundException`.
+    for (const [library, present] of Object.entries(probe.libraries ?? {})) {
+        if (present !== true) {
+            missing.push(library);
+        }
+    }
+    return missing;
 }

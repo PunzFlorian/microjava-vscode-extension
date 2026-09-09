@@ -207,6 +207,10 @@ function startCompilerTier(options: AdapterInitOptions): void {
     // Pull diagnostics cannot be pushed to, so a late answer is announced by
     // asking the client to pull again.
     onReady: () => void connection.languages.diagnostics.refresh(),
+    // Same mechanism, different occasion: a probe that rules the compiler out
+    // lands after the refresh the compiler-path notification already did, and
+    // there is nothing else that would ask.
+    onInvalidated: () => void connection.languages.diagnostics.refresh(),
     onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
   });
 }

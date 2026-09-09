@@ -28,8 +28,45 @@ export const COMPILER_PATH_NOTIFICATION = 'microjava/compilerPath';
 
 export type Tier = 'antlr' | 'compiler';
 
+/**
+ * How far the configured compiler has been built, as the course builds it.
+ *
+ * The rows are the course's own milestones, and they are ordered: each one is
+ * everything the one before it can do, plus one more class. `nothing` is not
+ * "no compiler configured" - it is a configured compiler with none of the four
+ * classes in it, which is what a student's `target/classes` looks like in
+ * week one.
+ *
+ * The row is decided by which of `ssw.mj.impl.{Scanner,Parser,Tab,Code}` are
+ * in the student's *own* build output, and that is the only signal there is.
+ * Behaviour cannot be used: measured 2026-09-08, with the reference jar behind
+ * the student's entry all five rows parse a fixture identically - trace 50,
+ * one symbol, no errors - including an entirely empty directory, because the
+ * loader backfills `ssw.mj.impl` from the jar. See `capabilities.ts`.
+ */
+export type Milestone = 'nothing' | 'scanner' | 'parser' | 'tab' | 'code';
+
 export interface TierState {
     tier: Tier;
+    /**
+     * Which milestone row the configured compiler is at, or null when there is
+     * no compiler to ask.
+     *
+     * Carried alongside the tier because the two answer different questions
+     * and the status bar shows both: the tier says *who* is talking, the row
+     * says *how much* of the editor that voice can support.
+     */
+    milestone?: Milestone | null;
+    /**
+     * Set when the compiler's own `ssw.mj.impl` classes are being backfilled
+     * by the reference jar behind them, naming what is missing.
+     *
+     * The one situation the row cannot express on its own: the student is at
+     * `parser`, and every semantic error they see came from a `Tab` they did
+     * not write. Measured - the analysis is byte-identical to a reference-only
+     * run - so it has to be said out loud rather than inferred.
+     */
+    backfilled?: string[];
     /**
      * Why this tier, in one line, for the status-bar tooltip.
      *
