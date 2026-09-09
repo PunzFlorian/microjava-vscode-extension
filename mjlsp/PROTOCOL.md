@@ -6,9 +6,17 @@ today; a stdio LSP server and an agent-facing MCP skin are meant to be further
 clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
-Protocol version: **1**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
+Protocol version: **2**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
 `src/adapter/protocol.ts`, and returned by `mj/probe`. Bump it on any
 incompatible change to the shapes here.
+
+- **2** — `mj/probe`: `classes` narrowed to the four classes a student writes,
+  and the institute's template classes moved to a new `infrastructure` map that
+  is looked for across the whole classpath. A stale adapter would answer the
+  old shape and a new client would read the absent `infrastructure` as "the
+  template is missing", ruling the compiler out with a wrong reason - so the
+  mismatch has to be refused rather than tolerated.
+- **1** — the original.
 
 ## Transport
 
@@ -108,20 +116,59 @@ is the default.
 
 ```jsonc
 {
-  "adapter":   { "version": "0.1.0", "protocol": 1 },
-  "java":      { "version": "26.0.1", "vendor": "Homebrew" },
-  "compiler":  { "path": "/w/MicroJava.jar", "kind": "jar", "present": true },
-  "classes":   { "ssw.mj.TracingClassLoader": true, "ssw.mj.impl.Parser": true, "…": true },
-  "libraries": { "javassist": true, "gson": true },
-  "tracing":   { "parserLoads": null, "traceNonEmpty": null },
-  "warnings":  []
+  "adapter":        { "version": "0.1.0", "protocol": 2 },
+  "java":           { "version": "26.0.1", "vendor": "Homebrew" },
+  "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
+                      "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
+  "classes":        { "ssw.mj.impl.Scanner": true, "ssw.mj.impl.Parser": true,
+                      "ssw.mj.impl.Tab": false, "ssw.mj.impl.Code": false },
+  "infrastructure": { "ssw.mj.TracingClassLoader": true, "ssw.mj.Recorder": true, "…": true },
+  "libraries":      { "javassist": true, "gson": true },
+  "tracing":        { "parserLoads": null, "traceNonEmpty": null },
+  "warnings":       []
 }
 ```
 
 `compiler.kind` is one of `jar`, `directory`, `missing` (the path does not
 exist), `unset` (no `--compiler` was given) or `unreadable` (a file that is not
-a readable jar). `classes` and `libraries` are empty when there is nothing to
-inspect.
+a readable jar). `classes`, `infrastructure` and `libraries` are all empty when
+there is nothing to inspect.
+
+The three class maps are scoped differently, and the difference is the whole
+point of them:
+
+| Map | Looked for in | Absent means |
+|---|---|---|
+| `classes` | the **primary entry only** — `compiler.path` | the student has not written it yet. **Not a warning** |
+| `infrastructure` | **every** entry | the classpath is broken. Warns |
+| `libraries` | **every** entry | the classpath is broken. Warns |
+
+`classes` holds exactly the four classes a student writes —
+`ssw.mj.impl.{Scanner,Parser,Tab,Code}` — because those decide their milestone,
+and the reference jar behind them carries a complete `ssw.mj.impl`. Counting
+the jar's copies would report a milestone the student has not reached and offer
+them goto-definition backed by a solution they did not write. Everything else
+is infrastructure the jar is *there* to supply: whether the institute's
+template lands in a student's `target/classes` or stays a dependency is not
+known and varies, so scoping it to the primary entry would rule out every
+student in the second case.
+
+Presence in the primary entry is the **only** usable milestone signal, and that
+was measured rather than assumed (2026-09-08):
+
+- **With the reference jar behind the student's entry** — which is what the
+  adapter needs anyway, for javassist and gson — all five milestone rows parse
+  a fixture identically (trace 50, one symbol, no errors), *including an empty
+  directory*. `TracingClassLoader` loads from the whole classpath, so the jar
+  backfills `ssw.mj.impl` and behaviour says nothing about the student.
+- **With `ssw/mj/impl/*` stripped out of the jar**, discrimination is perfect
+  and almost nothing runs: javassist resolves `Parser`'s references to `Tab`
+  and `Code` while instrumenting it, so the `parser` and `tab` rows fail to
+  load their own parser at all. Only the top row runs.
+
+So a client cannot check what a compiler *does* to find out what it *is*. It
+reads `classes`. `src/adapter/capabilities.ts` is the client-side model, and
+`mjlsp/milestones/` holds one class directory per row to test it against.
 
 The probe is **inspection-only**: it reads class entries out of the jar or off
 disk and never loads a class. A probe that loaded `ssw.mj.impl.Parser` eagerly

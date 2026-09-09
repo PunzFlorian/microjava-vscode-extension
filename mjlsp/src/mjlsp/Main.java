@@ -32,7 +32,7 @@ public final class Main {
 
     static final String VERSION = "0.1.0";
     /** Bumped whenever the wire format changes incompatibly. See PROTOCOL.md. */
-    static final int PROTOCOL_VERSION = 1;
+    static final int PROTOCOL_VERSION = 2;
 
     private final Rpc.Channel channel;
     /** The compiler's classpath, the student's own entry first. */

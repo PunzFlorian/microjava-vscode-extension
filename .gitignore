@@ -67,3 +67,7 @@ mjlsp/mjlsp.jar
 # The hang-test compiler, cut from MicroJava.jar by npm run build:stub
 mjlsp/stub/out/
 mjlsp/stub-compiler.jar
+
+# One class directory per course milestone, cut from MicroJava.jar by
+# npm run build:milestones
+mjlsp/milestones/

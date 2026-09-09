@@ -13,6 +13,7 @@ import { MicroJavaCodeLensProvider } from "./codeLens";
 import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
 import { compilerCandidates, compilerClasspath, JAR_NAME } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
+import { milestoneLabel } from "../adapter/capabilities";
 import {
   AdapterInitOptions,
   COMPILER_PATH_NOTIFICATION,
@@ -108,31 +109,53 @@ function compilerPathNotification(context: vscode.ExtensionContext): CompilerPat
 }
 
 /**
- * Shows which tier is answering, because the two are not interchangeable.
+ * Shows which tier is answering and which milestone it is at, because neither
+ * is interchangeable with the other.
  *
  * With a compiler configured the diagnostics are the ones the student's work is
  * graded by; without one they are a year-old grammar's best effort at
  * *structure*, which never reports a semantic error. A student who cannot tell
  * those apart will read "no problems" as "correct".
+ *
+ * The milestone is the second half of the same honesty. `+ Parser` in the
+ * status bar is how a student knows that the goto-definition they cannot find
+ * is waiting on the `Tab` they have not written, rather than broken.
  */
 function showTier(state: TierState): void {
   currentTier = state.tier;
+  const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
     // The language server now underlines every error in the *buffer*,
     // continuously and with the message's enum code. The run command's own
     // diagnostics were the same errors from the file on disk, so keeping both
     // draws every squiggle twice - see the guard in the run command.
     compilerDiagnostics.clear();
-    tierStatus.text = '$(check) MicroJava: compiler';
-    tierStatus.tooltip = new vscode.MarkdownString(
+    tierStatus.text = row ? `$(check) MicroJava: ${row}` : '$(check) MicroJava: compiler';
+    const tooltip = [
       `Diagnostics come from the configured MicroJava compiler.\n\n\`${state.detail}\``
-    );
-    tierStatus.backgroundColor = undefined;
+    ];
+    if (state.backfilled && state.backfilled.length > 0) {
+      // The one thing the row cannot say for itself, and the reason this
+      // field crosses the wire: the answers on screen are partly the
+      // reference compiler's, and a student reading them as their own would
+      // conclude their half-written compiler does more than it does.
+      tooltip.push(
+        '**Some answers are not yours.** Your build output has no ' +
+        state.backfilled.map(name => `\`${name}\``).join(', ') +
+        ', so the reference compiler behind it is answering for them.' +
+        ' Errors that need those classes are the reference\'s, not your compiler\'s.'
+      );
+    }
+    tierStatus.tooltip = new vscode.MarkdownString(tooltip.join('\n\n'));
+    tierStatus.backgroundColor = state.backfilled && state.backfilled.length > 0
+      ? new vscode.ThemeColor('statusBarItem.warningBackground')
+      : undefined;
   } else {
     tierStatus.text = '$(alert) MicroJava: syntax only';
     tierStatus.tooltip = new vscode.MarkdownString(
       'No MicroJava compiler is available, so only **syntax** errors are reported -' +
       ' nothing semantic, and nothing type-related.\n\n' +
+      (row ? `Your compiler is at **${row}**.\n\n` : '') +
       `${state.detail}\n\nSet \`microjava.compilerPath\` to change that.`
     );
     tierStatus.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
