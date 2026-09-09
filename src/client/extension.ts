@@ -11,6 +11,7 @@ import {
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
+import { compileArgs, runArgs } from "./javaCommand";
 import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
@@ -295,11 +296,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     compilerDiagnostics.delete(documentUri);
     const compileStart = Date.now();
 
-    cp.exec(`java -jar "${jarPath}" "${filePath}"`, (compileErr, compileStdout, compileStderr) => {
+    // `-cp` and the main class rather than `-jar`: the configured compiler can
+    // be a *classpath* since M2 - a student's `target/classes` with the
+    // reference jar behind it - and `java -jar` takes exactly one jar. See
+    // `javaCommand.ts`. `execFile` rather than `exec` because these are
+    // arguments, not a shell command, and a project path with a space in it
+    // was previously the shell's business.
+    cp.execFile('java', compileArgs(jarPath, filePath), (compileErr, compileStdout, compileStderr) => {
       outputChannel.appendLine(compileStdout.trimEnd());
 
-      // A nonzero exit code means the JVM itself failed (no java on PATH, bad
-      // jar). Compilation errors never reach this branch.
+      // A nonzero exit code means the JVM itself failed (no java on PATH, a
+      // classpath with no compiler on it). Compilation errors never reach this
+      // branch - `ssw.mj.Compiler` exits 0 on them.
       if (compileErr) {
         outputChannel.appendLine(`Could not run the compiler:\n${compileStderr}`);
         vscode.window.showErrorMessage('Could not run the MicroJava compiler. See output for details.');
@@ -343,12 +351,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       outputChannel.appendLine('Compilation succeeded.');
       outputChannel.appendLine(`Running ${fileBase}.obj...`);
 
-      const runProcess = cp.spawn('java', [
-        '-cp',
-        jarPath,
-        'ssw.mj.Run',
-        objPath
-      ]);
+      const runProcess = cp.spawn('java', runArgs(jarPath, objPath));
 
       runProcess.stdout.on('data', (data) => {
         outputChannel.append(data.toString());
