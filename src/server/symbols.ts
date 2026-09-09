@@ -8,6 +8,7 @@ import {
 } from "antlr4ts/tree";
 import { MicroJavaVisitor } from "../grammar/generated/MicroJavaVisitor";
 import {
+    MicroJavaParser,
     ProgramContext,
     ClassDeclContext,
     MethodDeclContext,
@@ -72,6 +73,78 @@ function rangeOfToken(node: TerminalNode): SymbolRange {
     return { start: positionOfStart(node.symbol), end: positionOfEnd(node.symbol) };
 }
 
+/**
+ * The single identifier a rule declares, or nothing usable.
+ *
+ * Two traps, both of which only appear while a file is being typed and both of
+ * which reached a real editor:
+ *
+ * - The generated `ctx.IDENT()` for a rule with **one** IDENT is `getToken`,
+ *   which **throws** `The specified token does not exist` rather than
+ *   returning undefined. `if (ctx.IDENT())` therefore does not guard anything:
+ *   the throw escapes the visitor, `textDocument/documentSymbol` fails, and
+ *   the outline is empty for as long as the declaration is unfinished -
+ *   measured on 97 prefixes of `test.mj` alone. `tryGetToken` is the accessor
+ *   that answers instead of throwing.
+ * - When the parser can *recover*, it synthesizes the token it wanted instead,
+ *   and that token is not in the file: `tokenIndex`, `startIndex` and
+ *   `stopIndex` are all -1 and its `text` is the literal `"<missing IDENT>"`.
+ *   Taking it at face value put `<missing IDENT>` in the outline and in
+ *   completion, and - because `positionOfEnd` measures a token by the length
+ *   of its text - gave it a 15-character extent at a position it does not
+ *   occupy, which is what made a `selectionRange` escape its declaration and
+ *   the whole request fail with `selectionRange must be contained in
+ *   fullRange`.
+ */
+function identOf(ctx: ParserRuleContext): TerminalNode | undefined {
+    const ident = ctx.tryGetToken(MicroJavaParser.IDENT, 0);
+    return ident && isInTheFile(ident) ? ident : undefined;
+}
+
+/** Whether a token was read from the source rather than invented to recover. */
+function isInTheFile(node: TerminalNode): boolean {
+    return node.symbol.tokenIndex >= 0;
+}
+
+/**
+ * A range covering both, in source order.
+ *
+ * Belt and braces over `range` containing `selectionRange`: VS Code validates
+ * that per symbol and throws on the whole *request*, so one node the grammar
+ * places oddly costs the entire outline rather than one entry. A declaration
+ * always at least spans its own name, so widening is the honest repair.
+ */
+function spanning(declaration: SymbolRange, identifier: SymbolRange): SymbolRange {
+    return {
+        start: earlier(declaration.start, identifier.start),
+        end: later(declaration.end, identifier.end)
+    };
+}
+
+function earlier(left: SymbolPosition, right: SymbolPosition): SymbolPosition {
+    return isBefore(left, right) ? left : right;
+}
+
+function later(left: SymbolPosition, right: SymbolPosition): SymbolPosition {
+    return isBefore(left, right) ? right : left;
+}
+
+function isBefore(left: SymbolPosition, right: SymbolPosition): boolean {
+    return left.line < right.line
+        || (left.line === right.line && left.character < right.character);
+}
+
+/**
+ * The identifiers a repeated-IDENT rule actually declares.
+ *
+ * `int a, b, c;` gives every one of them, but a rule the parser recovered
+ * inside can also carry a token it invented - see `identOf` - and a name that
+ * is not in the file belongs in neither the outline nor completion.
+ */
+function declaredIdents(idNodes: TerminalNode[] | undefined): TerminalNode[] {
+    return (idNodes ?? []).filter(isInTheFile);
+}
+
 function typeText(type: TypeContext | undefined): string {
     return type?.text ?? 'void';
 }
@@ -128,7 +201,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitClassDecl(ctx: ClassDeclContext): void {
-        const className = ctx.IDENT();
+        const className = identOf(ctx);
         if (className) {
             this.classNames.add(className.text);
             this.withContainer(this.node(className, 'class', ctx), () => this.visitChildren(ctx));
@@ -139,7 +212,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitSingletonDecl(ctx: SingletonDeclContext): void {
-        const singletonName = ctx.IDENT();
+        const singletonName = identOf(ctx);
         if (singletonName) {
             this.classNames.add(singletonName.text);
             this.withContainer(this.node(singletonName, 'singleton', ctx), () => this.visitChildren(ctx));
@@ -150,7 +223,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitMethodDecl(ctx: MethodDeclContext): void {
-        const methodName = ctx.IDENT();
+        const methodName = identOf(ctx);
         if (methodName) {
             this.methodNames.add(methodName.text);
             this.emit({
@@ -168,7 +241,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     // the nested `type` rule, so every direct IDENT child is a declared name.
     // Taking only IDENT()[0] dropped `b` and `c` from `int a, b, c;`.
     visitVarDecl(ctx: VarDeclContext): void {
-        const idNodes = ctx.IDENT();
+        const idNodes = declaredIdents(ctx.IDENT());
         this.addAll(idNodes);
 
         // Only a varDecl directly inside a class or singleton is a field; the
@@ -185,7 +258,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitGlobalVarDecl(ctx: GlobalVarDeclContext): void {
-        const idNodes = ctx.IDENT();
+        const idNodes = declaredIdents(ctx.IDENT());
         this.addAll(idNodes);
 
         for (const idNode of idNodes ?? []) {
@@ -197,7 +270,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitConstDecl(ctx: ConstDeclContext): void {
-        const constName = ctx.IDENT();
+        const constName = identOf(ctx);
         if (!constName) {
             return;
         }
@@ -209,7 +282,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitFormPars(ctx: FormParsContext): void {
-        this.addAll(ctx.IDENT());
+        this.addAll(declaredIdents(ctx.IDENT()));
     }
 
     visitProgram(ctx: ProgramContext): void {
@@ -226,7 +299,8 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         return {
             name: ident.text,
             kind,
-            range: rangeOfContext(ctx),
+            // Widened to the identifier when the two disagree - see `spanning`.
+            range: spanning(rangeOfContext(ctx), rangeOfToken(ident)),
             selectionRange: rangeOfToken(ident),
             children: []
         };
