@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { closeAllEditors, diagnosticsFrom, jarIsPresent, openFixture, waitFor } from './helpers';
+import { closeAllEditors, diagnosticsFrom, fixture, jarIsPresent, openFixture, waitFor } from './helpers';
 
 const EXTENSION_ID = 'PunzFlorian.microjava-support';
 
@@ -320,6 +320,50 @@ suite('a rebuilt compiler in the editor', () => {
       diagnosticsFrom(document.uri, 'antlr'),
       [],
       'and the grammar stands down again once their compiler can answer'
+    );
+  });
+});
+
+/**
+ * The Run button, against a compiler that is a directory rather than a jar.
+ *
+ * `java -jar` takes exactly one jar, and since M2 the configured compiler can
+ * be a *classpath* - the student's `target/classes` with the reference jar
+ * behind it. The run command kept using `-jar`, so it failed with `Unable to
+ * access jarfile classes:/…/MicroJava.jar` for exactly the students the
+ * multi-entry classpath was built for, while every existing run test pointed
+ * at a lone jar and passed.
+ */
+suite('running a student`s own compiler', () => {
+
+  const fullRow = milestoneRow('code');
+
+  suiteSetup(function () {
+    if (!fullRow || !jarIsPresent(EXTENSION_ID)) {
+      this.skip();
+    }
+  });
+
+  suiteTeardown(async () => {
+    await useCompiler(undefined);
+    await closeAllEditors();
+  });
+
+  test('a class directory compiles and writes an .obj', async function () {
+    this.timeout(60000);
+
+    await useCompiler(fullRow);
+    await openFixture('Valid.mj');
+    const objPath = fixture('Valid.obj').fsPath;
+    fs.rmSync(objPath, { force: true });
+
+    await vscode.commands.executeCommand('microjava.runFile');
+
+    await waitFor('the .obj to be written by the student`s own compiler', () => fs.existsSync(objPath));
+    assert.deepStrictEqual(
+      diagnosticsFrom(fixture('Valid.mj'), 'microjava').map(diagnostic => diagnostic.message),
+      [],
+      'a successful compile reported errors'
     );
   });
 });
