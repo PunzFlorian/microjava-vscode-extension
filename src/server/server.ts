@@ -11,7 +11,10 @@ import {
   TextDocumentPositionParams,
   CompletionItem,
   DocumentSymbol,
-  SymbolKind
+  SymbolKind,
+  Location,
+  ReferenceParams,
+  DefinitionParams
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -25,6 +28,9 @@ import { buildCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
+import { definitionAt, referencesAt } from './resolution';
+import { AnalyzeResult } from '../adapter/protocol';
+import { supports } from '../adapter/capabilities';
 import {
   AdapterInitOptions,
   COMPILER_CHANGED_NOTIFICATION,
@@ -57,8 +63,9 @@ interface Analysis {
  * The outline comes from the ANTLR tier because it is *structure*: it has to be
  * available while the file is half-written and with no compiler configured. What
  * a name means - which declaration it resolves to, what type it has - is a
- * question for the compiler tier, which is why there is no definition or hover
- * provider here.
+ * question for the compiler tier, which is why goto-definition and references
+ * are answered from `resolvableAnalysis` and nothing here, and why there is
+ * still no hover or rename provider.
  */
 const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
   class: SymbolKind.Class,
@@ -245,6 +252,12 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         workspaceDiagnostics: false
       },
       documentSymbolProvider: true,
+      // Registered unconditionally and gated per request instead. The row is
+      // not known at initialize - it needs a probe - and it changes under a
+      // running server every time the student rebuilds, which a static
+      // capability cannot express. `resolutionAllowed` is the real gate.
+      definitionProvider: true,
+      referencesProvider: true,
       completionProvider: {
         resolveProvider: false,
         // Identifier characters are not trigger characters: VS Code already
@@ -327,6 +340,40 @@ connection.onNotification(COMPILER_CHANGED_NOTIFICATION, () => {
 connection.onDocumentSymbol(params => {
   const document = documents.get(params.textDocument.uri);
   return document ? analyze(document).documentSymbols : [];
+});
+
+/**
+ * The analysis goto-definition and references are allowed to answer from.
+ *
+ * Two gates, and both have to hold. The compiler must have produced an
+ * analysis of this document at all - the ANTLR tier knows where names are
+ * declared but not which declaration a *use* binds to, and guessing is how a
+ * click on a shadowed `arr` lands on the wrong one. And the student's
+ * compiler must be at the `tab` row or beyond, because below it the symbol
+ * table answering is the reference jar's rather than theirs, and a confidently
+ * wrong jump is worse than a missing menu item.
+ *
+ * Returning nothing leaves the context-menu entry inert, which is the same
+ * thing the student sees today for every unimplemented provider.
+ */
+function resolvableAnalysis(uri: string): AnalyzeResult | null {
+  const row = compilerTier?.row;
+  if (!row || !supports(row, 'resolution')) {
+    return null;
+  }
+  return compilerTier?.analysisFor(uri) ?? null;
+}
+
+connection.onDefinition((params: DefinitionParams): Location | null => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result ? definitionAt(result, params.textDocument.uri, params.position) : null;
+});
+
+connection.onReferences((params: ReferenceParams): Location[] => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result
+    ? referencesAt(result, params.textDocument.uri, params.position, params.context.includeDeclaration)
+    : [];
 });
 
 documents.onDidClose(event => {
