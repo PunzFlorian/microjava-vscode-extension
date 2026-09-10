@@ -27,7 +27,7 @@ jobs:
       # `build:milestones` exits 0 without the jar too, so the nine tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared.
-      EXPECTED_PASSING: 205
+      EXPECTED_PASSING: 221
       EXPECTED_PENDING: 39
       EXPECTED_JAVA_CHECKS: 72
 

@@ -462,5 +462,36 @@ suite('goto-definition in the editor', () => {
       `jumped to line ${found[0].range.start.line + 1}; the local arr is declared on line 22`
     );
     assert.strictEqual(found[0].range.start.character, 16);
+
+    // Hover and rename ride the same gate and the same analysis, so what is
+    // left to check is only that both providers were registered and reached
+    // the client - which is exactly the half no unit test can see.
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      document.uri,
+      caret
+    );
+    assert.ok(
+      hovers.some(hover =>
+        hover.contents.some(part =>
+          (typeof part === 'string' ? part : part.value).includes('Inner[] arr')
+        )
+      ),
+      'the hover did not name the local declaration'
+    );
+
+    // Returns the edit rather than applying it, so `test.mj` is left alone -
+    // every other suite reads it.
+    const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider',
+      document.uri,
+      caret,
+      'items'
+    );
+    assert.strictEqual(
+      edit.get(document.uri).length,
+      5,
+      'a rename must rewrite the declaration and all four uses, or it leaves one behind'
+    );
   });
 });
