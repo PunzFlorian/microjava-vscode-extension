@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { compilerCandidates, compilerClasspath, JAR_NAME } from '../../../client/compilerPath';
+import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from '../../../client/compilerPath';
 
 const WORKSPACE = path.join(path.sep, 'work', 'course');
 const EXTENSION = path.join(path.sep, 'ext', 'microjava-support');
@@ -253,5 +253,48 @@ suite('compilerClasspath', () => {
     });
 
     assert.deepStrictEqual(entries, [CLASSES]);
+  });
+});
+
+suite('compilerWatchTargets', () => {
+  const CLASSES = path.join(WORKSPACE, 'target', 'classes');
+  const JAR = path.join(WORKSPACE, JAR_NAME);
+
+  test('a build output is watched as a tree of class files', () => {
+    // One `javac` run writes a file per class, at whatever depth the package
+    // puts it, so the whole tree is the unit rather than any one file.
+    const targets = compilerWatchTargets([CLASSES], () => true);
+
+    assert.deepStrictEqual(targets, [{ base: CLASSES, pattern: '**/*.class' }]);
+  });
+
+  test('a jar is watched by name from its folder, not as a file', () => {
+    // A build replaces a jar by writing a temporary and renaming over the
+    // target, which a watcher on the file itself can miss entirely.
+    const targets = compilerWatchTargets([JAR], () => false);
+
+    assert.deepStrictEqual(targets, [{ base: WORKSPACE, pattern: JAR_NAME }]);
+  });
+
+  test('every entry is watched, the reference jar behind the student included', () => {
+    // Replacing MicroJava.jar is the same event one level up: the compiler
+    // answering questions is not the one that answered the last ones.
+    const targets = compilerWatchTargets([CLASSES, JAR], candidate => candidate === CLASSES);
+
+    assert.deepStrictEqual(targets, [
+      { base: CLASSES, pattern: '**/*.class' },
+      { base: WORKSPACE, pattern: JAR_NAME }
+    ]);
+  });
+
+  test('the glob uses forward slashes, whatever the platform separator is', () => {
+    // It is a glob and not a path: a backslash in it reads as an escape.
+    const targets = compilerWatchTargets([CLASSES], () => true);
+
+    assert.ok(!targets[0].pattern.includes('\\'), targets[0].pattern);
+  });
+
+  test('no compiler is nothing to watch', () => {
+    assert.deepStrictEqual(compilerWatchTargets([], () => true), []);
   });
 });
