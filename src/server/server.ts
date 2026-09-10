@@ -14,7 +14,14 @@ import {
   SymbolKind,
   Location,
   ReferenceParams,
-  DefinitionParams
+  DefinitionParams,
+  Hover,
+  HoverParams,
+  RenameParams,
+  PrepareRenameParams,
+  WorkspaceEdit,
+  ResponseError,
+  ErrorCodes
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -28,7 +35,7 @@ import { buildCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
-import { definitionAt, referencesAt } from './resolution';
+import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from './resolution';
 import { AnalyzeResult } from '../adapter/protocol';
 import { supports } from '../adapter/capabilities';
 import {
@@ -63,9 +70,9 @@ interface Analysis {
  * The outline comes from the ANTLR tier because it is *structure*: it has to be
  * available while the file is half-written and with no compiler configured. What
  * a name means - which declaration it resolves to, what type it has - is a
- * question for the compiler tier, which is why goto-definition and references
- * are answered from `resolvableAnalysis` and nothing here, and why there is
- * still no hover or rename provider.
+ * question for the compiler tier, which is why goto-definition, references,
+ * hover and rename are all answered from `resolvableAnalysis` and none of
+ * them from here.
  */
 const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
   class: SymbolKind.Class,
@@ -258,6 +265,11 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       // capability cannot express. `resolutionAllowed` is the real gate.
       definitionProvider: true,
       referencesProvider: true,
+      hoverProvider: true,
+      // `prepareProvider` is what lets a rename be refused *before* the
+      // student types a new name, with a reason - rather than accepting it
+      // and producing an edit that quietly does less than it looks like.
+      renameProvider: { prepareProvider: true },
       completionProvider: {
         resolveProvider: false,
         // Identifier characters are not trigger characters: VS Code already
@@ -343,12 +355,13 @@ connection.onDocumentSymbol(params => {
 });
 
 /**
- * The analysis goto-definition and references are allowed to answer from.
+ * The analysis the resolution features are allowed to answer from.
  *
  * Two gates, and both have to hold. The compiler must have produced an
  * analysis of this document at all - the ANTLR tier knows where names are
  * declared but not which declaration a *use* binds to, and guessing is how a
- * click on a shadowed `arr` lands on the wrong one. And the student's
+ * click on a shadowed `arr` lands on the wrong one - or, for rename, how one
+ * of its occurrences is left behind. And the student's
  * compiler must be at the `tab` row or beyond, because below it the symbol
  * table answering is the reference jar's rather than theirs, and a confidently
  * wrong jump is worse than a missing menu item.
@@ -374,6 +387,41 @@ connection.onReferences((params: ReferenceParams): Location[] => {
   return result
     ? referencesAt(result, params.textDocument.uri, params.position, params.context.includeDeclaration)
     : [];
+});
+
+connection.onHover((params: HoverParams): Hover | null => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result ? hoverAt(result, params.position) : null;
+});
+
+/**
+ * A refusal reaches the student as a message, not as a silent no-op.
+ *
+ * LSP has no "refused, and here is why" result for either rename request -
+ * the way to say it is an error response, which VS Code shows in a
+ * notification. Returning null instead would leave the rename box open on a
+ * name that cannot be renamed, with nothing said.
+ */
+function refuse(reason: string): ResponseError<void> {
+  return new ResponseError(ErrorCodes.InvalidRequest, reason);
+}
+
+connection.onPrepareRename((params: PrepareRenameParams) => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  if (!result) {
+    return refuse('Rename needs the compiler tier, and a compiler that has got as far as its symbol table.');
+  }
+  const prepared = prepareRenameAt(result, params.position);
+  return typeof prepared === 'string' ? refuse(prepared) : prepared;
+});
+
+connection.onRenameRequest((params: RenameParams) => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  if (!result) {
+    return refuse('Rename needs the compiler tier, and a compiler that has got as far as its symbol table.');
+  }
+  const edit = renameAt(result, params.textDocument.uri, params.position, params.newName);
+  return typeof edit === 'string' ? refuse(edit) : (edit satisfies WorkspaceEdit);
 });
 
 documents.onDidClose(event => {

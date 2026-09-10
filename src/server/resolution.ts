@@ -1,5 +1,12 @@
 /**
- * Goto-definition and find-references, over the compiler's own resolution.
+ * Goto-definition, references, hover and rename, over the compiler's own
+ * resolution.
+ *
+ * All four are one file because all four are one question - which declaration
+ * does the name under the caret mean - asked four ways. Rename is the one
+ * that cannot be approximately right: a jump to the wrong line is noticed
+ * immediately, a rename that misses one occurrence leaves a program that
+ * still compiles and means something else.
  *
  * Three conversions, and getting any of them wrong is silent:
  *
@@ -20,7 +27,7 @@
  * answer - `supports(row, 'resolution')` - and it is applied in `server.ts`,
  * where the row lives.
  */
-import { Location, Position, Range } from 'vscode-languageserver';
+import { Hover, Location, Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
 import { joinAnalysis, JoinResult } from '../adapter/join';
@@ -47,19 +54,37 @@ function resolve(result: AnalyzeResult): Resolved {
 }
 
 /**
- * The symbol the caret is on, whether it sits on a use or on the declaration.
+ * The identifier the caret is inside, and the symbol it means.
  *
- * Declarations are checked first because they are the smaller set and because
- * a position cannot be both - `join` and `resolveUses` partition the
- * identifier tokens between them, measured on every clean fixture.
+ * The *occurrence* is carried alongside the symbol, not just the symbol,
+ * because two features need the extent of the name under the caret rather
+ * than the extent of its declaration: hover highlights what it is describing,
+ * and `prepareRename` tells the editor which characters the rename box is
+ * editing. Answering either with the declaration's position puts the
+ * highlight on the wrong line as soon as the caret is on a use.
+ *
+ * Declarations are checked first because they are the smaller set, and a
+ * position cannot be both - `join` and `resolveUses` partition the identifier
+ * tokens between them, measured on every clean fixture.
  */
-function symbolAt(resolved: Resolved, line: number, col: number): SymbolInfo | null {
+interface Occurrence {
+    symbol: SymbolInfo;
+    name: string;
+    line: number;
+    col: number;
+}
+
+function occurrenceAt(resolved: Resolved, line: number, col: number): Occurrence | null {
     for (const binding of resolved.join.bindings) {
         if (binding.line === line && col >= binding.col && col <= binding.col + binding.name.length - 1) {
-            return binding.symbol;
+            return { symbol: binding.symbol, name: binding.name, line: binding.line, col: binding.col };
         }
     }
-    return useAt(resolved.uses, line, col)?.symbol ?? null;
+    const use = useAt(resolved.uses, line, col);
+    if (!use?.symbol) {
+        return null;
+    }
+    return { symbol: use.symbol, name: use.name, line: use.line, col: use.col };
 }
 
 /**
@@ -73,11 +98,11 @@ function symbolAt(resolved: Resolved, line: number, col: number): SymbolInfo | n
  */
 export function definitionAt(result: AnalyzeResult, uri: string, position: Position): Location | null {
     const resolved = resolve(result);
-    const symbol = symbolAt(resolved, position.line + 1, position.character + 1);
-    if (!symbol) {
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
         return null;
     }
-    const declaration = resolved.join.bySymbol.get(symbol);
+    const declaration = resolved.join.bySymbol.get(found.symbol);
     return declaration ? locationOf(uri, declaration.name, declaration.line, declaration.col) : null;
 }
 
@@ -97,19 +122,212 @@ export function referencesAt(
     includeDeclaration: boolean
 ): Location[] {
     const resolved = resolve(result);
-    const symbol = symbolAt(resolved, position.line + 1, position.character + 1);
-    if (!symbol) {
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
         return [];
     }
     const out: Location[] = [];
     if (includeDeclaration) {
-        const declaration = resolved.join.bySymbol.get(symbol);
+        const declaration = resolved.join.bySymbol.get(found.symbol);
         if (declaration) {
             out.push(locationOf(uri, declaration.name, declaration.line, declaration.col));
         }
     }
-    for (const use of usesOf(resolved.uses, symbol)) {
+    for (const use of usesOf(resolved.uses, found.symbol)) {
         out.push(locationOf(uri, use.name, use.line, use.col));
     }
     return out;
+}
+
+// ------------------------------------------------------------------- hover
+
+/**
+ * How a symbol reads back to the student, in their own language's syntax.
+ *
+ * Deliberately the declaration as they would have written it - `int[] arr`,
+ * `void Math()` - rather than a description of it. A student learning the
+ * language is better served by the form they are being taught than by prose
+ * about it, and it is also the form that makes a wrong type obvious.
+ */
+function signatureOf(symbol: SymbolInfo, container: SymbolInfo | null): string {
+    const type = symbol.type ?? '?';
+    switch (symbol.kind) {
+        case 'Meth': {
+            // The first `parameterCount` members are the parameters, in order;
+            // everything after them is a local and belongs to nobody's
+            // signature. `parameterCount` is the compiler's own count, so a
+            // method whose body declares locals cannot confuse it.
+            const parameters = (symbol.members ?? [])
+                .slice(0, symbol.parameterCount ?? 0)
+                .map((parameter) => `${parameter.type ?? '?'} ${parameter.name}`)
+                .join(', ');
+            return `${type} ${symbol.name}(${parameters})`;
+        }
+        case 'Con':
+            // `value` is the constant's own, and showing it is the point: a
+            // student reading `const1` wants the 3, not the `int`.
+            return `final ${type} ${symbol.name} = ${symbol.value ?? '?'}`;
+        case 'Type':
+            return `class ${symbol.name}`;
+        case 'Prog':
+            return `program ${symbol.name}`;
+        default:
+            // A field reads better qualified by the class that holds it,
+            // because that is the thing the student had to resolve to get here.
+            return container && container.kind === 'Type'
+                ? `${type} ${container.name}.${symbol.name}`
+                : `${type} ${symbol.name}`;
+    }
+}
+
+/**
+ * The declaration under the caret, rendered.
+ *
+ * Null in exactly the cases goto-definition gives no jump, and for the same
+ * reasons: nothing under the caret, a name the compiler could not resolve
+ * either, or a predeclared name that exists nowhere in the file. Showing
+ * `int` on hover over `int` would be a tooltip that says the word it is
+ * covering.
+ */
+export function hoverAt(result: AnalyzeResult, position: Position): Hover | null {
+    const resolved = resolve(result);
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
+        return null;
+    }
+    const declaration = resolved.join.bySymbol.get(found.symbol);
+    if (!declaration) {
+        return null;
+    }
+    return {
+        contents: {
+            kind: 'markdown',
+            value: ['```microjava', signatureOf(found.symbol, declaration.container), '```'].join('\n')
+        },
+        // The name under the caret, not the declaration's: hover highlights
+        // what it is describing, and the two are on different lines whenever
+        // the caret is on a use.
+        range: rangeOf(found.name, found.line, found.col)
+    };
+}
+
+// ------------------------------------------------------------------ rename
+
+/** `IDENT : [a-zA-Z_] [a-zA-Z_0-9]*;` - the grammar's own rule. */
+const IDENT_PATTERN = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
+
+/**
+ * The words the scanner will not hand back as an identifier.
+ *
+ * Taken from the grammar's literals. Renaming to one of these produces a file
+ * that no longer lexes the way the student meant, and the compiler's
+ * complaint would point at the rename's *result* rather than at the rename.
+ */
+const KEYWORDS = new Set([
+    'break',
+    'class',
+    'else',
+    'final',
+    'if',
+    'new',
+    'print',
+    'program',
+    'read',
+    'return',
+    'singleton',
+    'void',
+    'while'
+]);
+
+/** Why a rename was refused, phrased for the student rather than for a log. */
+export type RenameRefusal = string;
+
+/**
+ * Whether the caret is on something this can rename, and what its extent is.
+ *
+ * A string is a refusal and is shown to the student. Refusing up front is the
+ * whole point of `prepareRename`: the alternative is accepting the rename and
+ * then producing an edit that silently does less than it looks like it did.
+ */
+export function prepareRenameAt(
+    result: AnalyzeResult,
+    position: Position
+): Range | RenameRefusal {
+    const resolved = resolve(result);
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
+        return 'There is nothing here to rename.';
+    }
+    if (!resolved.join.bySymbol.has(found.symbol)) {
+        // Predeclared names - `int`, `len`, `ord` - and names the compiler
+        // could not resolve. Neither has a declaration in this file, so there
+        // is nothing a rename could correctly rewrite.
+        return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
+    }
+    // The occurrence under the caret, which is what the rename box edits. The
+    // declaration's range would put the box on another line.
+    return rangeOf(found.name, found.line, found.col);
+}
+
+/**
+ * Every edit one rename needs: the declaration, and every use that binds to it.
+ *
+ * This is the feature that cashes in the completeness measurement. Goto-
+ * definition being wrong sends the student to the wrong line and they notice
+ * immediately; a rename that misses one occurrence leaves a program that
+ * still compiles and means something else, and they notice much later. So
+ * this is built on the same use list that was measured to account for every
+ * identifier token, and it refuses rather than guesses in every case where
+ * that list might not be the whole story.
+ *
+ * Returns a string when the rename is refused.
+ */
+export function renameAt(
+    result: AnalyzeResult,
+    uri: string,
+    position: Position,
+    newName: string
+): WorkspaceEdit | RenameRefusal {
+    const trimmed = newName.trim();
+    if (!IDENT_PATTERN.test(trimmed)) {
+        return `\`${trimmed}\` is not a MicroJava identifier: a letter or underscore, then letters, digits or underscores.`;
+    }
+    if (KEYWORDS.has(trimmed)) {
+        return `\`${trimmed}\` is a MicroJava keyword.`;
+    }
+
+    const resolved = resolve(result);
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
+        return 'There is nothing here to rename.';
+    }
+    const symbol = found.symbol;
+    const declaration = resolved.join.bySymbol.get(symbol);
+    if (!declaration) {
+        return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
+    }
+    if (trimmed === symbol.name) {
+        return { changes: { [uri]: [] } };
+    }
+
+    // A name already taken in the same container is a collision the compiler
+    // would report as DECL_NAME, and the rename would have produced it. The
+    // predeclared names are checked too: they are not in any container's
+    // members, but shadowing `len` or `int` is not something to do by
+    // accident during a rename.
+    const container = declaration.container;
+    if (container?.members?.some((member) => member.name === trimmed)) {
+        return `\`${container.name}\` already declares \`${trimmed}\`.`;
+    }
+    if (result.symtab.predeclared.includes(trimmed)) {
+        return `\`${trimmed}\` is predeclared in MicroJava.`;
+    }
+
+    const edits: TextEdit[] = [
+        { range: rangeOf(declaration.name, declaration.line, declaration.col), newText: trimmed }
+    ];
+    for (const use of usesOf(resolved.uses, symbol)) {
+        edits.push({ range: rangeOf(use.name, use.line, use.col), newText: trimmed });
+    }
+    return { changes: { [uri]: edits } };
 }
