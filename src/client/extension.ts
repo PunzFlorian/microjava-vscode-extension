@@ -11,11 +11,13 @@ import {
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
-import { compilerCandidates, compilerClasspath, JAR_NAME } from "./compilerPath";
+import { compileArgs, runArgs } from "./javaCommand";
+import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import {
   AdapterInitOptions,
+  COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
   Tier,
@@ -27,6 +29,14 @@ let client: LanguageClient;
 let compilerDiagnostics: vscode.DiagnosticCollection;
 let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
+/**
+ * The watchers on the compiler that is configured right now.
+ *
+ * Replaced wholesale whenever resolution runs again, because the entries they
+ * watch are exactly what resolution decides - a setting pointing somewhere else
+ * makes every one of them watch the wrong folder.
+ */
+let compilerWatchers: vscode.Disposable[] = [];
 /**
  * Which tier the server says is answering.
  *
@@ -42,7 +52,9 @@ let currentTier: Tier = 'antlr';
  * at run time. Returns the first candidate that exists, or the list that was
  * searched so the error message can name it.
  */
-function resolveCompilerJar(context: vscode.ExtensionContext): { jarPath: string } | { searched: string[] } {
+function resolveCompilerJar(
+  context: vscode.ExtensionContext
+): { jarPath: string; entries: string[] } | { searched: string[] } {
   const configured = vscode.workspace.getConfiguration('microjava').get<string>('compilerPath');
   const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
   const active = vscode.window.activeTextEditor?.document;
@@ -68,7 +80,7 @@ function resolveCompilerJar(context: vscode.ExtensionContext): { jarPath: string
     exists: candidate => fs.existsSync(candidate)
   });
 
-  return { jarPath: joinEntries(entries) };
+  return { jarPath: joinEntries(entries), entries };
 }
 
 function isDirectory(candidate: string): boolean {
@@ -96,16 +108,66 @@ function readDirectory(directory: string): string[] {
 }
 
 /**
- * Where the compiler is, in the shape the server expects.
+ * Where the compiler is, in the shape the server expects - and watched.
  *
  * Resolution stays on this side of the wire because the setting and the
  * workspace folders are the client's to read; the server is told the answer.
+ * The watchers are re-armed here rather than anywhere else because they watch
+ * precisely what resolution just decided, and one call site means the two
+ * cannot drift into watching a compiler that is no longer configured.
  */
 function compilerPathNotification(context: vscode.ExtensionContext): CompilerPathNotification {
   const resolved = resolveCompilerJar(context);
+  watchCompiler('jarPath' in resolved ? resolved.entries : []);
   return 'jarPath' in resolved
     ? { compilerPath: resolved.jarPath }
     : { compilerPath: null, searched: resolved.searched };
+}
+
+/**
+ * Watches the resolved compiler, so a rebuild reaches the server.
+ *
+ * `onDidChangeConfiguration` was the only thing that invalidated anything, and
+ * a student rebuilding in IntelliJ changes no configuration at all - so the
+ * editor kept underlining what the compiler they had ten minutes ago thought,
+ * and the milestone row went with it. Create, change *and* delete all count:
+ * a build that removes `Tab.class` moves the student back a row, and saying so
+ * is more use than pretending the class is still there.
+ *
+ * The notification is deliberately thin - "something changed" - and the
+ * coalescing, the recycle and the re-probe all live server-side in
+ * `CompilerTier`, where they can be unit-tested without a file system.
+ */
+function watchCompiler(entries: readonly string[]): void {
+  disposeCompilerWatchers();
+  for (const target of compilerWatchTargets(entries, isDirectory)) {
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(target.base), target.pattern)
+    );
+    compilerWatchers.push(
+      watcher,
+      watcher.onDidCreate(() => notifyCompilerChanged()),
+      watcher.onDidChange(() => notifyCompilerChanged()),
+      watcher.onDidDelete(() => notifyCompilerChanged())
+    );
+  }
+}
+
+function disposeCompilerWatchers(): void {
+  for (const watcher of compilerWatchers) {
+    watcher.dispose();
+  }
+  compilerWatchers = [];
+}
+
+function notifyCompilerChanged(): void {
+  if (!client) {
+    return;
+  }
+  // Rejects only when the client is stopped, and a `.class` file written after
+  // that is nothing to report to the user.
+  client.sendNotification(COMPILER_CHANGED_NOTIFICATION)
+    .catch(error => outputChannel.appendLine(`Could not tell the server about the rebuild: ${error}`));
 }
 
 /**
@@ -130,7 +192,11 @@ function showTier(state: TierState): void {
     // diagnostics were the same errors from the file on disk, so keeping both
     // draws every squiggle twice - see the guard in the run command.
     compilerDiagnostics.clear();
-    tierStatus.text = row ? `$(check) MicroJava: ${row}` : '$(check) MicroJava: compiler';
+    // A reload that changes nothing is otherwise invisible, and a student who
+    // cannot see their rebuild being picked up has no way to tell it apart from
+    // the extension not noticing. It lasts about as long as a probe.
+    const icon = state.reloading ? '$(sync~spin)' : '$(check)';
+    tierStatus.text = row ? `${icon} MicroJava: ${row}` : `${icon} MicroJava: compiler`;
     const tooltip = [
       `Diagnostics come from the configured MicroJava compiler.\n\n\`${state.detail}\``
     ];
@@ -183,6 +249,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   tierStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   tierStatus.command = 'workbench.action.openSettings';
   context.subscriptions.push(outputChannel, compilerDiagnostics, tierStatus);
+  // The watchers are replaced on every resolution, so what is registered here
+  // is the *current* set rather than any one watcher.
+  context.subscriptions.push({ dispose: disposeCompilerWatchers });
 
   const runCommand = vscode.commands.registerCommand('microjava.runFile', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -227,11 +296,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     compilerDiagnostics.delete(documentUri);
     const compileStart = Date.now();
 
-    cp.exec(`java -jar "${jarPath}" "${filePath}"`, (compileErr, compileStdout, compileStderr) => {
+    // `-cp` and the main class rather than `-jar`: the configured compiler can
+    // be a *classpath* since M2 - a student's `target/classes` with the
+    // reference jar behind it - and `java -jar` takes exactly one jar. See
+    // `javaCommand.ts`. `execFile` rather than `exec` because these are
+    // arguments, not a shell command, and a project path with a space in it
+    // was previously the shell's business.
+    cp.execFile('java', compileArgs(jarPath, filePath), (compileErr, compileStdout, compileStderr) => {
       outputChannel.appendLine(compileStdout.trimEnd());
 
-      // A nonzero exit code means the JVM itself failed (no java on PATH, bad
-      // jar). Compilation errors never reach this branch.
+      // A nonzero exit code means the JVM itself failed (no java on PATH, a
+      // classpath with no compiler on it). Compilation errors never reach this
+      // branch - `ssw.mj.Compiler` exits 0 on them.
       if (compileErr) {
         outputChannel.appendLine(`Could not run the compiler:\n${compileStderr}`);
         vscode.window.showErrorMessage('Could not run the MicroJava compiler. See output for details.');
@@ -275,12 +351,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       outputChannel.appendLine('Compilation succeeded.');
       outputChannel.appendLine(`Running ${fileBase}.obj...`);
 
-      const runProcess = cp.spawn('java', [
-        '-cp',
-        jarPath,
-        'ssw.mj.Run',
-        objPath
-      ]);
+      const runProcess = cp.spawn('java', runArgs(jarPath, objPath));
 
       runProcess.stdout.on('data', (data) => {
         outputChannel.append(data.toString());

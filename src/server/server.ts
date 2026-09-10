@@ -27,6 +27,7 @@ import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
 import {
   AdapterInitOptions,
+  COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
   TIER_NOTIFICATION
@@ -204,6 +205,14 @@ function startCompilerTier(options: AdapterInitOptions): void {
   compilerTier = new CompilerTier({
     probe: (compilerPath) => activeSupervisor.probe(compilerPath),
     analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    // How a rebuild reaches the running JVM: the loader is dropped and the next
+    // question re-reads the classes. Queued by the supervisor, which is a
+    // requirement rather than a detail - answering `mj/recycle` on the read
+    // loop blocks on the analysis in progress.
+    recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
+    // A rebuild is the one event that can make a compiler which kept failing
+    // work, so the failure history it was refused on is dropped with it.
+    clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
     // Pull diagnostics cannot be pushed to, so a late answer is announced by
     // asking the client to pull again.
     onReady: () => void connection.languages.diagnostics.refresh(),
@@ -300,6 +309,19 @@ connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPat
   useCompiler(notification);
   // The tier may have changed, and with it who is allowed to answer.
   void connection.languages.diagnostics.refresh();
+});
+
+/**
+ * A `.class` file under the configured compiler was written, removed or
+ * replaced. Nothing about *where* the compiler is has changed.
+ *
+ * No refresh here: the tier coalesces the burst of file events one build
+ * produces, and asks for the re-pull itself once it knows what the rebuilt
+ * compiler is. Refreshing on the notification would ask the client to pull
+ * against the compiler that is about to be thrown away.
+ */
+connection.onNotification(COMPILER_CHANGED_NOTIFICATION, () => {
+  compilerTier?.compilerRebuilt();
 });
 
 connection.onDocumentSymbol(params => {

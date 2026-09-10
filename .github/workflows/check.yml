@@ -24,11 +24,11 @@ jobs:
       # suite that silently stops running would otherwise still be green.
       # Change these numbers deliberately, in the same commit as the tests.
       #
-      # `build:milestones` exits 0 without the jar too, so the seven tests in
+      # `build:milestones` exits 0 without the jar too, so the nine tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared.
-      EXPECTED_PASSING: 162
-      EXPECTED_PENDING: 37
+      EXPECTED_PASSING: 182
+      EXPECTED_PENDING: 39
       EXPECTED_JAVA_CHECKS: 72
 
     steps:
