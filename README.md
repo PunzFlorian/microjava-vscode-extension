@@ -21,6 +21,10 @@ compile-and-run for `.mj` files.
   output channel.
 - **Compiler errors as diagnostics** — semantic errors the parser cannot see
   (undeclared identifiers, type mismatches, …) are placed on the reporting line.
+- **Compiler crashes as diagnostics** — when *your* compiler throws, the
+  exception, the line of your Java that threw and the rule it was parsing are
+  reported on the MicroJava line that provoked it, with the Java frames listed
+  as clickable links when their sources are beside your classes.
 
 ## Requirements
 

@@ -8,6 +8,7 @@ import { capabilitiesOf, milestoneLabel, milestoneOf, supports } from '../../../
 import { AdapterConnection } from '../../../adapter/connection';
 import { joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
+import { symtabOf } from '../support/analyzeResult';
 
 // out/test/unit/jvm/milestones.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -80,7 +81,7 @@ async function measure(entries: readonly string[]): Promise<Measured> {
       return {
         probe,
         traceEntries: analysis.trace.length,
-        symbols: analysis.symtab.program?.members?.length ?? 0
+        symbols: symtabOf(analysis).program?.members?.length ?? 0
       };
     } catch (error) {
       return {

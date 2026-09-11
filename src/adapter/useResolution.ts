@@ -250,7 +250,16 @@ export function resolveUses(tree: TraceTree, symtab: Symtab): UseBinding[] {
     return out;
 }
 
+/**
+ * Every use in an analysis, bound to its declaration.
+ *
+ * A null symtab - the parse crashed before the table could be read - resolves
+ * nothing, rather than resolving every use to "not found".
+ */
 export function resolveAnalysis(result: AnalyzeResult): UseBinding[] {
+    if (!result.symtab) {
+        return [];
+    }
     return resolveUses(buildTraceTree(result.trace), result.symtab);
 }
 

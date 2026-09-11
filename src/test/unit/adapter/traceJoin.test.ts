@@ -5,6 +5,7 @@ import * as path from 'path';
 import { joinAnalysis, joinSymbols, JoinResult } from '../../../adapter/join';
 import { AnalyzeResult, SymbolInfo, TraceEntry } from '../../../adapter/protocol';
 import { buildTraceTree, deepestRuleAt, isRuleNode, spanContains, walkTree } from '../../../adapter/trace';
+import { symtabOf } from '../support/analyzeResult';
 
 // out/test/unit/traceJoin.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -367,7 +368,7 @@ suite('symbol join', () => {
     // This is the operation goto-definition and hover actually perform.
     const analysis = golden('prims');
     const join = joinAnalysis(analysis);
-    const printSum = analysis.symtab.program?.members?.find((symbol) => symbol.name === 'printSum');
+    const printSum = symtabOf(analysis).program?.members?.find((symbol) => symbol.name === 'printSum');
     assert.ok(printSum, 'expected the printSum method');
 
     const declaration = join.bySymbol.get(printSum!);
@@ -388,7 +389,7 @@ suite('symbol join', () => {
   });
 
   test('an empty trace joins to nothing rather than failing', () => {
-    const join = joinSymbols(buildTraceTree([]), golden('Valid').symtab);
+    const join = joinSymbols(buildTraceTree([]), symtabOf(golden('Valid')));
     assert.deepStrictEqual(join.bindings, []);
     assert.ok(join.unpositioned.length > 0, 'every symbol is unpositioned when there is no trace');
   });

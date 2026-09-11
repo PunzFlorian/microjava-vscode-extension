@@ -19,8 +19,16 @@
  * would answer the old shape, and the new client would read the absent
  * `infrastructure` as "the template is missing" and rule the compiler out with
  * a wrong reason - so the mismatch has to be refused rather than tolerated.
+ *
+ * 3: a parser that throws is answered rather than rejected. A stale adapter
+ * still turns it into a `-32803`, which this client survives - it shows the
+ * failure in the status bar as before - so the shape is not *misread* the way
+ * version 2's was. It is bumped anyway, because the one case the change exists
+ * for is a student actively debugging a compiler that crashes, and degrading
+ * silently in exactly that case is worse than refusing and saying
+ * `npm run build:java`.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Requests the adapter answers. */
 export const AdapterMethod = {
@@ -249,6 +257,49 @@ export interface TraceEntry {
     token: TraceToken | null;
 }
 
+/** One frame of a stack the student's compiler threw from. */
+export interface CrashFrame {
+    className: string;
+    methodName: string;
+    /** Null on a synthetic frame, or a class compiled with no source attribute. */
+    fileName: string | null;
+    /** Null when the class carries no line-number table. */
+    line: number | null;
+    /**
+     * The frame is in the compiler - `ssw.*` - rather than in the adapter, the
+     * reflective call between them, or the JDK.
+     *
+     * Deliberately the whole `ssw` tree and not just `ssw.mj.impl`: whether the
+     * institute's template ships as source or as a dependency is the handout's
+     * business and still unanswered, so a frame in `ssw.mj.Errors` is claimed
+     * as compiler code and looking for its file is allowed to fail.
+     */
+    compiler: boolean;
+}
+
+/**
+ * The student's compiler threw, and the analysis says so.
+ *
+ * Not an error of the request: the parse that died still reported errors,
+ * still produced a token stream, and above all left a recorder trace whose
+ * unclosed rules say *which rule* it was in - none of which survives a
+ * `-32803`. See `src/server/crashDiagnostic.ts` for what is made of it.
+ *
+ * The exception reported is the **root cause**, because that is where the line
+ * number worth showing is; `wrappedBy` names the outer one when there was one.
+ */
+export interface CompilerCrash {
+    /** The fully qualified class: `java.lang.NullPointerException`. */
+    exception: string;
+    message: string | null;
+    /** Set when the throwable as caught wrapped the one reported here. */
+    wrappedBy?: string;
+    /** Innermost first, capped - a `StackOverflowError` arrives with a thousand. */
+    frames: CrashFrame[];
+    /** How many frames the cap dropped, so a truncated stack says so. */
+    omittedFrames: number;
+}
+
 export interface AnalyzeResult {
     path: string;
     errors: CompilerDiagnostic[];
@@ -265,9 +316,23 @@ export interface AnalyzeResult {
      * printed. **Not a diagnostic source**; use `errors` for that.
      */
     trace: TraceEntry[];
-    symtab: Symtab;
+    /**
+     * Null when the parse crashed before the symbol table could be walked, or
+     * when walking the wreckage threw in turn.
+     */
+    symtab: Symtab | null;
     /** Ambiguities hit while classifying errors. Normally empty. */
     messageWarnings: string[];
+    /**
+     * The compiler threw out of `parse()`.
+     *
+     * Absent on every ordinary analysis. When present the other fields hold
+     * whatever the half-finished parse managed to produce: `errors` are the
+     * ones it reported before dying, `tokens` come from an independent scanner
+     * pass and are unaffected, and `trace` is unbalanced by construction -
+     * which is the signal, not the damage.
+     */
+    crash?: CompilerCrash;
     timings: { parseMs: number; totalMs: number };
 }
 

@@ -95,6 +95,51 @@ suite('switching tiers', () => {
   });
 
   /**
+   * M6, where the student actually meets it.
+   *
+   * The unit tests render a crash from a recorded analysis and the JVM tests
+   * render one from a live adapter, but neither goes through the *editor*: the
+   * pull-diagnostics round trip, the LSP conversion, and the Problems panel.
+   * This is also the only place that shows a crash reaches the student at all
+   * rather than being swallowed by the tier as a failed analysis, which is
+   * exactly what happened before M6.
+   *
+   * No link is asserted, and cannot be: the stub is a jar, and a jar has no
+   * sources beside it on purpose. The resolution is measured against a real
+   * checkout in `jvm/crash.test.ts`.
+   */
+  test('a compiler that throws reports it as a diagnostic on the .mj line', async function () {
+    this.timeout(60000);
+
+    await useCompiler(stub);
+    const document = await openFixture('Crashes.mj');
+
+    const crash = await waitFor(
+      'the crash to be reported as a diagnostic',
+      () => diagnosticsFrom(document.uri, 'microjava')
+        .find(diagnostic => diagnostic.code === 'compiler-crash')
+    );
+
+    // The rule the stub throws from, the Java line it threw at, and the line
+    // of the student's own file it was reading - the three things the status
+    // bar could never say.
+    assert.match(
+      crash.message.split('\n')[0],
+      /^NullPointerException at Parser\.java:\d+ while parsing Statement \(Crashes\.mj:7\)$/,
+      crash.message
+    );
+    assert.strictEqual(crash.range.start.line, 6, 'the crash is on the statement that caused it');
+
+    // A crash is not a broken compiler, so the tier must not have fallen back -
+    // the ANTLR tier reporting here would mean the compiler was ruled out.
+    assert.deepStrictEqual(
+      diagnosticsFrom(document.uri, 'antlr'),
+      [],
+      'the tier fell back to ANTLR on a single crash'
+    );
+  });
+
+  /**
    * The fallback nobody had ever seen happen. A parser stuck in a loop is
    * killed on the hard deadline and replaced, and the same source hangs the
    * replacement - so this walks the supervisor through its whole restart

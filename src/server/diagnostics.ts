@@ -20,13 +20,18 @@
  *   at column 21, which is the `;`, while the identifier starts at column 9.
  *   Placing the squiggle where the compiler said puts it under the semicolon.
  *   See {@link offendingToken}.
+ *
+ * A **crash** is converted here too, by {@link crashDiagnostic}, because that
+ * keeps it impossible to forget: a caller that renders an analysis renders
+ * everything the analysis found, and a compiler that threw is the single most
+ * important thing it can have found.
  */
 import { Diagnostic, DiagnosticSeverity, Range } from 'vscode-languageserver';
 
 import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../adapter/protocol';
+import { COMPILER_SOURCE, CrashContext, crashDiagnostic } from './crashDiagnostic';
 
-/** Marks these as the compiler's, so the ANTLR tier's can be told apart. */
-export const COMPILER_SOURCE = 'microjava';
+export { COMPILER_SOURCE };
 
 /**
  * The width of a token as written.
@@ -135,9 +140,13 @@ function rangeOf(error: CompilerDiagnostic, token: TokenInfo | undefined): Range
  * this list: it is reported separately by the adapter so that a mismatch is
  * visible rather than assumed away. See {@link unreportedErrorCount}.
  */
-export function toDiagnostics(result: AnalyzeResult): Diagnostic[] {
+export function toDiagnostics(result: AnalyzeResult, context: CrashContext = {}): Diagnostic[] {
     const byLine = tokensByLine(result.tokens);
-    return result.errors.map((error) => {
+    // First, and deliberately: the errors below are what the compiler managed
+    // to report before it died, and reading them ahead of the crash invites
+    // the student to debug their MicroJava when the problem is their Java.
+    const crash = crashDiagnostic(result, context);
+    const errors = result.errors.map((error) => {
         const diagnostic: Diagnostic = {
             severity: DiagnosticSeverity.Error,
             range: rangeOf(error, offendingToken(byLine, error)),
@@ -151,6 +160,7 @@ export function toDiagnostics(result: AnalyzeResult): Diagnostic[] {
         }
         return diagnostic;
     });
+    return crash ? [crash, ...errors] : errors;
 }
 
 /**
