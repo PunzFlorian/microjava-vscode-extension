@@ -367,3 +367,131 @@ suite('running a student`s own compiler', () => {
     );
   });
 });
+
+/**
+ * Goto-definition and references, where the shadowing actually bites.
+ *
+ * `useResolution.test.ts` pins the resolution and `resolution.test.ts` pins
+ * the LSP positions, both off recorded goldens. Neither can reach the two
+ * things only a real editor answers: whether `definitionProvider` was
+ * actually registered and reached the client at all, and whether the row gate
+ * withholds it below `tab` - which is a runtime check against a row that does
+ * not exist yet at `onInitialize`, so a static capability cannot express it.
+ *
+ * The two halves are one test on purpose. An empty answer at the `parser` row
+ * is only evidence if the *same* caret in the *same* document answers once
+ * the row moves; measured separately, "withheld" and "not ready yet" look
+ * identical.
+ */
+suite('goto-definition in the editor', () => {
+
+  const withParser = milestoneRow('parser');
+  const withTab = milestoneRow('tab');
+
+  suiteSetup(function () {
+    if (!withParser || !withTab || !jarIsPresent(EXTENSION_ID)) {
+      this.skip();
+    }
+  });
+
+  suiteTeardown(async () => {
+    await useCompiler(undefined);
+    await closeAllEditors();
+  });
+
+  test('the `tab` row resolves a shadowed name, and the `parser` row withholds it', async function () {
+    this.timeout(90000);
+
+    // `test.mj` declares a global `int[] arr` at line 10 and a local
+    // `Inner[] arr` at line 22 inside `Math`. The caret is on the use at
+    // 24:9, which binds to the local - landing on line 10 is the failure the
+    // whole path was measured to avoid.
+    const document = await openFixture('test.mj');
+    const caret = new vscode.Position(23, 8);
+    const definitions = async () =>
+      (await vscode.commands.executeCommand<vscode.Location[]>(
+        'vscode.executeDefinitionProvider',
+        document.uri,
+        caret
+      )) ?? [];
+
+    await useCompiler(withParser);
+
+    // Not "wait a while and hope". A `+ Parser` compiler still analyses -
+    // its own errors are its own to report - so a compiler diagnostic on a
+    // broken file is proof the tier is up and answering at this row, which
+    // is what makes the empty result below mean *withheld*.
+    const broken = await openFixture('SyntaxError.mj');
+    await waitFor(
+      'the compiler tier to be answering at the `parser` row',
+      () => {
+        const found = diagnosticsFrom(broken.uri, 'microjava');
+        return found.length > 0 ? found : undefined;
+      },
+      60000
+    );
+
+    assert.deepStrictEqual(
+      await definitions(),
+      [],
+      'the `parser` row answered goto-definition off a reference Tab that is not the student`s'
+    );
+
+    await useCompiler(withTab);
+
+    // Back to `test.mj`, and not just for tidiness. Goto-definition answers
+    // from the analysis the *diagnostics* pull produced, and VS Code pulls
+    // for the editor the student is looking at - so leaving `SyntaxError.mj`
+    // in front means `test.mj` is never re-analysed after the row moved and
+    // the caret has nothing to resolve against. See `analysisFor`.
+    await openFixture('test.mj');
+
+    const found = await waitFor(
+      'goto-definition to answer once the compiler has a Tab',
+      async () => {
+        const locations = await definitions();
+        return locations.length > 0 ? locations : undefined;
+      },
+      60000
+    );
+
+    assert.strictEqual(found.length, 1, `expected one declaration, got ${found.length}`);
+    assert.strictEqual(
+      found[0].range.start.line,
+      21,
+      `jumped to line ${found[0].range.start.line + 1}; the local arr is declared on line 22`
+    );
+    assert.strictEqual(found[0].range.start.character, 16);
+
+    // Hover and rename ride the same gate and the same analysis, so what is
+    // left to check is only that both providers were registered and reached
+    // the client - which is exactly the half no unit test can see.
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      document.uri,
+      caret
+    );
+    assert.ok(
+      hovers.some(hover =>
+        hover.contents.some(part =>
+          (typeof part === 'string' ? part : part.value).includes('Inner[] arr')
+        )
+      ),
+      'the hover did not name the local declaration'
+    );
+
+    // Returns the edit rather than applying it, so `test.mj` is left alone -
+    // every other suite reads it.
+    const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+      'vscode.executeDocumentRenameProvider',
+      document.uri,
+      caret,
+      'items'
+    );
+    assert.strictEqual(
+      edit.get(document.uri).length,
+      5,
+      'a rename must rewrite the declaration and all four uses, or it leaves one behind'
+    );
+  });
+});

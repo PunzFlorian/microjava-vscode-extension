@@ -203,6 +203,26 @@ export class CompilerTier {
     }
 
     /**
+     * The last analysis of this document, if the compiler produced one.
+     *
+     * Deliberately does *not* schedule one the way `requestDiagnostics` does.
+     * Goto-definition is a synchronous question with no pull-and-refresh
+     * mechanism behind it: there is nothing to hand back later, so a request
+     * that arrives before the first analysis has to answer "nothing here"
+     * rather than start work whose result nobody will ask for again. The
+     * diagnostics path analyses on every edit anyway, so in practice a
+     * document the student is looking at has one.
+     *
+     * Not version-checked, on purpose. An analysis one keystroke old points a
+     * few characters off; refusing to answer while the student is typing is
+     * the failure the ANTLR tier exists to avoid, and the same trade the
+     * outline already makes.
+     */
+    analysisFor(uri: string): AnalyzeResult | null {
+        return this.fresh.get(uri)?.result ?? null;
+    }
+
+    /**
      * Points the tier at a compiler, or at none.
      *
      * Everything analysed by the previous compiler is dropped: a different

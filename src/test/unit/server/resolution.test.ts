@@ -1,0 +1,257 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+
+import { AnalyzeResult } from '../../../adapter/protocol';
+import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from '../../../server/resolution';
+
+// out/test/unit/server/resolution.test.js -> the repository root.
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const URI = 'file:///test.mj';
+
+function golden(fixture: string): AnalyzeResult {
+  return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'goldens', `${fixture}.json`), 'utf8')) as AnalyzeResult;
+}
+
+/** LSP counts from 0; every position in the fixture comments is 1-based. */
+function at(line: number, col: number) {
+  return { line: line - 1, character: col - 1 };
+}
+
+suite('goto-definition and references', () => {
+
+  test('a use jumps to the declaration it binds to, not the one it shadows', () => {
+    // `arr` at 24:9 is the local `Inner[] arr` declared at 22:17, not the
+    // global `int[] arr` at 10:11. The jump landing on line 10 is the exact
+    // failure this whole path was measured to avoid.
+    const location = definitionAt(golden('test'), URI, at(24, 9));
+    assert.ok(location);
+    assert.strictEqual(location.uri, URI);
+    assert.deepStrictEqual(location.range, {
+      start: { line: 21, character: 16 },
+      end: { line: 21, character: 19 }
+    });
+  });
+
+  test('the range covers the name and stops there', () => {
+    // A three-character name starting at column 17 is 0-based [16, 19). One
+    // off in either direction and the editor highlights a neighbouring token
+    // on arrival, which reads as having jumped somewhere wrong.
+    const location = definitionAt(golden('test'), URI, at(24, 9));
+    assert.ok(location);
+    assert.strictEqual(location.range.end.character - location.range.start.character, 'arr'.length);
+    assert.strictEqual(location.range.start.line, location.range.end.line);
+  });
+
+  test('a field jumps to the field, through the type of the ident before it', () => {
+    // `.i` at 26:16 is `Inner.i`, declared at 4:13.
+    const location = definitionAt(golden('test'), URI, at(26, 16));
+    assert.ok(location);
+    assert.deepStrictEqual(location.range.start, { line: 3, character: 12 });
+  });
+
+  test('a caret on the declaration itself resolves to the declaration', () => {
+    // References is asked from the declaration at least as often as from a
+    // use, so both ends have to reach the same symbol.
+    const location = definitionAt(golden('test'), URI, at(22, 17));
+    assert.ok(location);
+    assert.deepStrictEqual(location.range.start, { line: 21, character: 16 });
+  });
+
+  test('a caret on nothing, on a predeclared name, or on an undeclared one gives no jump', () => {
+    const test = golden('test');
+    assert.strictEqual(definitionAt(test, URI, at(23, 1)), null, 'a line with no identifier');
+    assert.strictEqual(definitionAt(test, URI, at(24, 12)), null, 'the column just past a name');
+    // `int` at 20:9 is predeclared: it exists, and it exists nowhere in the file.
+    assert.strictEqual(definitionAt(test, URI, at(20, 9)), null, 'a predeclared type name');
+    // The compiler rejects this name too, so inventing a target would be worse.
+    assert.strictEqual(definitionAt(golden('SemanticError'), URI, at(6, 9)), null, 'an undeclared name');
+  });
+
+  test('references finds every use, from a use or from the declaration', () => {
+    const test = golden('test');
+    const expected = [
+      { line: 23, character: 8 },
+      { line: 24, character: 8 },
+      { line: 25, character: 8 },
+      { line: 32, character: 14 }
+    ];
+    for (const caret of [at(24, 9), at(22, 17)]) {
+      const found = referencesAt(test, URI, caret, false);
+      assert.deepStrictEqual(found.map((l) => l.range.start), expected);
+    }
+  });
+
+  test('includeDeclaration puts the declaration first, and off leaves it out', () => {
+    const test = golden('test');
+    const withDecl = referencesAt(test, URI, at(24, 9), true);
+    const without = referencesAt(test, URI, at(24, 9), false);
+    assert.strictEqual(withDecl.length, without.length + 1);
+    assert.deepStrictEqual(withDecl[0].range.start, { line: 21, character: 16 });
+  });
+
+  test('references from a shadowed global finds none, rather than the local ones', () => {
+    // The global `int[] arr` at 10:11 is used nowhere. Reporting the local's
+    // four uses here would be the shadowing bug wearing a different hat, and
+    // renaming off the back of it would rewrite the wrong declaration's uses.
+    assert.deepStrictEqual(referencesAt(golden('test'), URI, at(10, 11), false), []);
+  });
+
+  test('a caret on nothing yields no references rather than every use', () => {
+    assert.deepStrictEqual(referencesAt(golden('test'), URI, at(23, 1), true), []);
+  });
+});
+
+suite('hover', () => {
+
+  function value(hover: ReturnType<typeof hoverAt>): string {
+    assert.ok(hover);
+    const contents = hover.contents as { kind: string; value: string };
+    return contents.value;
+  }
+
+  test('a variable reads back as the declaration the student wrote', () => {
+    // The local, not the global it shadows - the type is how you can tell.
+    assert.strictEqual(value(hoverAt(golden('test'), at(24, 9))), '```microjava\nInner[] arr\n```');
+  });
+
+  test('a method reads back with its parameters, and without its locals', () => {
+    // `Func` declares one parameter `int i`; `Math` declares seven locals and
+    // no parameters. Slicing at `parameterCount` is what keeps the locals out.
+    assert.strictEqual(value(hoverAt(golden('test'), at(31, 21))), '```microjava\nint Func(int i)\n```');
+    assert.strictEqual(value(hoverAt(golden('test'), at(19, 10))), '```microjava\nvoid Math()\n```');
+  });
+
+  test('a constant shows its value, which is the thing worth showing', () => {
+    assert.strictEqual(value(hoverAt(golden('test'), at(14, 15))), '```microjava\nfinal int const1 = 3\n```');
+  });
+
+  test('a field is qualified by the class that holds it', () => {
+    assert.strictEqual(value(hoverAt(golden('test'), at(26, 16))), '```microjava\nint Inner.i\n```');
+  });
+
+  test('the highlighted range is the name under the caret, not its declaration', () => {
+    // The use is on line 24 and the declaration on line 22. Answering with
+    // the declaration's range highlights a different line than the one being
+    // hovered, which reads as the tooltip describing the wrong thing.
+    const hover = hoverAt(golden('test'), at(24, 9));
+    assert.ok(hover);
+    assert.deepStrictEqual(hover.range, {
+      start: { line: 23, character: 8 },
+      end: { line: 23, character: 11 }
+    });
+  });
+
+  test('nothing, predeclared, and undeclared all hover to nothing', () => {
+    const test = golden('test');
+    assert.strictEqual(hoverAt(test, at(23, 1)), null, 'a line with no identifier');
+    assert.strictEqual(hoverAt(test, at(20, 9)), null, 'a predeclared type name');
+    assert.strictEqual(hoverAt(golden('SemanticError'), at(6, 9)), null, 'an undeclared name');
+  });
+});
+
+suite('rename', () => {
+
+  const URI_KEY = URI;
+
+  function edits(result: ReturnType<typeof renameAt>): { line: number; character: number }[] {
+    assert.ok(typeof result !== 'string', `expected an edit, got refusal: ${result}`);
+    return (result.changes?.[URI_KEY] ?? []).map((edit) => edit.range.start);
+  }
+
+  test('renaming rewrites the declaration and every use of it', () => {
+    // The whole point, and the thing the completeness measurement licenses:
+    // four uses plus the declaration. Missing one leaves a program that still
+    // compiles and means something else.
+    const found = edits(renameAt(golden('test'), URI, at(24, 9), 'items'));
+    assert.deepStrictEqual(found, [
+      { line: 21, character: 16 },
+      { line: 23, character: 8 },
+      { line: 24, character: 8 },
+      { line: 25, character: 8 },
+      { line: 32, character: 14 }
+    ]);
+  });
+
+  test('renaming the shadowed global leaves the local`s uses alone', () => {
+    // The global `int[] arr` is used nowhere, so renaming it must rewrite
+    // exactly one thing: its own declaration on line 10. Rewriting the
+    // local's four uses here would repoint them at a declaration that no
+    // longer has that name.
+    assert.deepStrictEqual(edits(renameAt(golden('test'), URI, at(10, 11), 'sizes')), [
+      { line: 9, character: 10 }
+    ]);
+  });
+
+  test('every edit carries the new name and the old name`s extent', () => {
+    const result = renameAt(golden('test'), URI, at(24, 9), 'items');
+    assert.ok(typeof result !== 'string');
+    for (const edit of result.changes?.[URI] ?? []) {
+      assert.strictEqual(edit.newText, 'items');
+      assert.strictEqual(edit.range.end.character - edit.range.start.character, 'arr'.length);
+    }
+  });
+
+  test('a name the scanner would not return as an identifier is refused', () => {
+    const test = golden('test');
+    for (const bad of ['2fast', 'has space', 'has-dash', '', 'a.b']) {
+      const result = renameAt(test, URI, at(24, 9), bad);
+      assert.strictEqual(typeof result, 'string', `\`${bad}\` should have been refused`);
+    }
+    // A valid one, so the test above is not passing by refusing everything.
+    assert.notStrictEqual(typeof renameAt(test, URI, at(24, 9), '_items2'), 'string');
+  });
+
+  test('a keyword and a predeclared name are both refused', () => {
+    const test = golden('test');
+    assert.strictEqual(typeof renameAt(test, URI, at(24, 9), 'while'), 'string');
+    assert.strictEqual(typeof renameAt(test, URI, at(24, 9), 'class'), 'string');
+    assert.strictEqual(typeof renameAt(test, URI, at(24, 9), 'len'), 'string');
+    assert.strictEqual(typeof renameAt(test, URI, at(24, 9), 'int'), 'string');
+  });
+
+  test('a name already declared in the same container is refused', () => {
+    // `Math` already declares `i`. Renaming its `arr` to `i` is a collision
+    // the compiler would report as DECL_NAME - produced by the rename, and
+    // pointing at the student rather than at what caused it.
+    const result = renameAt(golden('test'), URI, at(24, 9), 'i');
+    assert.strictEqual(typeof result, 'string');
+    assert.ok((result as string).includes('Math'), `the refusal should name the container: ${result}`);
+  });
+
+  test('renaming to the same name changes nothing rather than rewriting five spots', () => {
+    assert.deepStrictEqual(edits(renameAt(golden('test'), URI, at(24, 9), 'arr')), []);
+  });
+
+  test('a predeclared or undeclared name cannot be renamed', () => {
+    const test = golden('test');
+    assert.strictEqual(typeof renameAt(test, URI, at(20, 9), 'whole'), 'string', 'int is predeclared');
+    assert.strictEqual(typeof renameAt(test, URI, at(23, 1), 'whatever'), 'string', 'nothing there');
+    assert.strictEqual(
+      typeof renameAt(golden('SemanticError'), URI, at(6, 9), 'declared'),
+      'string',
+      'the compiler could not resolve it either'
+    );
+  });
+
+  test('prepareRename offers the extent of the name under the caret', () => {
+    // Not the declaration's extent: this is the text the rename box edits, so
+    // answering with line 22 while the caret is on line 24 puts the box on
+    // the wrong occurrence.
+    const prepared = prepareRenameAt(golden('test'), at(24, 9));
+    assert.ok(typeof prepared !== 'string', `unexpected refusal: ${prepared}`);
+    assert.deepStrictEqual(prepared, {
+      start: { line: 23, character: 8 },
+      end: { line: 23, character: 11 }
+    });
+  });
+
+  test('prepareRename refuses with a reason rather than silently', () => {
+    const test = golden('test');
+    for (const caret of [at(23, 1), at(20, 9)]) {
+      const prepared = prepareRenameAt(test, caret);
+      assert.strictEqual(typeof prepared, 'string');
+      assert.ok((prepared as string).length > 0, 'a refusal with no reason is a silent no-op');
+    }
+  });
+});
