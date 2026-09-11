@@ -6,10 +6,18 @@ today; a stdio LSP server and an agent-facing MCP skin are meant to be further
 clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
-Protocol version: **2**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
+Protocol version: **3**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
 `src/adapter/protocol.ts`, and returned by `mj/probe`. Bump it on any
 incompatible change to the shapes here.
 
+- **3** — `mj/analyze`: a parser that throws is **answered** rather than
+  rejected, carrying a new `crash` object; `symtab` became nullable as a
+  consequence. A stale adapter still turns a crash into a `-32803`, which a new
+  client survives - it reports the failure in the status bar as before - so the
+  shape is not *misread* the way version 2's was. Bumped anyway, because the one
+  case the change exists for is a student actively debugging a compiler that
+  crashes, and degrading silently in exactly that case is worse than refusing
+  and saying `npm run build:java`.
 - **2** — `mj/probe`: `classes` narrowed to the four classes a student writes,
   and the institute's template classes moved to a new `infrastructure` map that
   is looked for across the whole classpath. A stale adapter would answer the
@@ -227,6 +235,69 @@ advisory — see the threading section.
 }
 ```
 
+**A parser that throws is an answer, not a failure.** A student's compiler
+crashing is the most common way it fails, so it is reported as something the
+analysis *found*:
+
+```jsonc
+{
+  "path": "Test.mj",
+  "errors": [ /* what it managed to report before dying */ ],
+  "tokens": [ /* a scanner pass of its own, so unaffected */ ],
+  "trace":  [ /* unbalanced where the exception unwound - the signal */ ],
+  "symtab": null,
+  "crash": {
+    "exception": "java.lang.NullPointerException",
+    "message": "Cannot read field \"kind\" because \"la\" is null",
+    "wrappedBy": "ssw.mj.CompilerException",
+    "frames": [
+      { "className": "ssw.mj.impl.Parser", "methodName": "Statement",
+        "fileName": "Parser.java", "line": 212, "compiler": true },
+      { "className": "mjlsp.compiler.Pipeline", "methodName": "analyze",
+        "fileName": "Pipeline.java", "line": 73, "compiler": false }
+    ],
+    "omittedFrames": 0
+  }
+}
+```
+
+The field is **absent** on every ordinary analysis. Why a result rather than a
+`-32803`:
+
+- **Only this side can read the trace.** The exception escapes `parse()`, and
+  the recorder is reachable only from inside the pipeline that ran it. An RPC
+  error carries a stack and nothing else, and the trace is the only thing that
+  knows *which rule* the parser died in - the rules it unwound through are
+  exactly the ones with no `exit` entry, because javassist's `insertAfter` is
+  not `asFinally`.
+- **The errors it already reported are real**, and so is the token stream, which
+  comes from an independent scanner pass. Rejecting the request throws all of it
+  away.
+
+Three things about the shape:
+
+- **The root cause is what is reported.** Two things wrap on the way out -
+  `Reflect.asRuntime` puts a checked exception inside a `CouplingException`, and
+  a student may wrap their own - and the line number worth showing belongs to
+  the innermost one. `wrappedBy` names the outer one when there was one, and is
+  absent otherwise.
+- **`compiler` is `className.startsWith("ssw.")`**, deliberately the whole tree
+  and not just `ssw.mj.impl`. Whether the institute's template ships as source
+  or as a dependency is the handout's business and unanswered, so a frame in
+  `ssw.mj.Errors` is claimed as compiler code and finding its file is allowed to
+  fail. Everything else - the reflective call, the adapter, the executor - is
+  infrastructure the student did not write and must never be offered as a jump.
+- **The stack is capped at 32 frames**, with the remainder counted in
+  `omittedFrames`. A `StackOverflowError` out of a left-recursive rule arrives
+  with a thousand frames that all say the same thing, and the count is what
+  tells the student it recursed rather than merely threw.
+
+**Everything after the parse is collected defensively on the crash path**, and
+only there: a throw out of the symbol-table walk when the parser *returned*
+cleanly is an adapter defect and has to surface as one, rather than be swallowed
+into an empty field. So `symtab` is `null`, and `trace` `[]`, only when reading
+the wreckage failed in turn.
+
 **`errors` comes from `Errors.getErrors()` alone.** The trace is not a
 diagnostic source: only `ssw.mj.impl.Parser` is instrumented, so `Scanner.error`
 is invisible to it and every lexical error would be lost, while it *also*
@@ -267,6 +338,10 @@ jar and never re-marshalled here. Consumers should know five things about it:
   whatever order the compiler's own map iterated, so an `error` entry's
   `{type, message}` arrives either way round between two parses of the same
   file. Nothing may compare, hash or diff trace JSON bytewise.
+
+**`symtab` is nullable**, and null means the parse crashed before the table
+could be read - never "the compiler looked and found nothing". A client that
+substitutes an empty table turns a missing answer into a wrong one.
 
 **`symtab` carries no positions.** An `Obj` has none. Positions come from
 joining the trace against this table, which happens on the client side. The
@@ -342,6 +417,11 @@ failed and the user should be told":
 | `-32601` | no such method |
 | `-32602` | the parameters were not usable |
 | `-32803` | the request failed — including a `Throwable` out of the compiler |
+
+**Since protocol 3 a `Throwable` out of `parse()` is not among these**: it is
+answered as `mj/analyze`'s `crash` field, above. `-32803` covers what is left -
+a probe or a recycle that threw, and a defect in the adapter's own post-parse
+code - which is to say the cases where there is nothing but a stack to report.
 
 The adapter catches `Throwable`, not `Exception`, and answers with `-32803`
 carrying the exception name and the top of its stack. Recovering from an

@@ -27,9 +27,13 @@ jobs:
       # `build:milestones` exits 0 without the jar too, so the nine tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared.
-      EXPECTED_PASSING: 221
-      EXPECTED_PENDING: 39
+      EXPECTED_PASSING: 255
+      EXPECTED_PENDING: 48
       EXPECTED_JAVA_CHECKS: 72
+      # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -
+      # so unlike the two suites below it must *run* on a bare runner. Asserted
+      # separately for that reason: if it ever skipped, it would do so silently.
+      EXPECTED_CRASH_CHECKS: 14
 
     steps:
       - uses: actions/checkout@v5
@@ -80,7 +84,9 @@ jobs:
           pending=$(grep -oE '[0-9]+ pending' unit.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
           java_checks=$(grep -oE 'mjlsp self-test: [0-9]+ checks passed' java.log 2>/dev/null \
             | tail -1 | grep -oE '[0-9]+' || true)
-          : "${passing:=0}" "${pending:=0}" "${java_checks:=0}"
+          crash_checks=$(grep -oE 'mjlsp crash self-test: [0-9]+ checks passed' java.log 2>/dev/null \
+            | tail -1 | grep -oE '[0-9]+' || true)
+          : "${passing:=0}" "${pending:=0}" "${java_checks:=0}" "${crash_checks:=0}"
 
           {
             echo '### Ran without `MicroJava.jar`'
@@ -90,6 +96,7 @@ jobs:
             echo "| unit passing | $EXPECTED_PASSING | $passing |"
             echo "| unit pending | $EXPECTED_PENDING | $pending |"
             echo "| \`mjlsp.SelfTest\` checks | $EXPECTED_JAVA_CHECKS | $java_checks |"
+            echo "| \`CrashSelfTest\` checks | $EXPECTED_CRASH_CHECKS | $crash_checks |"
             echo
             echo 'Not covered here: the 521 `CompilerSelfTest` checks, the 30 JVM'
             echo 'tests and the integration suite all need the compiler jar, which'
@@ -105,6 +112,7 @@ jobs:
           check 'unit tests passing'  "$EXPECTED_PASSING"     "$passing"
           check 'unit tests pending'  "$EXPECTED_PENDING"     "$pending"
           check 'mjlsp.SelfTest checks' "$EXPECTED_JAVA_CHECKS" "$java_checks"
+          check 'CrashSelfTest checks' "$EXPECTED_CRASH_CHECKS" "$crash_checks"
 
           # The compiler self-test must report that it skipped. If it ever
           # reports checks instead, a jar reached the runner and these
