@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 //
 // Builds `mjlsp/stub-compiler.jar` - the reference compiler with its parser
-// replaced by the one in `mjlsp/stub/src`, which hangs on demand.
+// replaced by the one in `mjlsp/stub/src`, which hangs or crashes on demand.
 //
 // Why a copy of the whole jar rather than a jar of its own: the adapter puts
 // exactly one compiler entry on the JVM's classpath

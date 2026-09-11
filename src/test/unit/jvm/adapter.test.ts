@@ -16,6 +16,7 @@ import {
   SymbolInfo
 } from '../../../adapter/protocol';
 import { AdapterSupervisor, SupervisorEvent } from '../../../adapter/supervisor';
+import { symtabOf } from '../support/analyzeResult';
 
 // out/test/unit/adapter.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -195,7 +196,7 @@ suite('mjlsp analyze', () => {
     assert.strictEqual(result.errorCount, 0);
     assert.ok(result.tokens.length > 100, `expected a token stream, got ${result.tokens.length}`);
     assert.ok(result.trace.length > 100, `expected a trace, got ${result.trace.length}`);
-    assert.strictEqual(result.symtab.program?.kind, 'Prog');
+    assert.strictEqual(symtabOf(result).program?.kind, 'Prog');
     assert.deepStrictEqual(result.messageWarnings, []);
   });
 
@@ -267,10 +268,10 @@ suite('mjlsp analyze', () => {
     this.timeout(20000);
     const result = await adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') });
 
-    const globals = result.symtab.program?.members ?? [];
+    const globals = symtabOf(result).program?.members ?? [];
     const names = globals.map((symbol) => symbol.name);
     assert.ok(!names.includes('<clinit>'), 'the synthetic initialiser must not be a symbol');
-    assert.ok(result.symtab.predeclared.includes('int'), result.symtab.predeclared.join(', '));
+    assert.ok(symtabOf(result).predeclared.includes('int'), symtabOf(result).predeclared.join(', '));
 
     const inner = globals.find((symbol) => symbol.name === 'Inner');
     assert.strictEqual(inner?.kind, 'Type');
@@ -297,7 +298,7 @@ suite('mjlsp analyze', () => {
       source: 'program P class Node { int val; Node next; } { void main ( ) { } }'
     });
 
-    const node = (result.symtab.program?.members ?? []).find((symbol) => symbol.name === 'Node');
+    const node = (symtabOf(result).program?.members ?? []).find((symbol) => symbol.name === 'Node');
     const next = (node?.members ?? []).find((field) => field.name === 'next');
     assert.strictEqual(next?.type, 'Node');
   });

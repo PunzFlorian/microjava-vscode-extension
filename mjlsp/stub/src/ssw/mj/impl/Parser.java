@@ -4,16 +4,21 @@ import ssw.mj.Errors;
 import ssw.mj.scanner.Token;
 
 /**
- * A parser that hangs on demand, standing in for a student's broken one.
+ * A parser that hangs or crashes on demand, standing in for a student's broken
+ * one.
  *
- * The reference parser cannot be made to loop, so every claim the adapter
- * makes about a non-terminating parse - that {@code mj/shutdown} still
- * answers, that the supervisor's hard kill lands, that a killed process is
- * replaced - was until now tested at the mechanism level or against a
- * stand-in. This class is the real thing: it is loaded by the real
- * {@code TracingClassLoader}, instrumented by the real javassist pass, and
- * driven through the real {@link Scanner}, so a hang here is a hang in a JVM
- * the supervisor has to kill from outside.
+ * The reference parser can neither be made to loop nor made to throw, so every
+ * claim the adapter makes about a non-terminating parse - that
+ * {@code mj/shutdown} still answers, that the supervisor's hard kill lands,
+ * that a killed process is replaced - and every claim it makes about a
+ * *crashing* one - that the throwable's own stack survives javassist's
+ * instrumentation, that the recorder trace is still readable afterwards, that
+ * the rule it died in can be named - was until now tested at the mechanism
+ * level or against a stand-in. This class is the real thing: it is loaded by
+ * the real {@code TracingClassLoader}, instrumented by the real javassist
+ * pass, and driven through the real {@link Scanner}, so a hang here is a hang
+ * in a JVM the supervisor has to kill from outside, and a crash here throws
+ * out of an instrumented rule method exactly as a student's would.
  *
  * <p>It is deliberately shaped like the handout's skeleton rather than
  * minimally: {@code t}, {@code la} and {@code sym}, a {@code scan}, a
@@ -24,15 +29,19 @@ import ssw.mj.scanner.Token;
  * thing.
  *
  * <p><b>Which way it goes is chosen by the source.</b> A program containing
- * the identifier {@code hang} spins forever; anything else parses to
- * {@code eof}, reports one error and returns. One jar therefore covers both
- * the hang and the it-still-works case, and a test picks between them by
- * changing the text it sends rather than by swapping compilers.
+ * the identifier {@code hang} spins forever, one containing {@code crash}
+ * throws a {@link NullPointerException} one rule deep, and anything else
+ * parses to {@code eof}, reports one error and returns. One jar therefore
+ * covers all three, and a test picks between them by changing the text it
+ * sends rather than by swapping compilers.
  */
 public final class Parser {
 
     /** The identifier that turns a parse into a non-terminating one. */
     private static final String HANG = "hang";
+
+    /** The identifier that makes a rule method throw. */
+    private static final String CRASH = "crash";
 
     /**
      * Kept in a volatile static so the spin cannot be optimised away.
@@ -99,6 +108,9 @@ public final class Parser {
             if (HANG.equals(la.val)) {
                 hang = true;
             }
+            if (CRASH.equals(la.val)) {
+                Statement();
+            }
             scan();
         }
         if (hang) {
@@ -107,6 +119,28 @@ public final class Parser {
         // One error on the terminating path, so a caller can tell this
         // compiler answered from the compiler tier rather than fell back.
         error(Errors.Message.MAIN_NOT_FOUND);
+    }
+
+    /**
+     * Throws, one rule deep, and is upper case for the same reason
+     * {@link #Program} is.
+     *
+     * <p>Nested rather than thrown from {@code Program} directly, because the
+     * two cases are not the same shape: an exception escaping the outermost
+     * rule leaves one unclosed trace entry, while a real student's parser dies
+     * somewhere down a chain of them. Naming <em>the rule it died in</em> is
+     * only meaningful if there is more than one to choose from.
+     *
+     * <p>It scans first, so the parse has consumed a token and the trace has a
+     * position to report, and then dereferences null at a line of this file -
+     * a real {@code NullPointerException} from a real line, rather than a
+     * {@code throw new} that would prove nothing about whether javassist's
+     * instrumentation preserves the line-number table.
+     */
+    private void Statement() {
+        scan();
+        Token broken = null;
+        sym = broken.kind;
     }
 
     /** Does not return. */
