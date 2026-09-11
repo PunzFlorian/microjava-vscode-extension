@@ -319,7 +319,7 @@ export function renameAt(
     if (container?.members?.some((member) => member.name === trimmed)) {
         return `\`${container.name}\` already declares \`${trimmed}\`.`;
     }
-    if (result.symtab.predeclared.includes(trimmed)) {
+    if (result.symtab?.predeclared.includes(trimmed)) {
         return `\`${trimmed}\` is predeclared in MicroJava.`;
     }
 

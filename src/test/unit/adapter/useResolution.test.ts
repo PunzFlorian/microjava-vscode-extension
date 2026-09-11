@@ -5,6 +5,7 @@ import * as path from 'path';
 import { joinAnalysis } from '../../../adapter/join';
 import { AnalyzeResult, SymbolInfo } from '../../../adapter/protocol';
 import { resolveAnalysis, useAt, usesOf, UseBinding } from '../../../adapter/useResolution';
+import { symtabOf } from '../support/analyzeResult';
 
 // out/test/unit/adapter/useResolution.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -86,7 +87,7 @@ suite('use resolution', () => {
     // at :22 inside `Math`. A plain name lookup finds the global first.
     const result = golden('test');
     const uses = resolveAnalysis(result);
-    const program = result.symtab.program;
+    const program = symtabOf(result).program;
     const local = member(member(program, 'Math'), 'arr');
     const global = member(program, 'arr');
     assert.strictEqual(local.type, 'Inner[]');
@@ -106,7 +107,7 @@ suite('use resolution', () => {
     // has no members at all, so a wrong base breaks here rather than passing.
     const result = golden('test');
     const uses = resolveAnalysis(result);
-    const innerI = member(member(result.symtab.program, 'Inner'), 'i');
+    const innerI = member(member(symtabOf(result).program, 'Inner'), 'i');
 
     for (const [line, col] of [[26, 16], [29, 12], [33, 22]]) {
       const use = at(uses, line, col);
@@ -167,7 +168,7 @@ suite('use resolution', () => {
   test('a type name resolves to the class it names', () => {
     const result = golden('test');
     const uses = resolveAnalysis(result);
-    const inner = member(result.symtab.program, 'Inner');
+    const inner = member(symtabOf(result).program, 'Inner');
     // `Inner in;` at :21 is a Type; `new Inner` at :24 is a Factor.
     assert.strictEqual(at(uses, 21, 9).symbol, inner);
     assert.strictEqual(at(uses, 24, 19).symbol, inner);
@@ -190,7 +191,7 @@ suite('use resolution', () => {
     // global of the same name is used nowhere at all.
     const result = golden('test');
     const uses = resolveAnalysis(result);
-    const program = result.symtab.program;
+    const program = symtabOf(result).program;
     const local = member(member(program, 'Math'), 'arr');
 
     assert.deepStrictEqual(

@@ -61,36 +61,78 @@ public final class Pipeline {
         Object scanner = mj.newScanner(source);
         Object parser = mj.newParser(scanner);
         long parseStartedAt = System.nanoTime();
-        mj.parse(parser);
-        long parseFinishedAt = System.nanoTime();
-
-        Object errors = mj.errorsOf(scanner);
-        List<Object> diagnostics = new ArrayList<>();
-        for (String reported : mj.errorMessages(errors)) {
-            diagnostics.add(messages.parse(reported).toJson());
+        // Deliberately Throwable, and deliberately not rethrown: a student's
+        // parser throwing is something this analysis *found*, not a failure to
+        // perform it. Everything the dead parse already produced - the errors
+        // it reported on the way down, the token stream, and above all the
+        // recorder trace that says which rule it was in - is still here to be
+        // collected, and a `-32803` would throw all of it away. See {@link
+        // Crash}.
+        Throwable crash = null;
+        try {
+            mj.parse(parser);
+        } catch (Throwable t) {
+            crash = t;
         }
-
-        Object recorder = mj.recorder();
-        String traceJson = mj.traceJson(mj.trace(recorder));
+        long parseFinishedAt = System.nanoTime();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("path", path);
-        result.put("errors", diagnostics);
+
+        // Past this point every step reads state a *half-finished* parse left
+        // behind, so on the crash path each one is allowed to fail on its own
+        // without costing the others or the crash report. On the ordinary path
+        // they are called directly: a throw out of the symbol-table walk when
+        // the parser returned cleanly is an adapter defect and has to surface
+        // as one rather than be swallowed into an empty field.
+        boolean crashed = crash != null;
+
+        result.put("errors", guarded(crashed, () -> {
+            List<Object> diagnostics = new ArrayList<>();
+            for (String reported : mj.errorMessages(mj.errorsOf(scanner))) {
+                diagnostics.add(messages.parse(reported).toJson());
+            }
+            return diagnostics;
+        }, List.of()));
         // The compiler's own count is authoritative over the lines that could
         // be classified: an error nobody recognised is still an error.
-        result.put("errorCount", mj.errorCount(errors));
-        result.put("tokens", new Tokens(mj).scan(source));
+        result.put("errorCount", guarded(crashed, () -> mj.errorCount(mj.errorsOf(scanner)), 0));
+        // A second scanner pass over the same text, independent of the parser -
+        // so it is the one thing a crash cannot have damaged.
+        result.put("tokens", guarded(crashed, () -> new Tokens(mj).scan(source), List.of()));
         // Spliced in verbatim - produced by the Gson inside the compiler jar,
         // never re-marshalled by the adapter's own writer.
-        result.put("trace", new Json.Raw(traceJson));
-        result.put("symtab", new Symtab(mj).collect(parser));
+        result.put("trace", guarded(crashed,
+                () -> new Json.Raw(mj.traceJson(mj.trace(mj.recorder()))), new Json.Raw("[]")));
+        result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
         result.put("messageWarnings", new ArrayList<>(messages.warnings()));
+        if (crashed) {
+            result.put("crash", Crash.describe(crash));
+        }
 
         Map<String, Object> timings = new LinkedHashMap<>();
         timings.put("parseMs", millis(parseFinishedAt - parseStartedAt));
         timings.put("totalMs", millis(System.nanoTime() - startedAt));
         result.put("timings", timings);
         return result;
+    }
+
+    /** What a step produced, or the fallback if it was allowed to fail and did. */
+    private static <T> Object guarded(boolean allowedToFail, Step<T> step, Object fallback) {
+        if (!allowedToFail) {
+            return step.run();
+        }
+        try {
+            return step.run();
+        } catch (Throwable ignored) {
+            // The crash is the news; a field the wreckage could not supply is
+            // not worth losing it over.
+            return fallback;
+        }
+    }
+
+    private interface Step<T> {
+        T run();
     }
 
     /**

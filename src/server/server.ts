@@ -27,7 +27,9 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { existsSync, statSync } from 'fs';
+import { dirname, join as joinPath } from 'path';
 import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
 import { SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
@@ -37,6 +39,8 @@ import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
 import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from './resolution';
 import { AnalyzeResult } from '../adapter/protocol';
+import { CrashContext } from './crashDiagnostic';
+import { classDirectoriesOf, findJavaSource } from './javaSource';
 import { supports } from '../adapter/capabilities';
 import {
   AdapterInitOptions,
@@ -239,8 +243,47 @@ function startCompilerTier(options: AdapterInitOptions): void {
 }
 
 function useCompiler(notification: CompilerPathNotification): void {
+  setClassDirectories(notification.compilerPath);
   compilerTier?.setCompiler(notification.compilerPath, notification.searched ?? []);
 }
+
+/**
+ * The compiler's class directories, which are where a crashed frame's `.java`
+ * file is looked for.
+ *
+ * Directories only: a jar's source is not on the student's disk, so offering a
+ * jump into the reference compiler would land nowhere. Recomputed whenever the
+ * compiler changes, and cached because a crash resolves up to eight frames and
+ * each one walks the same ancestors.
+ */
+let classDirectories: string[] = [];
+
+function setClassDirectories(compilerPath: string | null): void {
+  classDirectories = classDirectoriesOf(compilerPath, (entry) => {
+    try {
+      return statSync(entry).isDirectory();
+    } catch {
+      return false; // gone, or never there - not a directory either way
+    }
+  });
+}
+
+/**
+ * How a crash's Java frames become clickable.
+ *
+ * Kept out of `crashDiagnostic.ts` so that file stays pure: this is the half
+ * that has to touch the disk.
+ */
+const crashContext: CrashContext = {
+  sourceUriOf: (frame) => {
+    const found = findJavaSource(frame, classDirectories, {
+      exists: existsSync,
+      join: joinPath,
+      dirname
+    });
+    return found ? pathToFileURL(found).toString() : null;
+  }
+};
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
   const options = (params.initializationOptions ?? {}) as Partial<AdapterInitOptions>;
@@ -313,7 +356,7 @@ connection.languages.diagnostics.on(async (params) => {
     return {
       kind: 'full',
       resultId: answer.resultId,
-      items: toDiagnostics(answer.result)
+      items: toDiagnostics(answer.result, crashContext)
     } satisfies DocumentDiagnosticReport;
   }
 
