@@ -2,8 +2,8 @@
 
 VS Code language support for **MicroJava**, the teaching language used in the
 compiler construction course at JKU Linz. Syntax highlighting, live diagnostics
-from a real MicroJava compiler, completion, an outline, and a one-click
-compile-and-run for `.mj` files.
+from a real MicroJava compiler, completion, an outline, navigation and rename,
+and a one-click compile-and-run for `.mj` files.
 
 ## Features
 
@@ -21,6 +21,12 @@ compile-and-run for `.mj` files.
   output channel.
 - **Compiler errors as diagnostics** — semantic errors the parser cannot see
   (undeclared identifiers, type mismatches, …) are placed on the reporting line.
+- **Go to definition, references, hover and rename** — all four answer the same
+  question, *which declaration does this name mean*, using your compiler's own
+  symbol table rather than a guess: a local that shadows a global resolves to
+  the local. Rename refuses rather than guesses whenever it cannot see every
+  occurrence. They need a compiler that has a working `Tab`; the status bar
+  names the milestone row yours reaches.
 - **Compiler crashes as diagnostics** — when *your* compiler throws, the
   exception, the line of your Java that threw and the rule it was parsing are
   reported on the MicroJava line that provoked it, with the Java frames listed
@@ -62,11 +68,15 @@ the highlighting nor the comment-toggle command offers it.
   `MicroJava: syntax only` when this is the case.
 - Completion is flat: every name declared anywhere in the file is offered, with
   no scope filtering.
-- **No go-to-definition, references, hover or rename.** These need a name to be
-  resolved to one particular declaration, and resolution is the compiler's job -
-  the syntax tier deliberately asserts nothing about meaning. Without scope
-  resolution a jump would silently land on the wrong declaration whenever a local
-  shadows a global.
+- **Go-to-definition, references, hover and rename need a compiler with a
+  working `Tab`**, and are withheld below that milestone row. Resolving a name
+  to one particular declaration is the compiler's job - the syntax tier
+  deliberately asserts nothing about meaning, and without scope resolution a
+  jump would silently land on the wrong declaration whenever a local shadows a
+  global.
+- The predeclared names (`int`, `char`, `null`, `chr`, `ord`, `len`) have no
+  declaration site anywhere in the file, so they can be written but never
+  jumped to, hovered or renamed.
 - Single-file: there is no cross-file resolution.
 
 ## License
