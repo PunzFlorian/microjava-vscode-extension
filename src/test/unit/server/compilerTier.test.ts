@@ -763,6 +763,27 @@ suite('compiler tier, a rebuilt compiler', () => {
     assert.strictEqual(test.invalidations.length, before + 1);
   });
 
+  test('a reload that ends ruled out asks once, not twice', async () => {
+    // `ruleOut` invalidates on its own behalf - it has just handed the file to
+    // the ANTLR tier - so a reload that ends there must not invalidate again.
+    // Two refreshes for one rebuild makes the client pull twice for an answer
+    // that did not change between them.
+    const test = harness({
+      probe: changingProbe([probeResult(AT_PARSER), probeResult(AT_SCANNER)])
+    });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+    assert.strictEqual(test.tier.tier, 'compiler');
+    const before = test.invalidations.length;
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'antlr', 'the rebuild dropped it below the parser row');
+    assert.strictEqual(test.invalidations.length, before + 1);
+  });
+
   test('the status bar says a reload is happening, and then stops saying it', async () => {
     const test = harness();
     test.tier.setCompiler('/w/target/classes');

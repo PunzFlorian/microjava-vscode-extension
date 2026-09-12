@@ -51,7 +51,7 @@ final class Crash {
     }
 
     static Map<String, Object> describe(Throwable thrown) {
-        Throwable cause = rootCause(thrown);
+        Throwable cause = Reflect.rootCauseOf(thrown);
 
         Map<String, Object> crash = new LinkedHashMap<>();
         crash.put("exception", cause.getClass().getName());
@@ -83,17 +83,4 @@ final class Crash {
         return reported;
     }
 
-    /**
-     * The innermost cause, guarding against a cycle.
-     *
-     * {@link Reflect#rootCause} answers the same question but returns the
-     * formatted text; this needs the throwable itself, for its stack.
-     */
-    private static Throwable rootCause(Throwable thrown) {
-        Throwable cause = thrown;
-        while (cause.getCause() != null && cause.getCause() != cause) {
-            cause = cause.getCause();
-        }
-        return cause;
-    }
 }

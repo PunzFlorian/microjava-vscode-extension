@@ -30,8 +30,9 @@
 import { Hover, Location, Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
-import { joinAnalysis, JoinResult } from '../adapter/join';
-import { resolveAnalysis, useAt, usesOf, UseBinding } from '../adapter/useResolution';
+import { buildTraceTree } from '../adapter/trace';
+import { joinAnalysis, joinSymbols, JoinResult } from '../adapter/join';
+import { resolveUses, useAt, usesOf, UseBinding } from '../adapter/useResolution';
 
 /** A name's extent: 1-based inclusive in, 0-based half-open out. */
 function rangeOf(name: string, line: number, col: number): Range {
@@ -49,8 +50,27 @@ interface Resolved {
     uses: UseBinding[];
 }
 
+/**
+ * One trace tree, one join, both directions off them.
+ *
+ * The obvious spelling - `joinAnalysis(result)` beside `resolveAnalysis(result)`
+ * - builds the trace tree twice and joins twice, because each of those entry
+ * points is self-contained by design. Every request here needs both directions,
+ * and `test.mj`'s trace is 2066 entries, so the obvious spelling costs four
+ * walks to answer one hover. The symbols are the same objects either way, which
+ * is what `usesOf`'s identity comparison rests on; sharing the join makes that
+ * structural rather than incidental.
+ */
 function resolve(result: AnalyzeResult): Resolved {
-    return { join: joinAnalysis(result), uses: resolveAnalysis(result) };
+    const symtab = result.symtab;
+    if (!symtab) {
+        // The parse crashed before the table could be read. `joinAnalysis`
+        // answers the empty join without building a tree at all.
+        return { join: joinAnalysis(result), uses: [] };
+    }
+    const tree = buildTraceTree(result.trace);
+    const join = joinSymbols(tree, symtab);
+    return { join, uses: resolveUses(tree, symtab, join) };
 }
 
 /**

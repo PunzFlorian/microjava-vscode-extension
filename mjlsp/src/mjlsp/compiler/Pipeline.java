@@ -87,16 +87,27 @@ public final class Pipeline {
         // as one rather than be swallowed into an empty field.
         boolean crashed = crash != null;
 
+        // Read once and shared by the two fields below. Reading it per field
+        // would let them disagree on the crash path - each guard fails on its
+        // own, so a second read that threw would report `errorCount: 0` beside
+        // a populated `errors` list - and the count is only authoritative over
+        // the list because both come off the same object.
+        // Null only on the crash path, where the guard below turns it into the
+        // same empty answer the read failing would have produced.
+        Object errors = guarded(crashed, () -> mj.errorsOf(scanner), null);
+
         result.put("errors", guarded(crashed, () -> {
             List<Object> diagnostics = new ArrayList<>();
-            for (String reported : mj.errorMessages(mj.errorsOf(scanner))) {
-                diagnostics.add(messages.parse(reported).toJson());
+            if (errors != null) {
+                for (String reported : mj.errorMessages(errors)) {
+                    diagnostics.add(messages.parse(reported).toJson());
+                }
             }
             return diagnostics;
         }, List.of()));
         // The compiler's own count is authoritative over the lines that could
         // be classified: an error nobody recognised is still an error.
-        result.put("errorCount", guarded(crashed, () -> mj.errorCount(mj.errorsOf(scanner)), 0));
+        result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
         // A second scanner pass over the same text, independent of the parser -
         // so it is the one thing a crash cannot have damaged.
         result.put("tokens", guarded(crashed, () -> new Tokens(mj).scan(source), List.of()));
@@ -118,7 +129,7 @@ public final class Pipeline {
     }
 
     /** What a step produced, or the fallback if it was allowed to fail and did. */
-    private static <T> Object guarded(boolean allowedToFail, Step<T> step, Object fallback) {
+    private static Object guarded(boolean allowedToFail, Step step, Object fallback) {
         if (!allowedToFail) {
             return step.run();
         }
@@ -131,8 +142,13 @@ public final class Pipeline {
         }
     }
 
-    private interface Step<T> {
-        T run();
+    /**
+     * One collection step. Not generic: {@code guarded} returns {@code Object}
+     * either way, so a type parameter would be named nowhere and inferred as
+     * whatever the lambda happened to return.
+     */
+    private interface Step {
+        Object run();
     }
 
     /**

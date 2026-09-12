@@ -6,8 +6,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Every assumption the adapter makes about the MicroJava compiler, in one
@@ -263,11 +265,30 @@ final class Reflect {
     }
 
     static String rootCause(Throwable t) {
+        return rootCauseOf(t).toString();
+    }
+
+    /**
+     * The innermost cause, or {@code t} itself.
+     *
+     * <p>The guard is a <em>set</em> of throwables already walked, not a
+     * comparison against the previous one. {@code initCause} refuses to make a
+     * throwable its own cause, so self-reference cannot occur - but nothing
+     * stops {@code a.initCause(b); b.initCause(a)}, and a student's compiler is
+     * exactly the place where that gets written by accident. Walking that with
+     * a one-step guard never terminates, and it would hang the adapter thread
+     * rather than report the crash it was called to describe.
+     *
+     * <p>Shared with {@link Crash}, which needs the throwable for its stack
+     * while everything here needs the text.
+     */
+    static Throwable rootCauseOf(Throwable t) {
+        Set<Throwable> seen = new HashSet<>();
         Throwable cause = t;
-        while (cause.getCause() != null && cause.getCause() != cause) {
+        while (seen.add(cause) && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause.toString();
+        return cause;
     }
 
     // --- Driving the compiler ----------------------------------------------

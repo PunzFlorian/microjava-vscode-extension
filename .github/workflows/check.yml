@@ -27,13 +27,13 @@ jobs:
       # `build:milestones` exits 0 without the jar too, so the nine tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared.
-      EXPECTED_PASSING: 255
+      EXPECTED_PASSING: 256
       EXPECTED_PENDING: 48
       EXPECTED_JAVA_CHECKS: 72
       # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -
       # so unlike the two suites below it must *run* on a bare runner. Asserted
       # separately for that reason: if it ever skipped, it would do so silently.
-      EXPECTED_CRASH_CHECKS: 14
+      EXPECTED_CRASH_CHECKS: 16
 
     steps:
       - uses: actions/checkout@v5

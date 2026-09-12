@@ -38,6 +38,14 @@ let tierStatus: vscode.StatusBarItem;
  */
 let compilerWatchers: vscode.Disposable[] = [];
 /**
+ * The compiler path the server was last told about.
+ *
+ * Kept so that re-resolving on an editor change can be compared against the
+ * answer already in force: the resolution is cheap, telling the server is not
+ * - it drops the class loader and re-probes.
+ */
+let publishedCompilerPath: string | null = null;
+/**
  * Which tier the server says is answering.
  *
  * The run command reads it to decide whether to publish diagnostics of its own:
@@ -48,13 +56,26 @@ let compilerWatchers: vscode.Disposable[] = [];
 let currentTier: Tier = 'antlr';
 
 /**
- * The jar is deliberately not shipped inside the .vsix, so it has to be located
- * at run time. Returns the first candidate that exists, or the list that was
- * searched so the error message can name it.
+ * A resolved compiler, or the list of places that were looked in.
+ *
+ * `classpath` rather than `jarPath`: since M2 a compiler is a student's class
+ * directory with the reference jar behind it, joined for the JVM, and only
+ * sometimes a lone jar.
  */
-function resolveCompilerJar(
-  context: vscode.ExtensionContext
-): { jarPath: string; entries: string[] } | { searched: string[] } {
+type ResolvedCompiler = { classpath: string; entries: string[] } | { searched: string[] };
+
+/**
+ * Where the compiler is, right now.
+ *
+ * The jar is deliberately not shipped inside the `.vsix`, so it has to be
+ * located at run time: the first candidate that exists wins, and when none
+ * does the list that was searched comes back so the error message can name it.
+ *
+ * Reads the active editor, which is why it is called again when that changes:
+ * a student's project need not be a workspace folder, so one of the candidate
+ * sources is a walk up from the `.mj` file they are looking at.
+ */
+function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
   const configured = vscode.workspace.getConfiguration('microjava').get<string>('compilerPath');
   const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
   const active = vscode.window.activeTextEditor?.document;
@@ -80,7 +101,7 @@ function resolveCompilerJar(
     exists: candidate => fs.existsSync(candidate)
   });
 
-  return { jarPath: joinEntries(entries), entries };
+  return { classpath: joinEntries(entries), entries };
 }
 
 function isDirectory(candidate: string): boolean {
@@ -116,11 +137,10 @@ function readDirectory(directory: string): string[] {
  * precisely what resolution just decided, and one call site means the two
  * cannot drift into watching a compiler that is no longer configured.
  */
-function compilerPathNotification(context: vscode.ExtensionContext): CompilerPathNotification {
-  const resolved = resolveCompilerJar(context);
-  watchCompiler('jarPath' in resolved ? resolved.entries : []);
-  return 'jarPath' in resolved
-    ? { compilerPath: resolved.jarPath }
+function compilerPathNotification(resolved: ResolvedCompiler): CompilerPathNotification {
+  watchCompiler('classpath' in resolved ? resolved.entries : []);
+  return 'classpath' in resolved
+    ? { compilerPath: resolved.classpath }
     : { compilerPath: null, searched: resolved.searched };
 }
 
@@ -274,7 +294,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     // The file on disk is MicroJava.jar. A lower-case spelling anywhere here
     // works on case-insensitive file systems (macOS, Windows) and fails on Linux.
-    const resolved = resolveCompilerJar(context);
+    const resolved = resolveCompiler(context);
 
     if ('searched' in resolved) {
       outputChannel.show(true);
@@ -287,7 +307,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return;
     }
 
-    const { jarPath } = resolved;
+    const { classpath } = resolved;
 
     outputChannel.clear();
     outputChannel.show(true);
@@ -302,7 +322,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // `javaCommand.ts`. `execFile` rather than `exec` because these are
     // arguments, not a shell command, and a project path with a space in it
     // was previously the shell's business.
-    cp.execFile('java', compileArgs(jarPath, filePath), (compileErr, compileStdout, compileStderr) => {
+    cp.execFile('java', compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
       outputChannel.appendLine(compileStdout.trimEnd());
 
       // A nonzero exit code means the JVM itself failed (no java on PATH, a
@@ -351,7 +371,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       outputChannel.appendLine('Compilation succeeded.');
       outputChannel.appendLine(`Running ${fileBase}.obj...`);
 
-      const runProcess = cp.spawn('java', runArgs(jarPath, objPath));
+      const runProcess = cp.spawn('java', runArgs(classpath, objPath));
 
       runProcess.stdout.on('data', (data) => {
         outputChannel.append(data.toString());
@@ -412,9 +432,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Ships inside the .vsix, unlike the compiler jar - see .vscodeignore.
   const adapterJar = path.join(context.extensionPath, 'mjlsp', 'mjlsp.jar');
+  const initial = compilerPathNotification(resolveCompiler(context));
+  // Recorded here and not only in `republishCompilerPath`, because this is the
+  // first thing the server is told and the editor-change guard compares
+  // against it.
+  publishedCompilerPath = initial.compilerPath;
   const initializationOptions: AdapterInitOptions = {
     adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
-    ...compilerPathNotification(context)
+    ...initial
   };
 
   const clientOptions: LanguageClientOptions = {
@@ -435,18 +460,54 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // changes, or a folder carrying the jar is added to the workspace. Re-resolve
   // and tell the server, which re-probes and re-pulls diagnostics.
   const republishCompilerPath = () => {
+    const resolved = resolveCompiler(context);
+    const notification = compilerPathNotification(resolved);
+    publishedCompilerPath = notification.compilerPath;
     // Rejects only when the client is stopped or failed to start, and a setting
     // changed after that is nothing to report to the user.
-    client.sendNotification(COMPILER_PATH_NOTIFICATION, compilerPathNotification(context))
+    client.sendNotification(COMPILER_PATH_NOTIFICATION, notification)
       .catch(error => outputChannel.appendLine(`Could not tell the server about the compiler: ${error}`));
   };
+
+  /**
+   * The editor moved to another file, which can mean another compiler.
+   *
+   * A student's project need not be a workspace folder, so resolution walks up
+   * from the file being edited - and until now nothing re-ran it when that
+   * file changed. Activation is `onLanguage:microjava`, so the *first* `.mj`
+   * file resolved correctly and a second project opened in the same window
+   * never did: their own `target/classes` was never found and they were
+   * silently analysed with the reference jar, which is the exact failure the
+   * candidate list exists to prevent.
+   *
+   * Guarded on the answer rather than on the event. Switching between two
+   * files of one project resolves to the same compiler, and republishing that
+   * would drop the class loader and re-probe the JVM on every tab change.
+   */
+  const republishIfCompilerMoved = () => {
+    const resolved = resolveCompiler(context);
+    const compilerPath = 'classpath' in resolved ? resolved.classpath : null;
+    if (compilerPath === publishedCompilerPath) {
+      return;
+    }
+    republishCompilerPath();
+  };
+
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('microjava.compilerPath')) {
         republishCompilerPath();
       }
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath)
+    vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath),
+    vscode.window.onDidChangeActiveTextEditor(editor => {
+      // Only a MicroJava file can change the answer - `resolveCompiler` ignores
+      // the active document otherwise - and a null editor is the transient
+      // state between two tabs.
+      if (editor?.document.languageId === 'microjava') {
+        republishIfCompilerMoved();
+      }
+    })
   );
 
   // Awaited, so activation is only reported complete once the server can

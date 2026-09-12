@@ -22,7 +22,7 @@
  */
 import { AnalyzeResult, SymbolInfo, Symtab } from './protocol';
 import { buildTraceTree, TraceNode, TraceTree } from './trace';
-import { joinSymbols, SCOPE_RULES } from './join';
+import { joinSymbols, JoinResult, SCOPE_RULES, SymbolBinding } from './join';
 
 /** `check` records what it expected as a *label*, so `ident` reads as this. */
 const IDENT_LABEL = 'identifier';
@@ -115,9 +115,9 @@ function consumedIdent(node: TraceNode): Ident | null {
  * `MethodDecl` node. So the join has already done this work and this indexes
  * it, which is why the two cannot disagree.
  */
-function scopeSymbols(tree: TraceTree, symtab: Symtab): Map<TraceNode, SymbolInfo> {
+function scopeSymbols(bindings: readonly SymbolBinding[]): Map<TraceNode, SymbolInfo> {
     const out = new Map<TraceNode, SymbolInfo>();
-    for (const binding of joinSymbols(tree, symtab).bindings) {
+    for (const binding of bindings) {
         if (!SCOPE_RULES.has(binding.rule)) {
             continue;
         }
@@ -165,11 +165,25 @@ function classNamed(program: SymbolInfo | null, name: string | null): SymbolInfo
     return found && found.kind === 'Type' ? found : null;
 }
 
-/** Every use in the analysis, in source order. */
-export function resolveUses(tree: TraceTree, symtab: Symtab): UseBinding[] {
+/**
+ * Every use in the analysis, in source order.
+ *
+ * `join` is accepted rather than computed because the caller usually has one
+ * already: `resolution.ts` needs the declaration direction for the same
+ * request, and joining twice over a 2000-entry trace to answer one hover is
+ * work nobody asked for. Passing it in is also what keeps the two directions
+ * agreeing - `usesOf` compares symbols by identity, so both sides have to be
+ * looking at the same `Symtab` graph, which they are only because the join
+ * binds to its objects rather than copying them.
+ */
+export function resolveUses(
+    tree: TraceTree,
+    symtab: Symtab,
+    join: JoinResult = joinSymbols(tree, symtab)
+): UseBinding[] {
     const program = symtab.program;
     const predeclared = new Set(symtab.predeclared);
-    const scopes = scopeSymbols(tree, symtab);
+    const scopes = scopeSymbols(join.bindings);
     const out: UseBinding[] = [];
 
     const resolveType = (rule: string, ident: Ident): void => {

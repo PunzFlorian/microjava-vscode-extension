@@ -365,10 +365,14 @@ export class CompilerTier {
             return;
         }
         // `clearWork` threw away answers the client is holding, and it has no
-        // way of knowing that. `ruleOut` does this itself; a reload that ends
-        // on the compiler tier is the case that would otherwise leave the file
-        // showing the previous build's errors until the student typed.
-        this.deps.onInvalidated();
+        // way of knowing that. A reload that ends on the compiler tier is the
+        // case that would otherwise leave the file showing the previous
+        // build's errors until the student typed - but a reload that ends
+        // *ruled out* has already been invalidated by `ruleOut` itself, and
+        // asking twice makes the client pull twice for one rebuild.
+        if (!this.ruledOut) {
+            this.deps.onInvalidated();
+        }
     }
 
     private cancelReload(): void {
