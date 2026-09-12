@@ -258,7 +258,26 @@ function useCompiler(notification: CompilerPathNotification): void {
  */
 let classDirectories: string[] = [];
 
+/**
+ * Frames already looked up, including the ones that found nothing.
+ *
+ * A crashing parser is re-analysed on every debounce while the student debugs
+ * it, and each report resolves up to eight frames that walk the same four
+ * ancestors against the same four source roots. The frames repeat - a
+ * recursive-descent parser dies in the same handful of classes - so the second
+ * pull onwards costs one map lookup.
+ *
+ * **Negative answers are cached too, and that is what makes clearing it
+ * mandatory.** A student whose sources were not beside their classes gets a
+ * null, and if that null outlived the rebuild that put them there, their frames
+ * would stay unclickable for the rest of the session. So it is dropped wherever
+ * `classDirectories` is rebuilt - which is also per compiler, for whenever
+ * there is more than one of those.
+ */
+const javaSources = new Map<string, string | null>();
+
 function setClassDirectories(compilerPath: string | null): void {
+  javaSources.clear();
   classDirectories = classDirectoriesOf(compilerPath, (entry) => {
     try {
       return statSync(entry).isDirectory();
@@ -276,12 +295,22 @@ function setClassDirectories(compilerPath: string | null): void {
  */
 const crashContext: CrashContext = {
   sourceUriOf: (frame) => {
+    // Keyed on the class and its file rather than on the frame: every frame of
+    // the same class resolves to the same `.java`, which is the whole reason
+    // the repeats are worth caching.
+    const key = `${frame.className} ${frame.fileName ?? ''}`;
+    const cached = javaSources.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
     const found = findJavaSource(frame, classDirectories, {
       exists: existsSync,
       join: joinPath,
       dirname
     });
-    return found ? pathToFileURL(found).toString() : null;
+    const uri = found ? pathToFileURL(found).toString() : null;
+    javaSources.set(key, uri);
+    return uri;
   }
 };
 
@@ -389,6 +418,11 @@ connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPat
  * against the compiler that is about to be thrown away.
  */
 connection.onNotification(COMPILER_CHANGED_NOTIFICATION, () => {
+  // The paths have not moved, so `classDirectories` still holds. The *sources*
+  // beside them may have: a student who had none when their parser first
+  // crashed keeps a cached null otherwise, and their frames stay unclickable
+  // for as long as the window is open.
+  javaSources.clear();
   compilerTier?.compilerRebuilt();
 });
 

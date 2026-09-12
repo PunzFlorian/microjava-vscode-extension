@@ -3,6 +3,7 @@ package mjlsp.compiler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Self-test for {@link Crash}, the thing that turns a thrown compiler into
@@ -30,6 +31,7 @@ public final class CrashSelfTest {
     public static void main(String[] args) {
         reportsTheThrowableItself();
         reportsTheRootCause();
+        terminatesOnACauseCycle();
         classifiesFrames();
         capsTheStackAndSaysSo();
 
@@ -43,6 +45,44 @@ public final class CrashSelfTest {
             System.out.println("  - " + failure);
         }
         System.exit(1);
+    }
+
+    /**
+     * A cause chain that loops back on itself still answers.
+     *
+     * {@code initCause} refuses to make a throwable its own cause, so the
+     * obvious one-step guard - "stop when the cause is this" - looks
+     * sufficient and is not: {@code a.initCause(b); b.initCause(a)} is legal,
+     * and a student's compiler is exactly where that gets written by accident.
+     * Walking it with a one-step guard never returns, and the hang is in the
+     * adapter thread that was called to report the crash.
+     *
+     * Guarded by a timeout rather than by assertion alone, because the failure
+     * mode this pins is a hang: a plain call would take the whole suite with
+     * it, on every CI runner, with no output saying why.
+     */
+    private static void terminatesOnACauseCycle() {
+        Throwable outer = new IllegalStateException("outer");
+        Throwable inner = new IllegalStateException("inner");
+        outer.initCause(inner);
+        inner.initCause(outer);
+
+        AtomicReference<Map<String, Object>> answer = new AtomicReference<>();
+        Thread walk = new Thread(() -> answer.set(Crash.describe(outer)));
+        walk.setDaemon(true);
+        walk.start();
+        try {
+            walk.join(5000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        is("describing a cause cycle terminates", false, walk.isAlive());
+        Map<String, Object> crash = answer.get();
+        // Either end of the cycle is a defensible root; what matters is that
+        // one of them is reported rather than the walk running forever.
+        is("it still reports an exception", true,
+                crash != null && "java.lang.IllegalStateException".equals(crash.get("exception")));
     }
 
     private static void reportsTheThrowableItself() {
