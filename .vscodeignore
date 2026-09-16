@@ -35,3 +35,6 @@ mjlsp/stub-compiler.jar
 # Also cut from it: one class directory per course milestone, holding a compiled
 # solution to the graded exercise. Test fixtures, and doubly not ours to ship.
 mjlsp/milestones/**
+
+# Ideas and notes, for this repository rather than for anyone who installs it.
+planning/**
