@@ -43,6 +43,10 @@ it gives bidirectional notifications and request cancellation for free.
 
 **stdout is the transport.** The adapter writes nothing else there; anything it
 has to say outside a response goes to stderr or to an `mj/log` notification.
+The student's compiler runs in the same JVM and may print, so before serving
+the adapter keeps the real stdout for the channel and points `System.out` at
+stderr: a leftover debugging `println` in a student's parser reaches the
+client's stderr log instead of landing inside a frame.
 
 ## Launching
 
@@ -50,9 +54,12 @@ has to say outside a response goes to stderr or to an `mj/log` notification.
 java -cp mjlsp.jar<sep><compiler> mjlsp.Main --compiler <compiler>
 ```
 
-`<sep>` is `:` or `;`. `<compiler>` is a jar, or a directory of `.class` files,
-and appears twice on purpose: on the classpath so the JVM can load it, and as
-an argument so the adapter can describe and verify it.
+`<sep>` is `:` or `;` (`File.pathSeparator`). `<compiler>` is a classpath of
+one or more entries, each a jar or a directory of `.class` files: a student's
+`target/classes` first, with the reference `MicroJava.jar` last to supply the
+template and libraries their build output lacks. It appears twice on purpose:
+on the classpath so the JVM can load it, and as an argument so the adapter can
+describe and verify each entry.
 
 **One process serves exactly one compiler.** This is a constraint, not a
 simplification. javassist's `ClassPool.getDefault()` is a static singleton and
@@ -60,7 +67,9 @@ the institute's `TracingClassLoader` instruments a class only while it is
 unfrozen, so a second, *different* `ssw.mj.impl.Parser` loaded into the same
 JVM silently gets the first one's instrumented bytecode, ordered by classpath.
 Comparing a student's compiler against the reference therefore means two
-processes, with the comparison done by the client.
+processes, with the comparison done by the client. (`mj/recycle` is the one
+deliberate exception, and it has to drop the cached parser from the pool to
+get away with it - see there.)
 
 ## Threading, and what a deadline means here
 
@@ -124,7 +133,7 @@ is the default.
 
 ```jsonc
 {
-  "adapter":        { "version": "0.1.0", "protocol": 2 },
+  "adapter":        { "version": "0.1.0", "protocol": 3 },
   "java":           { "version": "26.0.1", "vendor": "Homebrew" },
   "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
                       "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
@@ -246,6 +255,7 @@ analysis *found*:
   "tokens": [ /* a scanner pass of its own, so unaffected */ ],
   "trace":  [ /* unbalanced where the exception unwound - the signal */ ],
   "symtab": null,
+  /* errorCount, messageWarnings and timings as in any other answer */
   "crash": {
     "exception": "java.lang.NullPointerException",
     "message": "Cannot read field \"kind\" because \"la\" is null",
@@ -364,6 +374,14 @@ It runs on the worker, behind whatever parse is in progress. That ordering is
 the point: recycling ahead of a running analysis would pull the loader out from
 under it.
 
+A new loader alone is not enough. `TracingClassLoader` takes its bytecode from
+javassist's JVM-wide `ClassPool`, which caches one `CtClass` per name. Classes
+it only passes through are re-read from disk each time, but the parser is the
+one class it modifies, and a modified, frozen `CtClass` keeps its old bytecode
+in memory. So recycling also detaches `ssw.mj.impl.Parser` from the pool;
+without that the new loader would define the parser from *before* the rebuild,
+and the student's edit would be ignored until the process restarted.
+
 The other reason to call this is an **unbalanced trace**. javassist's
 `insertAfter` is not `asFinally`, so a rule method that threw skips its `exit`
 entry - and whatever threw also left the compiler mid-flight, with `Tab` parked
@@ -418,6 +436,8 @@ failed and the user should be told":
 | `-32602` | the parameters were not usable |
 | `-32803` | the request failed — including a `Throwable` out of the compiler |
 
+`-32600` and `-32603` are defined in `Rpc.java` for completeness but never sent.
+
 **Since protocol 3 a `Throwable` out of `parse()` is not among these**: it is
 answered as `mj/analyze`'s `crash` field, above. `-32803` covers what is left -
 a probe or a recycle that threw, and a defect in the adapter's own post-parse
@@ -462,13 +482,16 @@ crashes on startup cannot spawn JVMs in a loop.
 
 ```
 npm run build:java   # javac + jar -> mjlsp/mjlsp.jar
-npm run test:java    # the JSON codec, the framing and the worker, then the
-                     # compiler-backed suite
+npm run test:java    # the four self-test suites below
 ```
 
 `SelfTest` needs nothing but the JDK: the JSON codec, the `Content-Length`
 framing, and the worker's ordering, its daemon threads and its deadline
-reporting. `CompilerSelfTest` needs a compiler on the
+reporting. `CrashSelfTest` needs nothing either: it pins how a throwable's
+frames and cause chain are reported, including a cause cycle. Both run on CI.
+`ClasspathOrderSelfTest` needs the stub compiler (`npm run build:stub`) ahead
+of the jar and checks that the first classpath entry's parser is the one loaded
+and traced. `CompilerSelfTest` needs a compiler on the
 classpath and **skips with status 0** when there is none, because
 `MicroJava.jar` is gitignored and a fresh clone does not have it. It sweeps the
 message reverse map over every token-kind label, analyses the course fixtures,
