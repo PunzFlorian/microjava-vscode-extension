@@ -861,3 +861,29 @@ suite('compiler tier, a rebuilt compiler', () => {
     assert.deepStrictEqual(test.recycles, []);
   });
 });
+
+suite('compiler tier, the analysis a rename acts on', () => {
+
+  test('names the version it was analysed at, and a newer edit does not move it', async () => {
+    // Rename refuses unless this matches the live buffer. An analysis one
+    // keystroke old is fine for hover; for a rename it is edits at the wrong
+    // offsets.
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+    assert.strictEqual(test.tier.analysedVersion('file:///w/Test.mj'), undefined, 'nothing analysed yet');
+
+    test.tier.requestDiagnostics(document({ version: 1 }));
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.analysedVersion('file:///w/Test.mj'), 1);
+
+    test.tier.requestDiagnostics(document({ version: 2 }));
+    assert.strictEqual(test.tier.analysedVersion('file:///w/Test.mj'), 1, 'still the old one while 2 is pending');
+    assert.ok(test.tier.analysisFor('file:///w/Test.mj'), 'which hover may keep using');
+
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.analysedVersion('file:///w/Test.mj'), 2);
+  });
+});

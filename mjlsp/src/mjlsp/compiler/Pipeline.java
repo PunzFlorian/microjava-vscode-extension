@@ -44,6 +44,7 @@ public final class Pipeline {
     public synchronized void recycle() {
         reflect = null;
         messages = null;
+        Reflect.forgetInstrumentedParser();
     }
 
     private Reflect reflect() {
