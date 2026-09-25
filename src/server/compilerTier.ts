@@ -223,6 +223,17 @@ export class CompilerTier {
     }
 
     /**
+     * Which document version `analysisFor` answers from.
+     *
+     * For the one caller that cannot be a few characters off: rename. Its
+     * edits are offsets into the text the compiler saw, and applied to a
+     * newer buffer they rewrite whatever now sits at those offsets.
+     */
+    analysedVersion(uri: string): number | undefined {
+        return this.fresh.get(uri)?.version;
+    }
+
+    /**
      * Points the tier at a compiler, or at none.
      *
      * Everything analysed by the previous compiler is dropped: a different

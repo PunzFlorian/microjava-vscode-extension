@@ -270,6 +270,44 @@ suite('milestone rows, when the compiler is rebuilt', () => {
     }
   });
 
+  test('a rebuilt parser is the one that answers after a recycle', async function () {
+    // The test above only ever *adds* a class, which javassist has never seen.
+    // The everyday rebuild changes `Parser.class`, the one class the tracing
+    // loader instruments - and javassist's JVM-wide ClassPool keeps a modified
+    // class's bytecode in memory, so a new loader alone would define the old
+    // parser again. The stub parser reports exactly one error on any program
+    // without `hang`; the reference parser reports none on the fixture.
+    this.timeout(60000);
+    const stubParser = path.join(REPO_ROOT, 'mjlsp', 'stub', 'out', 'ssw', 'mj', 'impl', 'Parser.class');
+    if (!fs.existsSync(stubParser)) {
+      this.skip();
+    }
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-rebuild-'));
+    const classes = path.join(workspace, 'classes');
+    fs.cpSync(rowDir('code'), classes, { recursive: true });
+
+    const adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: joinEntries([classes, COMPILER_JAR]),
+      onLog: () => { },
+      onStderr: () => { }
+    });
+    try {
+      const before = await adapter.analyze({ path: '/tmp/P.mj', source: FIXTURE });
+      assert.strictEqual(before.errors.length, 0, 'the reference parser accepts the fixture');
+
+      fs.copyFileSync(stubParser, path.join(classes, 'ssw', 'mj', 'impl', 'Parser.class'));
+      await adapter.recycle();
+
+      const after = await adapter.analyze({ path: '/tmp/P.mj', source: FIXTURE });
+      assert.strictEqual(after.errors.length, 1, 'and the rebuilt one is what parses afterwards');
+      assert.ok(after.trace.length > 0, 'still instrumented');
+    } finally {
+      await adapter.shutdown().catch(() => { });
+      fs.rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
   test('a class removed by a rebuild moves the row back down', async function () {
     // A build that fails after `mvn clean`, or a student deleting the file
     // they were struggling with. Saying so beats answering as though the class

@@ -187,6 +187,36 @@ final class Reflect {
         this.toJsonMethod = method(gson.getClass(), "toJson", Object.class);
     }
 
+    /**
+     * Makes the next tracing loader read {@code Parser.class} from disk again.
+     *
+     * {@code TracingClassLoader} takes its bytecode from javassist's
+     * {@code ClassPool.getDefault()}, a JVM-wide singleton that caches one
+     * {@code CtClass} per name. Classes it merely passes through are re-read
+     * on every {@code toBytecode()}, but the parser is the one class it
+     * modifies, and a modified, frozen {@code CtClass} keeps its in-memory
+     * bytecode. So without this a new loader after a rebuild would define the
+     * <em>old</em> parser, instrumented, and the student's edit would be
+     * ignored until the process restarted. Detaching drops the cached entry.
+     *
+     * Reflective for the same reason as everything else here: javassist comes
+     * with the compiler, not with the adapter.
+     */
+    static void forgetInstrumentedParser() {
+        try {
+            Class<?> poolClass = Class.forName("javassist.ClassPool");
+            Object pool = poolClass.getMethod("getDefault").invoke(null);
+            Object parser = poolClass.getMethod("getOrNull", String.class).invoke(pool, PARSER);
+            if (parser != null) {
+                Class.forName("javassist.CtClass").getMethod("detach").invoke(parser);
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            // No javassist means no tracing loader either, and constructing
+            // the next Reflect says so with a coupling message.
+            System.err.println("mjlsp: could not drop the cached parser: " + e);
+        }
+    }
+
     // --- Resolution helpers, each naming its own coupling -------------------
 
     private ClassLoader newTracingLoader() {

@@ -86,8 +86,13 @@ public final class Main {
 
         // stdout is the transport from here on. Anything that writes to it
         // outside the channel corrupts the stream, so diagnostics go to stderr
-        // and to mj/log notifications.
-        Main adapter = new Main(new Rpc.Channel(System.in, System.out), compilerEntries);
+        // and to mj/log notifications. That includes the student's compiler,
+        // which runs in this JVM and may well have a debugging println left
+        // in it: the channel keeps the real stdout, and System.out becomes
+        // stderr for everyone else.
+        PrintStream transport = System.out;
+        System.setOut(System.err);
+        Main adapter = new Main(new Rpc.Channel(System.in, transport), compilerEntries);
         adapter.serve();
     }
 

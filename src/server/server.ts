@@ -483,19 +483,37 @@ function refuse(reason: string): ResponseError<void> {
   return new ResponseError(ErrorCodes.InvalidRequest, reason);
 }
 
-connection.onPrepareRename((params: PrepareRenameParams) => {
-  const result = resolvableAnalysis(params.textDocument.uri);
+/**
+ * The analysis a rename may act on, or why there is none.
+ *
+ * Stricter than `resolvableAnalysis`: hover and goto-def can afford an
+ * analysis one keystroke old, but a rename's edits are offsets into the text
+ * the compiler saw, and VS Code applies them to the buffer as it is now.
+ */
+function renameableAnalysis(uri: string): AnalyzeResult | ResponseError<void> {
+  const result = resolvableAnalysis(uri);
   if (!result) {
     return refuse('Rename needs the compiler tier, and a compiler that has got as far as its symbol table.');
+  }
+  if (compilerTier?.analysedVersion(uri) !== documents.get(uri)?.version) {
+    return refuse('The compiler has not caught up with your last edit yet - try again in a moment.');
+  }
+  return result;
+}
+
+connection.onPrepareRename((params: PrepareRenameParams) => {
+  const result = renameableAnalysis(params.textDocument.uri);
+  if (result instanceof ResponseError) {
+    return result;
   }
   const prepared = prepareRenameAt(result, params.position);
   return typeof prepared === 'string' ? refuse(prepared) : prepared;
 });
 
 connection.onRenameRequest((params: RenameParams) => {
-  const result = resolvableAnalysis(params.textDocument.uri);
-  if (!result) {
-    return refuse('Rename needs the compiler tier, and a compiler that has got as far as its symbol table.');
+  const result = renameableAnalysis(params.textDocument.uri);
+  if (result instanceof ResponseError) {
+    return result;
   }
   const edit = renameAt(result, params.textDocument.uri, params.position, params.newName);
   return typeof edit === 'string' ? refuse(edit) : (edit satisfies WorkspaceEdit);

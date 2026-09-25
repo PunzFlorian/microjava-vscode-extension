@@ -30,8 +30,10 @@ import ssw.mj.scanner.Token;
  *
  * <p><b>Which way it goes is chosen by the source.</b> A program containing
  * the identifier {@code hang} spins forever, one containing {@code crash}
- * throws a {@link NullPointerException} one rule deep, and anything else
- * parses to {@code eof}, reports one error and returns. One jar therefore
+ * throws a {@link NullPointerException} one rule deep, one containing
+ * {@code shout} prints to {@code System.out} the way a student's leftover
+ * debug output does, and anything else parses to {@code eof}, reports one
+ * error and returns. One jar therefore
  * covers all three, and a test picks between them by changing the text it
  * sends rather than by swapping compilers.
  */
@@ -42,6 +44,9 @@ public final class Parser {
 
     /** The identifier that makes a rule method throw. */
     private static final String CRASH = "crash";
+
+    /** The identifier that makes the parser print to stdout. */
+    private static final String SHOUT = "shout";
 
     /**
      * Kept in a volatile static so the spin cannot be optimised away.
@@ -110,6 +115,9 @@ public final class Parser {
             }
             if (CRASH.equals(la.val)) {
                 Statement();
+            }
+            if (SHOUT.equals(la.val)) {
+                System.out.println("debug: saw " + la.val);
             }
             scan();
         }

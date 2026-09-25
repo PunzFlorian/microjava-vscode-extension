@@ -213,6 +213,30 @@ suite('a compiler that throws', () => {
   });
 
   /**
+   * stdout is the protocol's transport, and a student's compiler runs in the
+   * same JVM. A leftover `System.out.println` in their parser - the most
+   * ordinary debugging there is - must land on stderr, not inside a frame.
+   */
+  test('a parser that prints to stdout does not corrupt the channel', async function () {
+    this.timeout(20000);
+    let stderr = '';
+    const shouting = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: STUB_JAR,
+      onStderr: (chunk) => { stderr += chunk; }
+    });
+    try {
+      const result = await shouting.analyze({ path: '/Shout.mj', source: 'program Shout { void main() { shout; } }' });
+      assert.deepStrictEqual(result.errors.map((error) => error.code), ['MAIN_NOT_FOUND']);
+      const after = await shouting.analyze({ path: '/Fine.mj', source: TERMINATES });
+      assert.strictEqual(after.crash, undefined, 'and the next request is still framed');
+      assert.match(stderr, /debug: saw shout/, 'the output went to stderr');
+    } finally {
+      await shouting.shutdown().catch(() => { });
+    }
+  });
+
+  /**
    * Through the supervisor, which is the path the editor actually takes. It
    * recycles the class loader after an unbalanced trace - a crash leaves one by
    * construction - and that must not turn into a failure the tier sees.

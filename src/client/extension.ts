@@ -56,6 +56,27 @@ let publishedCompilerPath: string | null = null;
 let currentTier: Tier = 'antlr';
 
 /**
+ * The compile or the program the Run button started last, while it is alive.
+ *
+ * One at a time: two runs compile to the same `.obj`, so a second click while
+ * the first program is still reading it would run whatever half-written file
+ * it finds. A new run stops the old one, and deactivating stops it too - a
+ * MicroJava program stuck in a loop would otherwise outlive the window.
+ */
+let activeRun: cp.ChildProcess | undefined;
+
+/** Stops the current run, if there is one; says whether there was. */
+function stopActiveRun(): boolean {
+  const run = activeRun;
+  activeRun = undefined;
+  if (!run || run.exitCode !== null || run.signalCode !== null) {
+    return false;
+  }
+  run.kill();
+  return true;
+}
+
+/**
  * A resolved compiler, or the list of places that were looked in.
  *
  * `classpath` rather than `jarPath`: since M2 a compiler is a student's class
@@ -309,8 +330,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     const { classpath } = resolved;
 
+    const stopped = stopActiveRun();
     outputChannel.clear();
     outputChannel.show(true);
+    if (stopped) {
+      outputChannel.appendLine('Stopped the previous run.');
+    }
     outputChannel.appendLine(`Compiling ${fileBase}.mj...`);
 
     compilerDiagnostics.delete(documentUri);
@@ -322,7 +347,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // `javaCommand.ts`. `execFile` rather than `exec` because these are
     // arguments, not a shell command, and a project path with a space in it
     // was previously the shell's business.
-    cp.execFile('java', compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
+    const compile = cp.execFile('java', compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
+      // A newer run stopped this one, and has already cleared the output.
+      if (activeRun !== compile) {
+        return;
+      }
+      activeRun = undefined;
       outputChannel.appendLine(compileStdout.trimEnd());
 
       // A nonzero exit code means the JVM itself failed (no java on PATH, a
@@ -372,6 +402,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       outputChannel.appendLine(`Running ${fileBase}.obj...`);
 
       const runProcess = cp.spawn('java', runArgs(classpath, objPath));
+      activeRun = runProcess;
 
       runProcess.stdout.on('data', (data) => {
         outputChannel.append(data.toString());
@@ -386,10 +417,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       });
 
       runProcess.on('close', (code) => {
+        if (activeRun !== runProcess) {
+          return;
+        }
+        activeRun = undefined;
         outputChannel.appendLine('');
         outputChannel.appendLine(`Execution finished with exit code ${code}`);
       });
     });
+    activeRun = compile;
   });
 
 
@@ -527,6 +563,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export function deactivate(): Thenable<void> | undefined {
+  stopActiveRun();
   if (!client) {
     return undefined;
   }
