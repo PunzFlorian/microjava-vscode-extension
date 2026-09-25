@@ -31,19 +31,45 @@ and a one-click compile-and-run for `.mj` files.
   exception, the line of your Java that threw and the rule it was parsing are
   reported on the MicroJava line that provoked it, with the Java frames listed
   as clickable links when their sources are beside your classes.
+- **Your own compiler, as you build it** — point the extension at your build
+  output and it analyses with *your* scanner, parser and symbol table. The
+  status bar names the milestone your classes reach (`Scanner`, `+ Parser`,
+  `+ Tab`, `+ Code`), and features that need a later milestone stay off
+  until you get there. When the reference compiler has to stand in for a class
+  you have not written yet, the status bar turns to the warning colour and says
+  which answers are not yours.
+- **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
+  the extension notices, reloads it (the status-bar icon spins meanwhile) and
+  re-analyses the open files. No window reload needed.
 
 ## Requirements
 
-A JDK 21 or newer on `PATH`, and a MicroJava compiler. Set
-`microjava.compilerPath`, or put `MicroJava.jar` (the reference compiler and
-MicroJava VM) in the workspace folder. Without one the extension still
-highlights, outlines and completes, and reports syntax errors - the status bar
-says so. The compiler is invoked as:
+A JDK 21 or newer on `PATH`, and `MicroJava.jar` (the reference compiler and
+MicroJava VM, supplied by the course - it is not part of this repository).
+Without it the extension still highlights, outlines and completes, and reports
+syntax errors - the status bar says so.
+
+Which compiler answers is found in this order, first hit wins:
+
+1. `microjava.compilerPath` - `MicroJava.jar` itself, the folder it is in, or
+   your class output directory. A relative path resolves against the first
+   workspace folder.
+2. Your own build output: `target/classes` (Maven) or `out/production/*`
+   (IntelliJ) in a workspace folder, or in the nearest project root above the
+   open `.mj` file (a folder with `pom.xml`, `target` or `build.gradle`).
+3. `MicroJava.jar` in a workspace folder, then next to the extension.
+
+Your own classes always win over the reference jar. They hold only your
+`ssw.mj.impl.*`, so the jar goes behind them on the classpath to supply the
+course template and libraries. The compiler is invoked as:
 
 ```sh
-java -jar MicroJava.jar Program.mj      # compile: writes Program.obj
-java -cp MicroJava.jar ssw.mj.Run Program.obj   # run
+java -cp <your classes>:MicroJava.jar ssw.mj.Compiler Program.mj   # compile: writes Program.obj
+java -cp <your classes>:MicroJava.jar ssw.mj.Run Program.obj       # run
 ```
+
+(`;` instead of `:` on Windows; with the reference jar alone the classpath is
+just `MicroJava.jar`.)
 
 ## Usage
 
@@ -53,7 +79,8 @@ pick the same entry from the editor context menu, or run the
 it from disk.
 
 A failed compile reports the error count, places each reported error on its line
-in the editor, and does **not** run the program.
+in the editor, and does **not** run the program. Starting a new run stops the
+previous one if it is still going.
 
 ## Language notes
 
@@ -87,13 +114,21 @@ MIT — see [LICENSE](LICENSE).
 
 ```sh
 npm install
-npm run antlr4ts   # regenerate src/antlr/* from src/antlr/MicroJava.g4
-npm run compile    # tsc -p ./  ->  out/
-npm test           # eslint + mocha unit tests
-npm run build:java # the mjlsp Java adapter -> mjlsp/mjlsp.jar
-npm run test:java  # the adapter's own two suites
-npm run test:all   # unit, Java and the VS Code integration tests
+npm run antlr4ts          # regenerate src/grammar/generated/ from src/grammar/MicroJava.g4
+npm run compile           # tsc -p ./  ->  out/
+npm test                  # eslint + mocha unit tests (builds the Java side first)
+npm run test:jvm          # only the suites that start a real adapter JVM
+npm run build:java        # the mjlsp Java adapter -> mjlsp/mjlsp.jar
+npm run build:stub        # a compiler whose parser hangs, crashes or prints on demand
+npm run build:milestones  # mjlsp/milestones/<row>/, one class directory per milestone
+npm run test:java         # the adapter's own four self-test suites
+npm run test:integration  # the VS Code integration tests
+npm run test:all          # unit, Java and integration
+npm run record:goldens    # re-record goldens/ from the reference compiler
 ```
+
+The stub, the milestone rows and the goldens are cut from `MicroJava.jar`, so
+they and the tests that need them skip on a checkout without it.
 
 Press <kbd>F5</kbd> to launch an Extension Development Host.
 
@@ -101,20 +136,27 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 
 | Path | Contents |
 |------|----------|
-| `src/extension.ts` | Client activation, `microjava.runFile`, compiler invocation and output parsing |
-| `src/server.ts` | Language server: diagnostics, completion and the outline, one analysis cached per document version |
-| `src/compilerTier.ts` | Which tier answers a diagnostics pull, and the debounce in front of the compiler |
-| `src/compilerDiagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
-| `src/tier.ts` | What the client and server say to each other about the active tier |
-| `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join |
+| `src/client/extension.ts` | Client activation, `microjava.runFile`, the status bar, the compiler watchers |
+| `src/client/compilerPath.ts` | Which compiler to use: the setting, the student's build output, the reference jar |
+| `src/client/javaCommand.ts` | The `java` command lines for compiling and running |
+| `src/client/runOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
+| `src/client/codeLens.ts` | The Run CodeLens |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename |
+| `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
+| `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
+| `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |
+| `src/server/javaSource.ts` | Finds the student's `.java` file for a stack frame |
+| `src/server/resolution.ts` | Definition, references, hover and rename over the compiler's symbol table |
+| `src/server/symbols.ts` | The outline, and the names completion offers (`SymbolCollector`) |
+| `src/server/completions.ts` | Completion items |
+| `src/shared/tier.ts` | What the client and server say to each other about the active tier and milestone |
+| `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join, milestone capabilities, use resolution |
+| `src/grammar/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
+| `src/tools/` | Developer scripts: golden recording, spikes |
 | `mjlsp/` | The `mjlsp` Java adapter and its wire contract - see `mjlsp/PROTOCOL.md` |
-| `src/compilerOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
-| `src/SymbolCollector.ts` | Collects declared names from the parse tree |
-| `src/MicroJavaCodeLensProvider.ts` | The Run CodeLens |
-| `src/antlr/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
 | `syntaxes/microjava.tmLanguage.json` | TextMate highlighting grammar |
-| `MicroJava.jar` | Reference compiler and MicroJava VM |
+| `planning/` | Ideas for later, and risks already investigated |
 
 Note that `ssw.mj.Compiler` **exits 0 even when compilation fails** and writes
 its errors to stdout, so the exit code cannot be used to detect failure — see
-`src/compilerOutput.ts`.
+`src/client/runOutput.ts`.

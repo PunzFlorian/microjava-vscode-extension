@@ -225,6 +225,17 @@ growth is entirely reclaimable: the second run of 60 cycles reached the same
 ceiling as the first and dropped back to baseline, so it is deferred collection,
 not retention. Ceiling is roughly 16 MB between collections. No action needed.
 
+**Corrected 2026-09-25: "does not bite when the same compiler is reloaded" held
+only because these cycles never changed a class file.** A *rebuilt* parser is a
+different class at the same name, and it did bite: the pool handed the new
+loader the old, frozen, instrumented `CtClass`, so the trace kept its 2066
+entries while the student's edit was ignored. `mj/recycle` now detaches the
+parser from the pool (`Reflect.forgetInstrumentedParser`), pinned by
+`jvm/milestones.test.ts`. That means each recycle now instruments a fresh
+`CtClass` rather than reusing one. The detached one becomes collectable, so the
+numbers above should hold or improve, but they predate the change and have not
+been re-measured.
+
 Reproduction is a loop of `analyze` then `recycle` against one
 `AdapterConnection`, sampling `jcmd VM.metaspace basic` and
 `jcmd VM.classloaders`.
