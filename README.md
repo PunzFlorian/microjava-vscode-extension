@@ -121,6 +121,7 @@ npm run test:jvm          # only the suites that start a real adapter JVM
 npm run build:java        # the mjlsp Java adapter -> mjlsp/mjlsp.jar
 npm run build:stub        # a compiler whose parser hangs, crashes or prints on demand
 npm run build:milestones  # mjlsp/milestones/<row>/, one class directory per milestone
+npm run build:skeleton    # mjlsp/skeleton/out/<state>/, the course handout week by week
 npm run test:java         # the adapter's own four self-test suites
 npm run test:integration  # the VS Code integration tests
 npm run test:all          # unit, Java and integration
@@ -136,6 +137,14 @@ still needs a person. See `tools/acceptance/run.js`.
 
 The stub, the milestone rows and the goldens are cut from `MicroJava.jar`, so
 they and the tests that need them skip on a checkout without it.
+
+`build:skeleton` compiles the course's own handout, which ships every
+`ssw.mj.impl` class as a stub: put `MicroJavaSkeleton.zip` in `mjlsp/skeleton/`
+and, optionally, graded exercise submissions as
+`mjlsp/skeleton/submissions/P-<n>.zip` (the four `impl` files each). It builds
+`week0` and one state per submission. All of `mjlsp/skeleton/` is gitignored and
+kept out of the package - it is the institute's code and a student's work - and
+`jvm/skeleton.test.ts` skips without it.
 
 Press <kbd>F5</kbd> to launch an Extension Development Host.
 
