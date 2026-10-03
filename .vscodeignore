@@ -38,5 +38,9 @@ mjlsp/stub-compiler.jar
 # solution to the graded exercise. Test fixtures, and doubly not ours to ship.
 mjlsp/milestones/**
 
+# The course skeleton and the author's graded submissions, cut into fixtures the
+# same way. The institute's code, and coursework besides.
+mjlsp/skeleton/**
+
 # Ideas and notes, for this repository rather than for anyone who installs it.
 planning/**

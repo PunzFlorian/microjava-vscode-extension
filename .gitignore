@@ -74,3 +74,8 @@ mjlsp/milestones/
 
 # Acceptance harness output
 tools/acceptance/results/
+
+# The course skeleton and graded submissions: the institute's code (and the
+# author's coursework), kept locally as fixtures - never committed. See
+# build:skeleton (Phase 2b).
+mjlsp/skeleton/
