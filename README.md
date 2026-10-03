@@ -35,8 +35,12 @@ and a one-click compile-and-run for `.mj` files.
   output and it analyses with *your* scanner, parser and symbol table. The
   status bar names the milestone your classes reach (`Scanner`, `+ Parser`,
   `+ Tab`, `+ Code`), and features that need a later milestone stay off
-  until you get there. When the reference compiler has to stand in for a class
-  you have not written yet, the status bar turns to the warning colour and says
+  until you get there. The course skeleton gives you all four classes as stubs
+  from day one, so the row comes from what they *do*: a class counts once it
+  does anything at all, and the tooltip names the ones still stubs. A parser
+  without error recovery yet is noted too - it only ever shows the first
+  syntax error. When the reference compiler has to stand in for a class that
+  is missing altogether, the status bar turns to the warning colour and says
   which answers are not yours.
 - **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
   the extension notices, reloads it (the status-bar icon spins meanwhile) and
@@ -44,10 +48,11 @@ and a one-click compile-and-run for `.mj` files.
 
 ## Requirements
 
-A JDK 21 or newer on `PATH`, and `MicroJava.jar` (the reference compiler and
-MicroJava VM, supplied by the course - it is not part of this repository).
-Without it the extension still highlights, outlines and completes, and reports
-syntax errors - the status bar says so.
+A JDK 21 or newer on `PATH`, and either the course's skeleton project (which
+carries everything your compiler needs to run) or `MicroJava.jar` (the
+reference compiler and MicroJava VM, supplied by the course - neither is part
+of this repository). Without a compiler the extension still highlights,
+outlines and completes, and reports syntax errors - the status bar says so.
 
 Which compiler answers is found in this order, first hit wins:
 
@@ -56,20 +61,22 @@ Which compiler answers is found in this order, first hit wins:
    workspace folder.
 2. Your own build output: `target/classes` (Maven) or `out/production/*`
    (IntelliJ) in a workspace folder, or in the nearest project root above the
-   open `.mj` file (a folder with `pom.xml`, `target` or `build.gradle`).
+   open `.mj` file (a folder with `pom.xml`, `target`, `build.gradle` or
+   `.idea` - the course skeleton is an IntelliJ project).
 3. `MicroJava.jar` in a workspace folder, then next to the extension.
 
-Your own classes always win over the reference jar. They hold only your
-`ssw.mj.impl.*`, so the jar goes behind them on the classpath to supply the
-course template and libraries. The compiler is invoked as:
+Your own classes always win over the reference jar. The jars in your
+project's `lib/` (the skeleton's javassist and gson) go right behind them; then
+`MicroJava.jar`, if there is one, to supply whatever is still missing. The
+compiler is invoked as:
 
 ```sh
-java -cp <your classes>:MicroJava.jar ssw.mj.Compiler Program.mj   # compile: writes Program.obj
-java -cp <your classes>:MicroJava.jar ssw.mj.Run Program.obj       # run
+java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Compiler Program.mj   # compile: writes Program.obj
+java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Run Program.obj       # run
 ```
 
-(`;` instead of `:` on Windows; with the reference jar alone the classpath is
-just `MicroJava.jar`.)
+(`;` instead of `:` on Windows; each part is there only when it exists - with
+the reference jar alone the classpath is just `MicroJava.jar`.)
 
 ## Usage
 
@@ -144,7 +151,7 @@ and, optionally, graded exercise submissions as
 `mjlsp/skeleton/submissions/P-<n>.zip` (the four `impl` files each). It builds
 `week0` and one state per submission. All of `mjlsp/skeleton/` is gitignored and
 kept out of the package - it is the institute's code and a student's work - and
-`jvm/skeleton.test.ts` skips without it.
+`jvm/skeleton.test.ts` and acceptance phase `S` skip without it.
 
 Press <kbd>F5</kbd> to launch an Extension Development Host.
 

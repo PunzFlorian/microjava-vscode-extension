@@ -171,6 +171,8 @@ export class CompilerTier {
      */
     private milestone: Milestone | null = null;
     private backfilled: readonly string[] = [];
+    private unfinished: readonly string[] = [];
+    private recovers: boolean | undefined;
     private state: TierState = { tier: 'antlr', detail: 'no compiler configured', milestone: null };
     private readonly fresh = new Map<string, { version: number; result: AnalyzeResult }>();
     private readonly pending = new Map<string, Pending>();
@@ -256,6 +258,8 @@ export class CompilerTier {
         // status bar would be naming a row the student is no longer at.
         this.milestone = null;
         this.backfilled = [];
+        this.unfinished = [];
+        this.recovers = undefined;
         // A rebuild of the compiler we are leaving is not news about the one we
         // are moving to, and the probe below asks the same question anyway.
         this.cancelReload();
@@ -349,6 +353,8 @@ export class CompilerTier {
         // rule-out, and until now only touching the setting could.
         this.ruledOut = undefined;
         this.backfilled = [];
+        this.unfinished = [];
+        this.recovers = undefined;
         this.clearWork();
         this.reloading = true;
         // Optimistic for the same reason `setCompiler` is: the ANTLR tier must
@@ -483,16 +489,22 @@ export class CompilerTier {
 
             this.milestone = capabilities.row;
             this.backfilled = capabilities.backfilled;
+            this.unfinished = capabilities.unfinished;
+            this.recovers = supports(capabilities.row, 'diagnostics') && capabilities.recovers !== null
+                ? capabilities.recovers
+                : undefined;
             if (!supports(capabilities.row, 'diagnostics')) {
                 // Nothing to run: `Pipeline.analyze` constructs a parser and
                 // parses. Not a defect and not ruled out in the same sense -
                 // the row is real and named - but the ANTLR tier is what can
                 // answer a diagnostics pull, so say so and let it.
-                this.ruleOut(
-                    `${primaryOf(compilerPath)} is at ${milestoneLabel(capabilities.row)};` +
-                    ' the extension needs ssw.mj.impl.Parser before it can analyse with your' +
-                    ' own compiler.'
-                );
+                // `nothing` reads "no compiler classes", which is untrue of a
+                // directory full of the handout's stubs - so the row is only
+                // named when it says something.
+                const at = capabilities.row === 'nothing' && capabilities.unfinished.length > 0
+                    ? ''
+                    : ` is at ${milestoneLabel(capabilities.row)};`;
+                this.ruleOut(`${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}`);
                 return;
             }
             this.publish('compiler', primaryOf(compilerPath));
@@ -536,17 +548,41 @@ export class CompilerTier {
         // the reason are word for word what they already were - a student who
         // rebuilds with a new class has the same compiler at a new milestone.
         const backfilled = this.backfilled.length > 0 ? [...this.backfilled] : undefined;
+        const unfinished = this.unfinished.length > 0 ? [...this.unfinished] : undefined;
+        const recovers = this.recovers;
         const reloading = this.reloading ? true : undefined;
         if (this.state.tier === tier
             && this.state.detail === detail
             && this.state.milestone === this.milestone
             && this.state.reloading === reloading
-            && sameList(this.state.backfilled ?? [], backfilled ?? [])) {
+            && this.state.recovers === recovers
+            && sameList(this.state.backfilled ?? [], backfilled ?? [])
+            && sameList(this.state.unfinished ?? [], unfinished ?? [])) {
             return;
         }
-        this.state = { tier, detail, milestone: this.milestone, backfilled, reloading };
+        this.state = { tier, detail, milestone: this.milestone, backfilled, unfinished, recovers, reloading };
         this.deps.onTier(this.tierState);
     }
+}
+
+/**
+ * Why a compiler below the `parser` row cannot be analysed with, in the words
+ * of the class that stops it.
+ *
+ * On the course handout the class is there - a stub - and saying the extension
+ * "needs ssw.mj.impl.Parser" would send the student looking for a file they
+ * already have.
+ */
+function belowParser(unfinished: readonly string[]): string {
+    if (unfinished.includes('ssw.mj.impl.Scanner')) {
+        return 'your Scanner does not produce tokens yet, so syntax errors come from the' +
+            ' extension\'s own grammar until it does.';
+    }
+    if (unfinished.includes('ssw.mj.impl.Parser')) {
+        return 'your Parser does not parse yet, so syntax errors come from the extension\'s' +
+            ' own grammar until it does.';
+    }
+    return 'the extension needs ssw.mj.impl.Parser before it can analyse with your own compiler.';
 }
 
 function resultIdOf(version: number): string {

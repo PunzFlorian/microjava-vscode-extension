@@ -222,6 +222,28 @@ suite('milestone rows, against real class directories', () => {
     assert.ok(measured.failure, 'the analysis cannot run without the tracing infrastructure');
   });
 
+  test('a deep probe without the libraries answers, naming them, rather than failing', async function () {
+    // Found by the acceptance run: the tracing loader itself needs javassist,
+    // so the deep checks died with NoClassDefFoundError and took the whole
+    // probe - and the "infrastructure missing" message - with them.
+    this.timeout(30000);
+    const adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: joinEntries([rowDir('code')]),
+      onLog: () => { },
+      onStderr: () => { }
+    });
+    try {
+      const probe = await adapter.probe(true);
+      assert.deepStrictEqual(missingEssentials(probe), ['javassist', 'gson']);
+      assert.strictEqual(probe.tracing.parserLoads, false);
+      assert.strictEqual(probe.behaviour?.parser, false);
+      assert.match(probe.behaviour?.details.parser ?? '', /javassist/);
+    } finally {
+      await adapter.shutdown().catch(() => { });
+    }
+  });
+
   test('behaviour cannot tell the rows apart, which is why presence decides', async function () {
     // The measurement that killed the behavioural signal, kept because the
     // model rests on it. With the reference jar behind them, every row -

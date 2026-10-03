@@ -499,6 +499,50 @@ suite('compiler tier, milestones', () => {
     assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
   });
 
+  test('below Parser on the course handout, the stub that stops it is named, not asked for', async () => {
+    // All four classes present - the handout's stubs - and the behaviour
+    // checks failing from the parser up. "Needs ssw.mj.impl.Parser" would
+    // send the student looking for a file they already have.
+    const test = harness({
+      probe: () => Promise.resolve({
+        ...probeResult(),
+        behaviour: {
+          scanner: true, parser: false, recovery: false, tab: false, code: false,
+          details: { parser: 'threw ssw.mj.Errors$PanicMode' }
+        }
+      })
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'antlr');
+    assert.strictEqual(test.tier.row, 'scanner');
+    assert.match(test.tier.tierState.detail, /your Parser does not parse yet/);
+    assert.doesNotMatch(test.tier.tierState.detail, /needs ssw\.mj\.impl\.Parser/);
+    assert.deepStrictEqual(test.tier.tierState.unfinished, ['ssw.mj.impl.Parser', 'ssw.mj.impl.Tab', 'ssw.mj.impl.Code']);
+    assert.strictEqual(test.tier.tierState.recovers, undefined, 'meaningless below the parser row');
+  });
+
+  test('a parser without error recovery is said so, beside its row', async () => {
+    const test = harness({
+      probe: () => Promise.resolve({
+        ...probeResult(),
+        behaviour: {
+          scanner: true, parser: true, recovery: false, tab: false, code: false,
+          details: { recovery: 'threw ssw.mj.Errors$PanicMode' }
+        }
+      })
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'compiler');
+    assert.strictEqual(test.tier.row, 'parser');
+    assert.strictEqual(test.tier.tierState.recovers, false);
+    assert.deepStrictEqual(test.tier.tierState.unfinished, ['ssw.mj.impl.Tab', 'ssw.mj.impl.Code']);
+    assert.strictEqual(test.tier.tierState.backfilled, undefined, 'a stub shadows the jar');
+  });
+
   test('a compiler found but unrunnable is not reported as an empty one', async () => {
     // "Compiler found, infrastructure missing". The student has built all four
     // classes and none of them can run, because javassist and gson are not on

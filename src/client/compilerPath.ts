@@ -6,8 +6,17 @@ export const JAR_NAME = 'MicroJava.jar';
 const MAVEN_OUTPUT = path.join('target', 'classes');
 const INTELLIJ_OUTPUT = path.join('out', 'production');
 
-/** What marks a directory as the root of a MicroJava project. */
-const PROJECT_MARKERS = ['pom.xml', 'target', 'build.gradle', 'build.gradle.kts'];
+/**
+ * What marks a directory as the root of a MicroJava project.
+ *
+ * `.idea` because the course handout is an IntelliJ project with no build file
+ * at all [2026-10-03]: its `.mj` files sit in `MicroJava Compiler/`, and
+ * without this the walk up from one never finds the project above it.
+ */
+const PROJECT_MARKERS = ['pom.xml', 'target', 'build.gradle', 'build.gradle.kts', '.idea'];
+
+/** Where the course handout keeps the jars its tracing infrastructure needs. */
+const LIBRARIES = 'lib';
 
 export interface CompilerPathOptions {
   /** The `microjava.compilerPath` setting, if the user set one. */
@@ -183,18 +192,46 @@ export function compilerClasspath(options: {
   candidates: readonly string[];
   isDirectory: (candidate: string) => boolean;
   exists?: (candidate: string) => boolean;
+  /** The *files* in a directory - not `readDirectory`, which lists subdirectories. */
+  listFiles?: (directory: string) => readonly string[];
 }): string[] {
-  const { found, candidates, isDirectory, exists = () => true } = options;
+  const { found, candidates, isDirectory, exists = () => true, listFiles = () => [] } = options;
   if (!isDirectory(found)) {
     return [found];
   }
+
+  // [2026-10-03] The course handout compiles the institute's template into the
+  // student's own output and ships javassist and gson as `lib/*.jar` beside
+  // it, so a handout project is complete with no `MicroJava.jar` anywhere -
+  // and without these it was ruled out for "missing javassist, gson". After
+  // the student's classes, before any reference jar.
+  const root = projectRootOf(found);
+  const libraries = root
+    ? [...listFiles(path.join(root, LIBRARIES))]
+      .filter(name => name.toLowerCase().endsWith('.jar'))
+      .sort()
+      .map(name => path.join(root, LIBRARIES, name))
+    : [];
 
   const referenceJar = candidates.find(
     candidate =>
       candidate !== found && candidate.toLowerCase().endsWith('.jar') && exists(candidate)
   );
 
-  return referenceJar ? [found, referenceJar] : [found];
+  return [found, ...libraries, ...(referenceJar ? [referenceJar] : [])];
+}
+
+/** The project a build output belongs to, or undefined for any other directory. */
+function projectRootOf(output: string): string | undefined {
+  const normalised = path.normalize(output).replace(/[\\/]+$/, '');
+  if (normalised.endsWith(path.sep + MAVEN_OUTPUT)) {
+    return normalised.slice(0, -(MAVEN_OUTPUT.length + 1));
+  }
+  const parent = path.dirname(normalised);
+  if (parent.endsWith(path.sep + INTELLIJ_OUTPUT)) {
+    return parent.slice(0, -(INTELLIJ_OUTPUT.length + 1));
+  }
+  return undefined;
 }
 
 /** One thing to watch: a folder, and what inside it counts as the compiler. */

@@ -222,10 +222,14 @@ public final class Pipeline {
         Reflect mj;
         try {
             mj = reflect();
-        } catch (Reflect.CouplingException e) {
+        } catch (Throwable e) {
+            // Not only a coupling: with javassist or gson missing from the
+            // classpath the tracing loader itself cannot load, and that has to
+            // come back as a failed check - `missingEssentials` names the jar -
+            // rather than fail the whole probe.
             checks.put("parserLoads", false);
             checks.put("traceNonEmpty", false);
-            checks.put("detail", e.getMessage());
+            checks.put("detail", e instanceof Reflect.CouplingException ? e.getMessage() : Reflect.rootCause(e));
             return checks;
         }
         checks.put("parserLoads", true);
@@ -287,11 +291,12 @@ public final class Pipeline {
         Reflect mj;
         try {
             mj = reflect();
-        } catch (Reflect.CouplingException e) {
+        } catch (Throwable e) {
+            // As in {@link #tracingChecks}: a missing library is not a probe failure.
             for (String check : List.of("scanner", "parser", "recovery", "tab", "code")) {
                 checks.put(check, false);
             }
-            details.put("parser", e.getMessage());
+            details.put("parser", e instanceof Reflect.CouplingException ? e.getMessage() : Reflect.rootCause(e));
             checks.put("details", details);
             return checks;
         }
