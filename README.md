@@ -125,7 +125,14 @@ npm run test:java         # the adapter's own four self-test suites
 npm run test:integration  # the VS Code integration tests
 npm run test:all          # unit, Java and integration
 npm run record:goldens    # re-record goldens/ from the reference compiler
+npm run test:acceptance   # the acceptance protocol against the newest packaged .vsix
 ```
+
+`test:acceptance` installs the newest `microjava-support-*.vsix` into an
+isolated profile (`~/.mj-accept-ext`, never your own VS Code) and drives it
+through four workspace layouts; package first with `npx @vscode/vsce package`.
+What it cannot see - how the status bar, squiggles and hovers actually look -
+still needs a person. See `tools/acceptance/run.js`.
 
 The stub, the milestone rows and the goldens are cut from `MicroJava.jar`, so
 they and the tests that need them skip on a checkout without it.
@@ -153,6 +160,7 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join, milestone capabilities, use resolution |
 | `src/grammar/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
 | `src/tools/` | Developer scripts: golden recording, spikes |
+| `tools/acceptance/` | The acceptance protocol, automated against a packaged `.vsix` |
 | `mjlsp/` | The `mjlsp` Java adapter and its wire contract - see `mjlsp/PROTOCOL.md` |
 | `syntaxes/microjava.tmLanguage.json` | TextMate highlighting grammar |
 | `planning/` | Ideas for later, and risks already investigated |

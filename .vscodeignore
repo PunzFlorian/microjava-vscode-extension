@@ -17,6 +17,8 @@ mjlsp/build-milestones.mjs
 out/test/**
 # Developer scripts (golden recording, the M5 spike), never loaded at run time.
 out/tools/**
+# The acceptance harness drives a packaged build from outside; it is not part of one.
+tools/**
 out/**/*.map
 **/*.ts
 .vscode-test.mjs
