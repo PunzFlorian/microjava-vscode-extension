@@ -119,7 +119,8 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
     found,
     candidates: searched,
     isDirectory,
-    exists: candidate => fs.existsSync(candidate)
+    exists: candidate => fs.existsSync(candidate),
+    listFiles
   });
 
   return { classpath: joinEntries(entries), entries };
@@ -139,6 +140,16 @@ function isDirectory(candidate: string): boolean {
  * Resolution runs on every configuration change and on activation, so a
  * missing `out/production` is the common case rather than an error.
  */
+function listFiles(directory: string): string[] {
+  try {
+    return fs.readdirSync(directory, { withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => entry.name);
+  } catch {
+    return [];
+  }
+}
+
 function readDirectory(directory: string): string[] {
   try {
     return fs.readdirSync(directory, { withFileTypes: true })
@@ -253,6 +264,15 @@ function showTier(state: TierState): void {
         ' Errors that need those classes are the reference\'s, not your compiler\'s.'
       );
     }
+    if (state.recovers === false) {
+      tooltip.push(
+        '**Only the first syntax error is shown.** Your parser has no error recovery yet,' +
+        ' so it stops at the first one; the rest of the file is not checked until it does.'
+      );
+    }
+    if (state.unfinished && state.unfinished.length > 0) {
+      tooltip.push(unfinishedNote(state.unfinished));
+    }
     tierStatus.tooltip = new vscode.MarkdownString(tooltip.join('\n\n'));
     tierStatus.backgroundColor = state.backfilled && state.backfilled.length > 0
       ? new vscode.ThemeColor('statusBarItem.warningBackground')
@@ -263,11 +283,21 @@ function showTier(state: TierState): void {
       'No MicroJava compiler is available, so only **syntax** errors are reported -' +
       ' nothing semantic, and nothing type-related.\n\n' +
       (row ? `Your compiler is at **${row}**.\n\n` : '') +
+      (state.unfinished && state.unfinished.length > 0 ? `${unfinishedNote(state.unfinished)}\n\n` : '') +
       `${state.detail}\n\nSet \`microjava.compilerPath\` to change that.`
     );
     tierStatus.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
   }
   tierStatus.show();
+}
+
+/**
+ * The handout's stubs, named. Not a warning: a stub is where every student
+ * starts, and the row already says how far the editor goes with what is done.
+ */
+function unfinishedNote(unfinished: readonly string[]): string {
+  return 'Not started yet: ' + unfinished.map(name => `\`${name.replace('ssw.mj.impl.', '')}\``).join(', ') +
+    ' - still the course skeleton\'s stubs, so the editor uses your compiler only up to the row shown.';
 }
 
 function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {

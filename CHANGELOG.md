@@ -11,9 +11,9 @@ The editor now analyses with the **student's own compiler** as they build it,
 and lights up only what their milestone supports.
 
 Until now "the compiler" meant the reference `MicroJava.jar`. A student's
-compiler is something else: a `target/classes` holding their
-`ssw.mj.impl.*` and nothing more, growing one class at a time over the
-semester. The extension now finds it, runs it, tells which course milestone it
+compiler is something else: the build output of the course's skeleton
+project, where all four `ssw.mj.impl` classes exist as stubs from week one and
+start working one exercise at a time. The extension now finds it, runs it, tells which course milestone it
 has reached, follows it as it is rebuilt, and — once it has a symbol table —
 answers goto-definition, references, hover and rename from it.
 
@@ -22,17 +22,24 @@ answers goto-definition, references, hover and rename from it.
 - **The student's build output is found and used.** With nothing configured,
   the extension looks in the project around the open `.mj` file and in every
   workspace folder for `target/classes` (Maven) or `out/production/*`
-  (IntelliJ), before any `MicroJava.jar`. A class directory is paired with the
-  reference jar behind it on one classpath, since javassist, gson and the
-  institute's template are dependencies rather than build output.
+  (IntelliJ), before any `MicroJava.jar`. The course handout works as
+  downloaded: its `.idea` folder marks the project, and the javassist and gson
+  in its `lib/` complete the classpath, so no `MicroJava.jar` is needed. A
+  class directory without them is paired with the reference jar behind it.
   `microjava.compilerPath` now also accepts a class directory.
 - **Milestone gating.** The status bar names the row the compiler has reached —
-  `Scanner`, `+ Parser`, `+ Tab`, `+ Code` — decided by which of the four
-  classes are in the student's *own* output. Below `+ Parser` there is nothing
-  to run, and the file goes back to the syntax tier with a message saying what
-  is missing. The item is tinted while classes above the row are being
-  answered by the reference jar, and its tooltip names them: errors that need
-  those classes are the reference's, not the student's.
+  `Scanner`, `+ Parser`, `+ Tab`, `+ Code`. Because the handout ships every
+  class as a stub, the row is decided by what the classes *do*: when the
+  compiler loads and on every rebuild, the adapter checks whether the scanner
+  reaches the end of a program, the parser parses one, the symbol table
+  receives `main` and the code generator emits code. A class that has been
+  started counts, finished or not - a half-written parser is the one its
+  author is debugging. Stubs above the row are named in the tooltip as not
+  started yet; below `+ Parser` the file goes back to the syntax tier with a
+  message saying which class is not doing anything yet. A parser without error
+  recovery is noted too, since it only ever shows the first syntax error.
+  Where a class is missing rather than stubbed, the reference jar behind it
+  answers instead: the item is tinted and the tooltip names those classes.
 - **Rebuilds are noticed with the window open.** Every entry of the classpath
   is watched; one build's burst of file events becomes one reload, shown as a
   spinner in the status bar. Removing a class moves the row down, adding one
@@ -64,13 +71,24 @@ answers goto-definition, references, hover and rename from it.
 - **Requires a JDK 21 or newer** (was 17). `mjlsp.jar` is now built with
   `--release 21`, which is what the reference `MicroJava.jar` itself targets,
   so nothing that could run the compiler loses the adapter.
-- The adapter protocol is at version 3 (was 1): version 2 reports the four
+- The adapter protocol is at version 4 (was 1): version 2 reports the four
   student classes separately from the institute's template classes, version 3
-  answers a compiler crash as a result rather than an error. `mjlsp.jar` ships inside the extension, so this only
-  matters to anyone driving the adapter directly — see `mjlsp/PROTOCOL.md`.
+  answers a compiler crash as a result rather than an error, version 4 adds
+  the behaviour checks and answers the handout's `Errors.PanicMode` as
+  `panicked` rather than as a crash. `mjlsp.jar` ships inside the extension,
+  so this only matters to anyone driving the adapter directly — see
+  `mjlsp/PROTOCOL.md`.
 
 ### Fixed
 
+- **A scanner that never reaches the end of the file made every keystroke
+  slow**: its tokens were collected up to a cap of 200,000 - 14 MB and up to
+  0.6 s per analysis on the handout's stub scanner. Collection now stops when
+  the scanner stops advancing.
+- **The analysis wrote class files into the student's project.** The
+  handout's tracing class loader dumps every class it instruments into the
+  working directory, which was the workspace folder. The adapter now runs in a
+  temporary directory of its own.
 - **The Run button could not run a class directory.** It invoked
   `java -jar` on the whole classpath and failed with `Unable to access
   jarfile`. It now uses `-cp` with the main class, and no longer goes through

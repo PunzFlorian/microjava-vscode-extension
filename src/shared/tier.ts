@@ -49,12 +49,12 @@ export type Tier = 'antlr' | 'compiler';
  * classes in it, which is what a student's `target/classes` looks like in
  * week one.
  *
- * The row is decided by which of `ssw.mj.impl.{Scanner,Parser,Tab,Code}` are
- * in the student's *own* build output, and that is the only signal there is.
- * Behaviour cannot be used: measured 2026-09-08, with the reference jar behind
- * the student's entry all five rows parse a fixture identically - trace 50,
- * one symbol, no errors - including an entirely empty directory, because the
- * loader backfills `ssw.mj.impl` from the jar. See `capabilities.ts`.
+ * [revised 2026-10-03] The row is the lower of two ladders: which of
+ * `ssw.mj.impl.{Scanner,Parser,Tab,Code}` are in the student's *own* build
+ * output, and which of them have been *started* - the course handout ships all
+ * four as compilable stubs, so presence alone puts a week-one student at
+ * `code`. See `capabilities.ts`, whose header also keeps the 2026-09-08
+ * measurement that ruled behaviour out for compilers with classes *missing*.
  */
 export type Milestone = 'nothing' | 'scanner' | 'parser' | 'tab' | 'code';
 
@@ -79,6 +79,19 @@ export interface TierState {
      * run - so it has to be said out loud rather than inferred.
      */
     backfilled?: string[];
+    /**
+     * The student's classes above the row that are there but do nothing yet -
+     * the handout's stubs. Not backfilled: the stub is first on the classpath
+     * and shadows the reference. Named so the student knows which file to
+     * fill in next.
+     */
+    unfinished?: string[];
+    /**
+     * False when the parser stops at the first syntax error, so a student
+     * who sees one error does not conclude there is only one. Absent when
+     * unknown or below the `parser` row.
+     */
+    recovers?: boolean;
     /**
      * A rebuild was noticed and the compiler is being looked at again.
      *

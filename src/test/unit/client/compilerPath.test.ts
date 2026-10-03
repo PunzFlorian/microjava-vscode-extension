@@ -347,3 +347,50 @@ suite('compilerWatchTargets', () => {
     assert.deepStrictEqual(compilerWatchTargets([], () => true), []);
   });
 });
+
+suite('the course handout, as downloaded', () => {
+  // An IntelliJ project with no build file: `.idea/`, `lib/` with javassist
+  // and gson, sources and `.mj` files under `MicroJava Compiler/`, and the
+  // build output in `out/production/MicroJava/` - which holds the institute's
+  // template too, because the handout ships it as source.
+  const PROJECT = path.join(path.sep, 'home', 'student', 'MicroJavaSkeleton');
+  const OUTPUT = path.join(PROJECT, 'out', 'production', 'MicroJava');
+  const LIB = path.join(PROJECT, 'lib');
+
+  test('the walk up from a .mj file finds the project by its .idea folder', () => {
+    const candidates = compilerCandidates({
+      // A file opened on its own: no workspace folder to search, so the walk
+      // is the only way to the project.
+      workspaceRoots: [],
+      activeFile: path.join(PROJECT, 'MicroJava Compiler', 'TestProgram.mj'),
+      exists: candidate => candidate === path.join(PROJECT, '.idea'),
+      readDirectory: directory => directory === path.join(PROJECT, 'out', 'production') ? ['MicroJava'] : []
+    });
+
+    assert.ok(candidates.includes(OUTPUT), candidates.join('\n'));
+  });
+
+  test("the project's lib jars complete the classpath, with no MicroJava.jar anywhere", () => {
+    const entries = compilerClasspath({
+      found: OUTPUT,
+      candidates: [OUTPUT],
+      isDirectory: candidate => candidate === OUTPUT,
+      listFiles: directory => directory === LIB ? ['javassist.jar', 'gson-2.10.1.jar', 'README.txt'] : []
+    });
+
+    assert.deepStrictEqual(entries, [OUTPUT, path.join(LIB, 'gson-2.10.1.jar'), path.join(LIB, 'javassist.jar')]);
+  });
+
+  test('lib jars go after the student and before a reference jar', () => {
+    const classes = path.join(PROJECT, 'target', 'classes');
+    const jar = path.join(PROJECT, JAR_NAME);
+    const entries = compilerClasspath({
+      found: classes,
+      candidates: [classes, jar],
+      isDirectory: candidate => candidate === classes,
+      listFiles: directory => directory === LIB ? ['javassist.jar'] : []
+    });
+
+    assert.deepStrictEqual(entries, [classes, path.join(LIB, 'javassist.jar'), jar]);
+  });
+});
