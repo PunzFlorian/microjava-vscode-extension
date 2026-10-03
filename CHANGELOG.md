@@ -5,19 +5,105 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Changed
+## [0.4.0] — 2026-10-03
 
-- **Requires a JDK 21 or newer** (was 17). `mjlsp.jar` is now built with
-  `--release 21`, which is what the reference `MicroJava.jar` itself targets,
-  so nothing that could run the compiler loses the adapter.
+The editor now analyses with the **student's own compiler** as they build it,
+and lights up only what their milestone supports.
+
+Until now "the compiler" meant the reference `MicroJava.jar`. A student's
+compiler is something else: a `target/classes` holding their
+`ssw.mj.impl.*` and nothing more, growing one class at a time over the
+semester. The extension now finds it, runs it, tells which course milestone it
+has reached, follows it as it is rebuilt, and — once it has a symbol table —
+answers goto-definition, references, hover and rename from it.
 
 ### Added
 
+- **The student's build output is found and used.** With nothing configured,
+  the extension looks in the project around the open `.mj` file and in every
+  workspace folder for `target/classes` (Maven) or `out/production/*`
+  (IntelliJ), before any `MicroJava.jar`. A class directory is paired with the
+  reference jar behind it on one classpath, since javassist, gson and the
+  institute's template are dependencies rather than build output.
+  `microjava.compilerPath` now also accepts a class directory.
+- **Milestone gating.** The status bar names the row the compiler has reached —
+  `Scanner`, `+ Parser`, `+ Tab`, `+ Code` — decided by which of the four
+  classes are in the student's *own* output. Below `+ Parser` there is nothing
+  to run, and the file goes back to the syntax tier with a message saying what
+  is missing. The item is tinted while classes above the row are being
+  answered by the reference jar, and its tooltip names them: errors that need
+  those classes are the reference's, not the student's.
+- **Rebuilds are noticed with the window open.** Every entry of the classpath
+  is watched; one build's burst of file events becomes one reload, shown as a
+  spinner in the status bar. Removing a class moves the row down, adding one
+  moves it up, and a compiler that was ruled out is tried again — no setting
+  has to be touched.
+- **Goto-definition and find-references** at `+ Tab` and above, resolved
+  through the scope chain from the student's own symbol table: a local that
+  shadows a global resolves to the local, and `a.b` resolves `b` through the
+  type of `a`.
+- **Hover** shows the declaration as it was written (`int Func(int i)`,
+  `final int const1 = 3`), highlighted on the name under the caret.
+- **Rename**, built on the same complete use list, and refusing with a reason
+  rather than guessing: a keyword, a name that is not an identifier, a name the
+  same scope already declares, a predeclared name, or an analysis older than
+  the buffer.
+- **A compiler that crashes says where, in both languages.** One diagnostic on
+  the construct that killed the parser, naming the exception, the line of the
+  student's Java that threw and the rule and line of their MicroJava it was
+  reading. When the compiler's sources sit beside its classes, the stack
+  frames are listed as links into them.
 - A GitHub Actions check on every pull request: `tsc`, `eslint`, the unit
   suite and the Java self-tests, on Linux. The runner cannot have
   `MicroJava.jar`, so the job asserts the exact number of tests that ran and
   skipped rather than trusting a green exit — a suite that silently stops
   running fails the check.
+
+### Changed
+
+- **Requires a JDK 21 or newer** (was 17). `mjlsp.jar` is now built with
+  `--release 21`, which is what the reference `MicroJava.jar` itself targets,
+  so nothing that could run the compiler loses the adapter.
+- The adapter protocol is at version 3 (was 1): version 2 reports the four
+  student classes separately from the institute's template classes, version 3
+  answers a compiler crash as a result rather than an error. `mjlsp.jar` ships inside the extension, so this only
+  matters to anyone driving the adapter directly — see `mjlsp/PROTOCOL.md`.
+
+### Fixed
+
+- **The Run button could not run a class directory.** It invoked
+  `java -jar` on the whole classpath and failed with `Unable to access
+  jarfile`. It now uses `-cp` with the main class, and no longer goes through
+  a shell, so a path with a space in it works.
+- **Two clicks on Run raced each other**, and closing the window left a running
+  program behind. A new run now stops the previous one.
+- **A file already open when the window opened got no diagnostics** until it was
+  edited: its first diagnostics request arrived before the language server was
+  up, and nothing asked again.
+- **The outline failed or showed `<missing IDENT>`** while a declaration was
+  half-written. Found by fuzzing every prefix of the course file.
+- **A rebuilt parser was ignored** until VS Code was restarted, because
+  javassist kept the previous build's instrumented class.
+- **A `System.out.println` left in the student's compiler hung the editor.** It
+  wrote into the adapter's protocol stream; the compiler's stdout now goes to
+  stderr.
+- **With no compiler at all, the status bar item never appeared.** Its first
+  state was sent before the client could receive it.
+- **A second project in the same window was analysed with the first project's
+  compiler** — whether the two were sibling folders or two workspace folders.
+  Resolution now follows the file being edited.
+- A crash whose causes formed a cycle hung the adapter; an analysis could
+  report `errorCount: 0` beside a list of errors; developer scripts were
+  shipped in the package.
+
+### Known limitations
+
+- Whether the course handout ships the institute's template as source or as a
+  dependency is not yet confirmed; both are handled, but only one has been
+  seen.
+- Completion is still flat, with no scope filtering.
+- The compiler is not bundled. Keep `MicroJava.jar` in the workspace, or set
+  `microjava.compilerPath`.
 
 ## [0.3.0] — 2026-09-05
 
