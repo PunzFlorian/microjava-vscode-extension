@@ -117,6 +117,33 @@ suite('milestone rows, against real class directories', () => {
     }
   });
 
+  test('a deep probe passes every behaviour check, and presence still caps the row', async function () {
+    // The jar behind a hand-cut row answers for every deleted class, so the
+    // behaviour checks see the reference compiler throughout. That is why
+    // behaviour only ever lowers the row: on the real handout a stub shadows
+    // the jar and fails its check; here nothing does.
+    this.timeout(60000);
+    for (const row of ROWS) {
+      const adapter = AdapterConnection.start({
+        adapterJar: ADAPTER_JAR,
+        compilerPath: joinEntries([rowDir(row), COMPILER_JAR]),
+        onLog: () => { },
+        onStderr: () => { }
+      });
+      try {
+        const probe = await adapter.probe(true);
+        assert.deepStrictEqual(
+          [probe.behaviour?.scanner, probe.behaviour?.parser, probe.behaviour?.recovery, probe.behaviour?.tab, probe.behaviour?.code],
+          [true, true, true, true, true],
+          `${row}: ${JSON.stringify(probe.behaviour?.details)}`
+        );
+        assert.strictEqual(milestoneOf(probe), row, `${row} is still capped by presence`);
+      } finally {
+        await adapter.shutdown().catch(() => { });
+      }
+    }
+  });
+
   test('a Tab-less directory reports + Parser and no more', async function () {
     // M3's exit criterion, measured rather than modelled.
     this.timeout(30000);

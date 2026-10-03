@@ -218,6 +218,8 @@ public final class Probe {
         result.put("infrastructure", infrastructure);
         result.put("libraries", libraries);
         result.put("tracing", tracing);
+        // Null on a shallow probe: every check runs the student's compiler.
+        result.put("behaviour", deepProbe == null ? null : deepProbe.behaviourChecks());
         result.put("warnings", warnings);
         return result;
     }

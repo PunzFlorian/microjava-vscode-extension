@@ -29,8 +29,10 @@
  * `npm run build:java`.
  *
  * 4: a parser that throws `Errors.PanicMode` is answered with `panicked`
- * rather than `crash`. A stale adapter would report every syntax error of a
- * student without error recovery as a compiler crash, so it is refused.
+ * rather than `crash`, and a deep probe answers `behaviour`. A stale adapter
+ * would report every syntax error of a student without error recovery as a
+ * compiler crash, and would leave every stub-holding student at the `code`
+ * row, so it is refused.
  */
 export const PROTOCOL_VERSION = 4;
 
@@ -124,7 +126,32 @@ export interface ProbeResult {
         /** Why a check failed, when one did. */
         detail?: string;
     };
+    /**
+     * What the student's compiler can *do*, one check per exercise - null on a
+     * shallow probe, since every check runs it.
+     *
+     * Presence alone says nothing on the course handout, which ships all four
+     * `ssw.mj.impl` classes as compilable stubs. Each check runs the compiler
+     * over a fixture of the adapter's own; `details` says why each failing one
+     * failed. `recovery` is a flag, not a milestone.
+     */
+    behaviour?: BehaviourChecks | null;
     warnings: string[];
+}
+
+export interface BehaviourChecks {
+    /** Scans a known-good program to `eof`, with no `none` token. */
+    scanner: boolean;
+    /** Parses it with no error, no throw, and a trace. */
+    parser: boolean;
+    /** Reports both of two syntax errors - the error-recovery exercise. */
+    recovery: boolean;
+    /** Puts its declarations in the symbol table and reports an undeclared name. */
+    tab: boolean;
+    /** Generates code for it: `Code.pc` and `Code.mainpc` moved. */
+    code: boolean;
+    /** Why each failing check failed, keyed by check. */
+    details: Partial<Record<'scanner' | 'parser' | 'recovery' | 'tab' | 'code', string>>;
 }
 
 /**

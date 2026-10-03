@@ -9,7 +9,27 @@
  * because `server.ts` cannot be imported by a test and the client cannot
  * import LSP types.
  *
+ * ## Presence caps the row, and behaviour decides it [revised 2026-10-03]
+ *
+ * The section below was right about the hand-cut fixtures it measured and
+ * wrong about real students. The course handout ships all four
+ * `ssw.mj.impl` classes as compilable *stubs* (the stub scanner returns `none`
+ * forever, the stub `Program()` is empty), so a week-one `target/classes`
+ * holds the same four classes as a finished one and presence put every student
+ * at `code`. And the stubs come first on the classpath, so the reference jar
+ * backfills nothing: behaviour *is* visible, exactly where presence is blind.
+ *
+ * So a deep probe now runs one check per exercise (`probe.behaviour`), and the
+ * row is the lower of the two ladders - presence, for the hand-cut rows where
+ * the jar answers for a deleted class, and behaviour, for the real handout
+ * where a stub answers for an unwritten one. Over the handout and five graded
+ * submissions each exercise passes exactly one more check than the one before,
+ * agreeing with the course's own JUnit suites (`src/tools/spikeBehaviour.ts`).
+ * A shallow probe, or an adapter too old to answer, leaves presence alone.
+ *
  * ## The row comes from class presence, and there is no second opinion
+ * [superseded 2026-10-03 for the real handout - kept, because the measurement
+ * still holds for a compiler with classes missing rather than stubbed]
  *
  * The signal is which of `ssw.mj.impl.{Scanner,Parser,Tab,Code}` are in the
  * student's *own* build output - `probe.classes`, which `Probe` scopes to the
@@ -83,6 +103,15 @@ export function atLeast(row: Milestone, required: Milestone): boolean {
  * is not a milestone, it is a half-deleted build directory.
  */
 export function milestoneOf(probe: ProbeResult): Milestone {
+    const byPresence = presenceRow(probe);
+    const byBehaviour = behaviourRow(probe);
+    return byBehaviour !== null && compareMilestones(byBehaviour, byPresence) < 0 ? byBehaviour : byPresence;
+}
+
+/**
+ * The row the student's classes would put them at if every one of them worked.
+ */
+function presenceRow(probe: ProbeResult): Milestone {
     let row: Milestone = 'nothing';
     for (const candidate of MILESTONES) {
         const className = MILESTONE_CLASS[candidate];
@@ -95,6 +124,49 @@ export function milestoneOf(probe: ProbeResult): Milestone {
         row = candidate;
     }
     return row;
+}
+
+/**
+ * The row the behaviour checks put the compiler at, or null without them.
+ *
+ * The same ladder as presence, walked the same way: the first failing check
+ * ends it. A `Tab` check that passes over a parser that does not cannot happen
+ * - it reads the table the parse built - and a code generator with no parser
+ * to drive it buys nothing.
+ */
+function behaviourRow(probe: ProbeResult): Milestone | null {
+    const checks = probe.behaviour;
+    if (!checks) {
+        return null;
+    }
+    let row: Milestone = 'nothing';
+    for (const candidate of MILESTONES) {
+        if (candidate === 'nothing') {
+            continue;
+        }
+        if (!checks[candidate]) {
+            break;
+        }
+        row = candidate;
+    }
+    return row;
+}
+
+/**
+ * The student's classes that are there but do not work yet.
+ *
+ * The real handout's stubs: present, so presence counts them, and failing their
+ * check, so the row stops below them. Not backfilled - the stub is first on the
+ * classpath and the reference behind it is never reached - and not missing.
+ * The student has a file to fill in, and this names it.
+ */
+export function unfinishedClasses(probe: ProbeResult): string[] {
+    const row = milestoneOf(probe);
+    const byPresence = presenceRow(probe);
+    return MILESTONES
+        .filter((candidate) => compareMilestones(candidate, row) > 0 && compareMilestones(candidate, byPresence) <= 0)
+        .map((candidate) => MILESTONE_CLASS[candidate])
+        .filter((className): className is string => className !== null);
 }
 
 /**
@@ -112,7 +184,9 @@ export function milestoneOf(probe: ProbeResult): Milestone {
  * primary entry holds all four.
  */
 export function backfilledClasses(probe: ProbeResult): string[] {
-    const row = milestoneOf(probe);
+    // Presence, not the row: a stub above the row is the student's own and
+    // shadows the jar, so nothing is being stood in for.
+    const row = presenceRow(probe);
     return MILESTONES
         .filter((candidate) => compareMilestones(candidate, row) > 0)
         .map((candidate) => MILESTONE_CLASS[candidate])
@@ -195,12 +269,21 @@ export interface Capabilities {
      * which without this reads as "the last analysis failed" forever.
      */
     missingInfrastructure: string[];
+    /** The student's classes above the row that are present but fail their check. */
+    unfinished: string[];
+    /**
+     * Whether the parser reports more than the first syntax error. Null
+     * without behaviour checks, and meaningless below the `parser` row.
+     */
+    recovers: boolean | null;
 }
 
 export function capabilitiesOf(probe: ProbeResult): Capabilities {
     return {
         row: milestoneOf(probe),
         backfilled: backfilledClasses(probe),
-        missingInfrastructure: missingEssentials(probe)
+        missingInfrastructure: missingEssentials(probe),
+        unfinished: unfinishedClasses(probe),
+        recovers: probe.behaviour ? probe.behaviour.recovery : null
     };
 }

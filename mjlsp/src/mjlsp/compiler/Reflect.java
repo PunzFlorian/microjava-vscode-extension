@@ -351,6 +351,28 @@ final class Reflect {
         invoke(parseMethod, parser);
     }
 
+    /**
+     * The code generator's {@code pc} and {@code mainpc}, after a parse.
+     *
+     * <p>Resolved per call rather than in the constructor, like nothing else
+     * here, because only the {@code code} behaviour check reads them: a
+     * student whose {@code Code} has no public {@code pc} should fail that one
+     * check, not lose every analysis. The handout's stub leaves them at 0 and
+     * -1; a code generator that ran over a program with a {@code main} moves
+     * both.
+     */
+    int[] codeCounters(Object parser) {
+        Object code = get(field(parser.getClass(), "code"), parser);
+        if (code == null) {
+            throw new CouplingException("the parser's code field is null after parsing", null);
+        }
+        Class<?> codeClass = code.getClass();
+        return new int[] {
+                (Integer) get(field(codeClass, "pc"), code),
+                (Integer) get(field(codeClass, "mainpc"), code),
+        };
+    }
+
     Object nextToken(Object scanner) {
         return invoke(nextMethod, scanner);
     }

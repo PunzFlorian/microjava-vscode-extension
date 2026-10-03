@@ -221,7 +221,9 @@ function startCompilerTier(options: AdapterInitOptions): void {
 
   const activeSupervisor = supervisor;
   compilerTier = new CompilerTier({
-    probe: (compilerPath) => activeSupervisor.probe(compilerPath),
+    // Deep: on the course handout only behaviour tells the rows apart.
+    // Once per load and per rebuild, never per keystroke.
+    probe: (compilerPath) => activeSupervisor.probe(compilerPath, true),
     analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
     // How a rebuild reaches the running JVM: the loader is dropped and the next
     // question re-reads the classes. Queued by the supervisor, which is a

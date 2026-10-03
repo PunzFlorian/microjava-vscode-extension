@@ -12,9 +12,11 @@ incompatible change to the shapes here.
 
 - **4** — `mj/analyze`: a parser that throws `Errors.PanicMode` - the course
   handout's own way of stopping at an error until the error-recovery exercise -
-  is answered with `panicked: true` instead of a `crash`. A stale adapter would
-  report every syntax error of a student without recovery as a compiler crash,
-  so the mismatch is refused.
+  is answered with `panicked: true` instead of a `crash`; and `mj/probe --deep`
+  answers `behaviour`, one check per exercise. A stale adapter would report
+  every syntax error of a student without recovery as a compiler crash, and
+  leave every student on the course handout at the `code` row, so the mismatch
+  is refused.
 - **3** — `mj/analyze`: a parser that throws is **answered** rather than
   rejected, carrying a new `crash` object; `symtab` became nullable as a
   consequence. A stale adapter still turns a crash into a `-32803`, which a new
@@ -155,6 +157,7 @@ is the default.
   "infrastructure": { "ssw.mj.TracingClassLoader": true, "ssw.mj.Recorder": true, "…": true },
   "libraries":      { "javassist": true, "gson": true },
   "tracing":        { "parserLoads": null, "traceNonEmpty": null },
+  "behaviour":      null,
   "warnings":       []
 }
 ```
@@ -217,6 +220,37 @@ what to look at. The two checks fail differently, which is why both exist:
 
 Checking only the first reports full tracing support on a parser that will never
 produce a tree.
+
+**`behaviour`** (protocol 4) is null on a shallow probe and, on a deep one, says
+which of the student's classes have been *started*:
+
+```jsonc
+"behaviour": {
+  "scanner": true, "parser": true, "recovery": false, "tab": false, "code": false,
+  "details": { "recovery": "threw ssw.mj.Errors$PanicMode",
+               "tab": "main did not reach the symbol table",
+               "code": "no code was generated for a program with a main (pc 0, mainpc -1)" }
+}
+```
+
+It exists because the course handout ships all four `ssw.mj.impl` classes as
+compilable stubs, so `classes` reports a week-one student as finished. The stubs
+shadow the reference jar, which makes their behaviour visible where presence is
+blind. Each check asks whether the class does anything at all - a stub fails at
+once, a half-written class is the one its author is debugging:
+
+| Check | Passes when | The handout's stub |
+|---|---|---|
+| `scanner` | a known-good program scans to `eof` with at least one token besides `none` | `none` at 1:1, forever |
+| `parser` | the smallest program parses without throwing and leaves a trace (errors allowed) | empty `Program()`, panics at 1:1 |
+| `tab` | `main` reaches the symbol table | `insert` returns `noObj` |
+| `code` | `Code.pc > 0` and `Code.mainpc >= 0` after that parse | 0 and -1 |
+| `recovery` | two syntax errors are both reported - a flag, not a milestone | panics on the first |
+
+`details` holds the reason for each failing check, a throwable as `threw
+<root cause>`. Each check is isolated, so one that throws costs only itself.
+The client takes the row as the lower of presence and the first failing check;
+see `src/adapter/capabilities.ts`.
 
 ### `mj/analyze`
 
