@@ -192,6 +192,55 @@ suite('compilerCandidates', () => {
     const candidates = compilerCandidates({ workspaceRoots: [WORKSPACE] });
     assert.deepStrictEqual(candidates, [mavenOutput(WORKSPACE), path.join(WORKSPACE, JAR_NAME)]);
   });
+
+  test('two projects as two workspace folders: the edited file picks its own', () => {
+    // Found by the acceptance run: the folders were searched before the walk
+    // up, so the first folder's `target/classes` answered for a file in the
+    // second, and the status bar never followed the editor.
+    const first = path.join(path.sep, 'work', 'projA');
+    const second = path.join(path.sep, 'work', 'projB');
+    const candidates = compilerCandidates({
+      workspaceRoots: [first, second],
+      activeFile: path.join(second, 'Test.mj'),
+      exists: candidate => candidate === path.join(first, 'pom.xml') || candidate === path.join(second, 'pom.xml')
+    });
+
+    assert.deepStrictEqual(candidates, [
+      mavenOutput(second),
+      mavenOutput(first),
+      path.join(second, JAR_NAME),
+      path.join(first, JAR_NAME)
+    ]);
+  });
+
+  test('the folder holding the edited file goes first even without a project marker', () => {
+    // IntelliJ's `out/production` is no marker, so the walk finds nothing and
+    // the folder order alone decides - including whose jar backs the classes.
+    const first = path.join(path.sep, 'work', 'projA');
+    const second = path.join(path.sep, 'work', 'projB');
+    const candidates = compilerCandidates({
+      workspaceRoots: [first, second],
+      activeFile: path.join(second, 'src', 'Test.mj')
+    });
+
+    assert.deepStrictEqual(candidates, [
+      mavenOutput(second),
+      mavenOutput(first),
+      path.join(second, JAR_NAME),
+      path.join(first, JAR_NAME)
+    ]);
+  });
+
+  test('a folder whose name prefixes another is not mistaken for it', () => {
+    const short = path.join(path.sep, 'work', 'proj');
+    const long = path.join(path.sep, 'work', 'projB');
+    const candidates = compilerCandidates({
+      workspaceRoots: [short, long],
+      activeFile: path.join(long, 'Test.mj')
+    });
+
+    assert.strictEqual(candidates[0], mavenOutput(long));
+  });
 });
 
 suite('compilerClasspath', () => {
