@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import { milestoneOf } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
-import { joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
+import { AnalyzeResult, joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 
 // out/test/unit/jvm/skeleton.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -64,8 +64,12 @@ const canRun = fs.existsSync(ADAPTER_JAR)
   && LIBS.length > 0
   && javaIsPresent();
 
-/** Deep-probes one state, and shuts the JVM down again. */
-async function deepProbe(state: string): Promise<ProbeResult> {
+const GOOD = 'program P { void main ( ) { } }';
+/** One syntax error, at 1:33: a second name where `;` belongs. */
+const BAD = 'program P { void main ( ) { int x x; } }';
+
+/** Runs `use` against one state's adapter, and shuts the JVM down again. */
+async function withState<T>(state: string, use: (adapter: AdapterConnection) => Promise<T>): Promise<T> {
   const adapter = AdapterConnection.start({
     adapterJar: ADAPTER_JAR,
     compilerPath: joinEntries([path.join(SKELETON_OUT, state), ...LIBS]),
@@ -73,10 +77,18 @@ async function deepProbe(state: string): Promise<ProbeResult> {
     onStderr: () => { }
   });
   try {
-    return await adapter.probe(true);
+    return await use(adapter);
   } finally {
     await adapter.shutdown().catch(() => { });
   }
+}
+
+function deepProbe(state: string): Promise<ProbeResult> {
+  return withState(state, adapter => adapter.probe(true));
+}
+
+function analyze(state: string, source: string): Promise<AnalyzeResult> {
+  return withState(state, adapter => adapter.analyze({ path: '/tmp/P.mj', source }));
 }
 
 suite('the course skeleton, week by week', () => {
@@ -121,5 +133,63 @@ suite('the course skeleton, week by week', () => {
       assert.strictEqual(probe.tracing.parserLoads, true, `${state} parser loads`);
       assert.strictEqual(probe.tracing.traceNonEmpty, PARSES[state], `${state} parses`);
     }
+  });
+});
+
+suite('the course skeleton, analysed', () => {
+
+  suiteSetup(function () {
+    if (!canRun) {
+      this.skip();
+    }
+  });
+
+  test('the stub parser panics, which is an answer and not a crash', async function () {
+    // `Errors.PanicMode` is how the handout's parser stops on an error until
+    // the recovery exercise. Reported as a crash it put a stack trace beside
+    // every syntax error of every student in the first three weeks.
+    this.timeout(20000);
+    const result = await analyze('week0', GOOD);
+
+    assert.strictEqual(result.crash, undefined);
+    assert.strictEqual(result.panicked, true);
+    assert.deepStrictEqual(result.errors.map(error => error.code), ['TOKEN_EXPECTED']);
+  });
+
+  test('a scanner that stops advancing is cut off at its first repeat', async function () {
+    // The stub returns `none` at 1:1 forever; collecting to the 200,000 cap
+    // cost 14.4 MB and up to 600 ms per keystroke.
+    this.timeout(20000);
+    const result = await analyze('week0', GOOD);
+
+    assert.deepStrictEqual(result.tokens.map(token => [token.kind, token.line, token.col]), [['none', 1, 1]]);
+  });
+
+  test('a parser without recovery panics on a syntax error, one with recovery does not', async function () {
+    // P-2 is the parser exercise, P-3 the error-recovery one.
+    if (!STATES.includes('P-2') || !STATES.includes('P-3')) {
+      this.skip();
+    }
+    this.timeout(40000);
+    const panicking = await analyze('P-2', BAD);
+    const recovering = await analyze('P-3', BAD);
+
+    for (const result of [panicking, recovering]) {
+      assert.strictEqual(result.crash, undefined);
+      assert.deepStrictEqual(result.errors.map(error => [error.line, error.col]), [[1, 33]]);
+    }
+    assert.strictEqual(panicking.panicked, true, 'P-2 stops at the error');
+    assert.strictEqual(recovering.panicked, undefined, 'P-3 recovers and parses on');
+  });
+
+  test('the instrumented classes are not written where the adapter was started', async function () {
+    // The handout's TracingClassLoader writes them to the JVM's working
+    // directory, which used to be inherited - the student's workspace folder.
+    this.timeout(20000);
+    const stray = path.join(process.cwd(), 'ssw');
+    const before = fs.existsSync(stray);
+    await analyze('week0', GOOD);
+
+    assert.strictEqual(fs.existsSync(stray), before, 'no ssw/ appears in the cwd');
   });
 });

@@ -31,7 +31,7 @@ import {
  * suite is about what the supervisor does when the process misbehaves.
  */
 
-type AnalyzeBehaviour = 'ok' | 'hang' | 'reject' | 'malformed' | 'unbalanced' | 'exit';
+type AnalyzeBehaviour = 'ok' | 'hang' | 'reject' | 'malformed' | 'unbalanced' | 'panicked' | 'exit';
 
 interface Behaviour {
   /** What the adapter claims to speak. A mismatch is fatal, not transient. */
@@ -119,6 +119,8 @@ class FakeAdapter implements AdapterHandle {
           return await Promise.resolve({ path: params.path } as unknown as AnalyzeResult);
         case 'unbalanced':
           return await Promise.resolve(analyzeResult(params.path, UNCLOSED));
+        case 'panicked':
+          return await Promise.resolve({ ...analyzeResult(params.path, UNCLOSED), panicked: true });
         case 'exit':
           this.die();
           return await new Promise<AnalyzeResult>(() => { /* the exit answers it */ });
@@ -429,6 +431,21 @@ suite('adapter supervisor, recycling and restarting', () => {
       events.some((event) => event.kind === 'recycled' && /unbalanced trace/.test(event.detail)),
       JSON.stringify(events)
     );
+    await fleetSupervisor.dispose();
+  });
+
+  test('a parser that panicked recycles nothing, though its trace is unbalanced', async () => {
+    // `Errors.PanicMode` is the handout's error path before the recovery
+    // exercise, so this is every keystroke with a syntax error in it. The
+    // handout keeps its state per Parser instance; a recycle would only cost
+    // a reload and a re-instrumentation each time.
+    const fleet = new FakeFleet([{ analyze: 'panicked' }]);
+    const fleetSupervisor = supervisor(fleet);
+
+    await fleetSupervisor.analyze('/a.jar', SOURCE);
+    await fleetSupervisor.analyze('/a.jar', SOURCE);
+
+    assert.strictEqual(fleet.started[0].recycles, 0);
     await fleetSupervisor.dispose();
   });
 
