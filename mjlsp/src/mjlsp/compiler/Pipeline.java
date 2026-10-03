@@ -3,9 +3,11 @@ package mjlsp.compiler;
 import mjlsp.Json;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runs one MicroJava compiler over a buffer and reports what it found.
@@ -34,6 +36,44 @@ public final class Pipeline {
      * parse produces a trace at all.
      */
     private static final String TRACING_FIXTURE = "program P { void main ( ) { } }";
+
+    /**
+     * What the scanner check scans: a constant, a global of each kind, a loop,
+     * an array and a {@code main}. Core syntax on purpose - the language
+     * changes a little every year, and a fixture leaning on this year's
+     * additions would fail a correct compiler next year.
+     */
+    private static final String SCANNER_PROGRAM = String.join("\n",
+            "program P",
+            "  final int MAX = 10;",
+            "  char c;",
+            "  int[] a;",
+            "{",
+            "  void main()",
+            "    int i;",
+            "  {",
+            "    a = new int[MAX];",
+            "    i = 0;",
+            "    while (i < MAX) { a[i] = i * 2; i++; }",
+            "    c = 'x';",
+            "    print(a[1]);",
+            "  }",
+            "}");
+
+    /** Two syntax errors three statements apart: one with recovery reports both. */
+    private static final String TWO_ERRORS = String.join("\n",
+            "program R",
+            "  int a;",
+            "{",
+            "  void main()",
+            "    int x;",
+            "  {",
+            "    x = 1 1;",
+            "    x = 2;",
+            "    x = 3;",
+            "    x = 4 4;",
+            "  }",
+            "}");
 
     private Reflect reflect;
 
@@ -209,6 +249,134 @@ public final class Pipeline {
             checks.put("detail", "parsing a known-good program threw " + Reflect.rootCause(t));
         }
         return checks;
+    }
+
+    /**
+     * Which of the student's classes have been started, one check per exercise.
+     *
+     * <p>Presence says nothing on the course's own handout, which ships all
+     * four {@code ssw.mj.impl} classes as compilable stubs - so a week-one
+     * {@code target/classes} holds the same classes as a finished one. These
+     * run them instead. Each asks whether the class does <em>anything</em>,
+     * not whether it is finished: a stub fails at once, while a parser that
+     * cannot do {@code while} loops yet is exactly the parser its author is
+     * debugging, and is what the editor should be running.
+     *
+     * <ul>
+     * <li>{@code scanner} - a known-good program scans to {@code eof} with at
+     * least one real token. The stub returns {@code none} at 1:1 forever.
+     * <li>{@code parser} - the smallest program parses without throwing and
+     * leaves a trace; errors are allowed. The stub's empty {@code Program()}
+     * panics at 1:1.
+     * <li>{@code tab} - {@code main} reaches the symbol table. The stub's
+     * {@code insert} returns {@code noObj}.
+     * <li>{@code code} - the code generator moved {@code pc} and
+     * {@code mainpc}. The stub leaves them at 0 and -1.
+     * <li>{@code recovery} - two syntax errors are both reported. A flag
+     * rather than a milestone: nothing in the editor is gated on it.
+     * </ul>
+     *
+     * <p>Measured over the handout and five graded submissions (spike
+     * {@code src/tools/spikeBehaviour.ts}): each exercise passes one more
+     * check than the one before. Each check is isolated, so one that throws
+     * costs only itself; {@code details} says why each failing one failed.
+     */
+    synchronized Map<String, Object> behaviourChecks() {
+        Map<String, Object> checks = new LinkedHashMap<>();
+        Map<String, Object> details = new LinkedHashMap<>();
+        Reflect mj;
+        try {
+            mj = reflect();
+        } catch (Reflect.CouplingException e) {
+            for (String check : List.of("scanner", "parser", "recovery", "tab", "code")) {
+                checks.put(check, false);
+            }
+            details.put("parser", e.getMessage());
+            checks.put("details", details);
+            return checks;
+        }
+
+        checks.put("scanner", check(details, "scanner", () -> {
+            List<Object> tokens = new Tokens(mj).scan(SCANNER_PROGRAM);
+            Set<Object> kinds = new HashSet<>();
+            for (Object token : tokens) {
+                kinds.add(((Map<?, ?>) token).get("kind"));
+            }
+            if (!kinds.contains("eof")) {
+                return "scanning a known-good program never reached eof";
+            }
+            kinds.remove("eof");
+            kinds.remove("none");
+            return kinds.isEmpty() ? "scanning a known-good program produced no token but none and eof" : null;
+        }));
+
+        Object[] parsed = new Object[1];
+        checks.put("parser", check(details, "parser", () -> {
+            Object parser = mj.newParser(mj.newScanner(TRACING_FIXTURE));
+            mj.parse(parser);
+            if (mj.trace(mj.recorder()).isEmpty()) {
+                return "parsing the smallest program left no trace";
+            }
+            parsed[0] = parser;
+            return null;
+        }));
+
+        checks.put("recovery", check(details, "recovery", () -> {
+            Object scanner = mj.newScanner(TWO_ERRORS);
+            mj.parse(mj.newParser(scanner));
+            int errors = mj.errorCount(mj.errorsOf(scanner));
+            return errors >= 2 ? null : "a program with two syntax errors reported " + errors;
+        }));
+
+        checks.put("tab", check(details, "tab", () -> {
+            if (parsed[0] == null) {
+                return "needs the parser check to pass";
+            }
+            Object program = new Symtab(mj).collect(parsed[0]).get("program");
+            if (program instanceof Map<?, ?> json && json.get("members") instanceof List<?> members) {
+                for (Object member : members) {
+                    if ("main".equals(((Map<?, ?>) member).get("name"))) {
+                        return null;
+                    }
+                }
+            }
+            return "main did not reach the symbol table";
+        }));
+
+        checks.put("code", check(details, "code", () -> {
+            if (parsed[0] == null) {
+                return "needs the parser check to pass";
+            }
+            int[] counters = mj.codeCounters(parsed[0]);
+            return counters[0] > 0 && counters[1] >= 0 ? null
+                    : "no code was generated for a program with a main (pc " + counters[0]
+                            + ", mainpc " + counters[1] + ")";
+        }));
+
+        checks.put("details", details);
+        return checks;
+    }
+
+    /**
+     * Runs one behaviour check. It passes when it returns null, and fails with
+     * the reason it returns - or with what it threw, which for a student's
+     * compiler before the error-recovery exercise is {@code PanicMode}.
+     */
+    private static boolean check(Map<String, Object> details, String name, Check check) {
+        String failure;
+        try {
+            failure = check.run();
+        } catch (Throwable t) {
+            failure = "threw " + Reflect.rootCause(t);
+        }
+        if (failure != null) {
+            details.put(name, failure);
+        }
+        return failure == null;
+    }
+
+    private interface Check {
+        String run();
     }
 
     private static double millis(long nanos) {

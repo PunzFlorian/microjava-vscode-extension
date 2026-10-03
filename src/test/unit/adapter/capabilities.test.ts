@@ -4,13 +4,14 @@ import {
   atLeast,
   backfilledClasses,
   capabilitiesOf,
+  compareMilestones,
   milestoneLabel,
   milestoneOf,
   MILESTONES,
   requires,
   supports
 } from '../../../adapter/capabilities';
-import { missingEssentials, PROTOCOL_VERSION, ProbeResult } from '../../../adapter/protocol';
+import { BehaviourChecks, missingEssentials, PROTOCOL_VERSION, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
 
 /** The four classes the student writes, keyed as the probe reports them. */
@@ -177,5 +178,79 @@ suite('milestone capabilities', () => {
     assert.deepStrictEqual(MILESTONES.map(milestoneLabel), [
       'no compiler classes', 'Scanner', '+ Parser', '+ Tab', '+ Code'
     ]);
+  });
+});
+
+/** Behaviour checks passing up to and including `row`, as a deep probe reports them. */
+function behaviourUpTo(row: Milestone, recovery = compareMilestones(row, 'parser') >= 0): BehaviourChecks {
+  const passes = (check: Milestone) => compareMilestones(row, check) >= 0;
+  return {
+    scanner: passes('scanner'),
+    parser: passes('parser'),
+    recovery,
+    tab: passes('tab'),
+    code: passes('code'),
+    details: {}
+  };
+}
+
+function withBehaviour(probe: ProbeResult, behaviour: BehaviourChecks | null): ProbeResult {
+  return { ...probe, behaviour };
+}
+
+suite('milestone capabilities, with behaviour', () => {
+
+  test('on the course handout, all four classes are present and behaviour decides', () => {
+    // The stubs: every class present from week one.
+    const all = ROW_CLASSES.code;
+    for (const row of MILESTONES) {
+      assert.strictEqual(milestoneOf(withBehaviour(probeOf(all), behaviourUpTo(row))), row, `row ${row}`);
+    }
+  });
+
+  test('presence still caps the row where the reference jar answers for a deleted class', () => {
+    // The hand-cut milestones/ rows: the jar behind them passes every check.
+    for (const row of MILESTONES) {
+      assert.strictEqual(milestoneOf(withBehaviour(probeOf(ROW_CLASSES[row]), behaviourUpTo('code'))), row, `row ${row}`);
+    }
+  });
+
+  test('without behaviour checks, presence alone decides, as before', () => {
+    assert.strictEqual(milestoneOf(withBehaviour(probeOf(ROW_CLASSES.code), null)), 'code');
+    assert.strictEqual(milestoneOf(probeOf(ROW_CLASSES.code)), 'code');
+  });
+
+  test('the first failing check ends the ladder', () => {
+    // A tab check cannot really pass over a failing parser - it reads the
+    // table the parse built - but the ladder must not depend on that.
+    const behaviour = { ...behaviourUpTo('code'), parser: false };
+    assert.strictEqual(milestoneOf(withBehaviour(probeOf(ROW_CLASSES.code), behaviour)), 'scanner');
+  });
+
+  test('a present class that fails its check is unfinished, not backfilled', () => {
+    const capabilities = capabilitiesOf(withBehaviour(probeOf(ROW_CLASSES.code), behaviourUpTo('scanner')));
+
+    assert.strictEqual(capabilities.row, 'scanner');
+    assert.deepStrictEqual(capabilities.unfinished, [IMPL.parser, IMPL.tab, IMPL.code]);
+    assert.deepStrictEqual(capabilities.backfilled, [], 'the stub shadows the jar, so it stands in for nothing');
+  });
+
+  test('a deleted class is backfilled, not unfinished', () => {
+    const capabilities = capabilitiesOf(withBehaviour(probeOf(ROW_CLASSES.tab), behaviourUpTo('code')));
+
+    assert.strictEqual(capabilities.row, 'tab');
+    assert.deepStrictEqual(capabilities.unfinished, []);
+    assert.deepStrictEqual(capabilities.backfilled, [IMPL.code]);
+  });
+
+  test('recovery is a flag beside the row, never a row of its own', () => {
+    const without = capabilitiesOf(withBehaviour(probeOf(ROW_CLASSES.code), behaviourUpTo('parser', false)));
+    const withRecovery = capabilitiesOf(withBehaviour(probeOf(ROW_CLASSES.code), behaviourUpTo('parser', true)));
+
+    assert.strictEqual(without.row, 'parser');
+    assert.strictEqual(withRecovery.row, 'parser');
+    assert.strictEqual(without.recovers, false);
+    assert.strictEqual(withRecovery.recovers, true);
+    assert.strictEqual(capabilitiesOf(probeOf(ROW_CLASSES.code)).recovers, null, 'unknown without checks');
   });
 });

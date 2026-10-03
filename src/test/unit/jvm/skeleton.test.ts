@@ -3,9 +3,10 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { milestoneOf } from '../../../adapter/capabilities';
+import { capabilitiesOf } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
 import { AnalyzeResult, joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
+import { Milestone } from '../../../shared/tier';
 
 // out/test/unit/jvm/skeleton.test.js -> the repository root.
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -49,6 +50,14 @@ const PARSES: Record<string, boolean> = {
   'P-4': true,
   'P-5': true,
   'P-6': true
+};
+
+/** The row and recovery flag each state has earned, measured in the M3 spike. */
+const ROW: Record<string, Milestone> = {
+  'week0': 'nothing', 'P-1': 'scanner', 'P-2': 'parser', 'P-3': 'parser', 'P-4': 'tab', 'P-5': 'code', 'P-6': 'code'
+};
+const RECOVERS: Record<string, boolean> = {
+  'week0': false, 'P-1': false, 'P-2': false, 'P-3': true, 'P-4': true, 'P-5': true, 'P-6': true
 };
 
 const STATES = Object.keys(PARSES).filter(state => fs.existsSync(path.join(SKELETON_OUT, state)));
@@ -117,12 +126,25 @@ suite('the course skeleton, week by week', () => {
     }
   });
 
-  test('presence reads every state as the full compiler', () => {
-    // The finding that put 0.4.0 on hold. Phase 2b's behavioural rows are
-    // meant to turn this test red - change it then, deliberately.
+  test('behaviour puts each state at the exercise it has finished', () => {
+    // Was "presence reads every state as the full compiler" - the finding
+    // that put 0.4.0 on hold. Presence still says `code` everywhere; the row
+    // no longer listens to it alone.
     for (const [state, probe] of probes) {
-      assert.strictEqual(milestoneOf(probe), 'code', state);
+      const capabilities = capabilitiesOf(probe);
+      assert.strictEqual(capabilities.row, ROW[state], `${state} row`);
+      assert.strictEqual(capabilities.recovers, RECOVERS[state], `${state} recovery`);
+      assert.deepStrictEqual(capabilities.backfilled, [], `${state}: the stubs shadow the jar`);
     }
+  });
+
+  test('the stubs above the row are named as unfinished', () => {
+    const week0 = probes.get('week0');
+    assert.ok(week0);
+    assert.deepStrictEqual(capabilitiesOf(week0).unfinished,
+      ['ssw.mj.impl.Scanner', 'ssw.mj.impl.Parser', 'ssw.mj.impl.Tab', 'ssw.mj.impl.Code']);
+    assert.match(week0.behaviour?.details.scanner ?? '', /none token|eof/);
+    assert.match(week0.behaviour?.details.parser ?? '', /PanicMode/);
   });
 
   test('the deep probe already tells a stub parser from a written one', () => {

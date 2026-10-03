@@ -24,12 +24,12 @@ jobs:
       # suite that silently stops running would otherwise still be green.
       # Change these numbers deliberately, in the same commit as the tests.
       #
-      # `build:milestones` exits 0 without the jar too, so the nine tests in
+      # `build:milestones` exits 0 without the jar too, so the eleven tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared. Likewise `build:skeleton` without the
-      # course handout, and the seven tests in `jvm/skeleton.test.ts`.
-      EXPECTED_PASSING: 263
-      EXPECTED_PENDING: 57
+      # course handout, and the eight tests in `jvm/skeleton.test.ts`.
+      EXPECTED_PASSING: 270
+      EXPECTED_PENDING: 59
       EXPECTED_JAVA_CHECKS: 72
       # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -
       # so unlike the two suites below it must *run* on a bare runner. Asserted

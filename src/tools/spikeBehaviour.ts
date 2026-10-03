@@ -45,6 +45,13 @@
  * - Pass/fail is enough per class: only Recover is ever partial (P-2, 5/13),
  *   and the recovery check already calls that a fail.
  *
+ * What M4 shipped is deliberately weaker than these checks: they ask whether
+ * an exercise is *finished*, the adapter asks whether a class has been
+ * *started* (`Pipeline.behaviourChecks`). A half-written parser is the one its
+ * author is debugging, and the stub test compiler - which parses nothing
+ * correctly - showed that the finished-test would rule it out. The stubs fail
+ * both, so the staircase is the same.
+ *
  * Run: `npm run compile && node out/tools/spikeBehaviour.js`
  */
 import { spawnSync } from 'node:child_process';
