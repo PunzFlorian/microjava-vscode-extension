@@ -26,9 +26,10 @@ jobs:
       #
       # `build:milestones` exits 0 without the jar too, so the nine tests in
       # `jvm/milestones.test.ts` are part of the pending count rather than a
-      # suite that quietly disappeared.
+      # suite that quietly disappeared. Likewise `build:skeleton` without the
+      # course handout, and the three tests in `jvm/skeleton.test.ts`.
       EXPECTED_PASSING: 261
-      EXPECTED_PENDING: 50
+      EXPECTED_PENDING: 53
       EXPECTED_JAVA_CHECKS: 72
       # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -
       # so unlike the two suites below it must *run* on a bare runner. Asserted
@@ -62,7 +63,8 @@ jobs:
         run: npm run lint
 
       # `pretest` re-runs compile + lint and then builds the Java side and the
-      # stub compiler. The stub build is a no-op without MicroJava.jar.
+      # stub compiler. The stub build is a no-op without MicroJava.jar, the
+      # skeleton build without the gitignored course handout.
       - name: Unit tests
         run: |
           set -o pipefail
