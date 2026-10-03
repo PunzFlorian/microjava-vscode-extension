@@ -71,3 +71,6 @@ mjlsp/stub-compiler.jar
 # One class directory per course milestone, cut from MicroJava.jar by
 # npm run build:milestones
 mjlsp/milestones/
+
+# Acceptance harness output
+tools/acceptance/results/

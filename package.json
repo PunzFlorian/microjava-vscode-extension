@@ -81,7 +81,8 @@
     "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp mjlsp/out mjlsp.compiler.CrashSelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest && npm run build:stub && java -cp \"mjlsp/out:mjlsp/stub/out:MicroJava.jar\" mjlsp.compiler.ClasspathOrderSelfTest",
     "build:stub": "node mjlsp/build-stub.mjs",
     "record:goldens": "npm run compile && node out/tools/recordGoldens.js",
-    "build:milestones": "node mjlsp/build-milestones.mjs"
+    "build:milestones": "node mjlsp/build-milestones.mjs",
+    "test:acceptance": "node tools/acceptance/run.js"
   },
   "dependencies": {
     "antlr4ts": "^0.5.0-alpha.4",
