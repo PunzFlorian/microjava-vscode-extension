@@ -402,6 +402,22 @@ connection.languages.diagnostics.on(async (params) => {
   } satisfies DocumentDiagnosticReport;
 });
 
+/**
+ * The tier as it stands once the client can hear it.
+ *
+ * `onInitialize` already set the compiler, and the tier published then - but
+ * a notification sent before the initialize response never reaches the
+ * client. With a compiler that goes unnoticed, because the probe publishes
+ * again when it answers. With none, nothing else ever changes, the client's
+ * own `compilerPath` notification repeats the same answer, `publish` drops it
+ * as unchanged, and the status bar item never appears.
+ */
+connection.onInitialized(() => {
+  if (compilerTier) {
+    void connection.sendNotification(TIER_NOTIFICATION, compilerTier.tierState);
+  }
+});
+
 connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPathNotification) => {
   useCompiler(notification);
   // The tier may have changed, and with it who is allowed to answer.

@@ -50,8 +50,9 @@ export interface CompilerPathOptions {
  *
  * Whether the `.mj` files live inside the student's Maven project is not
  * something this extension gets to decide, so it does not ask: it looks under
- * every workspace folder *and* walks up from the file being edited. First hit
- * wins, and nothing found means the ANTLR tier, exactly as before.
+ * every workspace folder *and* walks up from the file being edited, the walk
+ * first. First hit wins, and nothing found means the ANTLR tier, exactly as
+ * before.
  */
 export function compilerCandidates(options: CompilerPathOptions): string[] {
   const {
@@ -81,17 +82,20 @@ export function compilerCandidates(options: CompilerPathOptions): string[] {
     }
   }
 
-  for (const root of workspaceRoots) {
-    candidates.push(...buildOutputs(root, readDirectory));
-  }
-
-  // The file being edited need not be inside any workspace folder, and the
-  // project need not be a workspace folder either.
+  // The project holding the file being edited comes before every workspace
+  // folder. It need not be inside one, or be one - and when the window holds
+  // two student projects as two folders, searching the folders first would
+  // answer the second project's file with the first project's compiler.
   for (const root of projectRootsAbove(activeFile, workspaceRoots, exists)) {
     candidates.push(...buildOutputs(root, readDirectory));
   }
 
-  for (const root of workspaceRoots) {
+  const roots = activeRootFirst(workspaceRoots, activeFile);
+  for (const root of roots) {
+    candidates.push(...buildOutputs(root, readDirectory));
+  }
+
+  for (const root of roots) {
     candidates.push(path.join(root, JAR_NAME));
   }
 
@@ -114,6 +118,19 @@ function buildOutputs(root: string, readDirectory: (directory: string) => readon
   }
 
   return outputs;
+}
+
+/**
+ * The workspace folders, with the one holding the edited file moved to the
+ * front. A folder can be a project without carrying a marker - an IntelliJ
+ * `out/production` has none - and its jar should back its own classes rather
+ * than another folder's.
+ */
+function activeRootFirst(workspaceRoots: readonly string[], activeFile: string | undefined): string[] {
+  const holding = activeFile
+    ? workspaceRoots.find(root => activeFile.startsWith(root.endsWith(path.sep) ? root : root + path.sep))
+    : undefined;
+  return holding ? [holding, ...workspaceRoots.filter(root => root !== holding)] : [...workspaceRoots];
 }
 
 /**
