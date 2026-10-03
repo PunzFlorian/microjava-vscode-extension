@@ -8,6 +8,9 @@ lib/
 *.js
 *.js.map
 *.d.ts
+# The acceptance harness is hand-written JavaScript, not build output.
+!tools/acceptance/run.js
+!tools/acceptance/suite/*.js
 
 # Build tools
 coverage/
