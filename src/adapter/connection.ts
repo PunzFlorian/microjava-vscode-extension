@@ -1,4 +1,6 @@
 import * as cp from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import {
     createMessageConnection,
@@ -55,7 +57,11 @@ export class AdapterConnection {
     private readonly connection: MessageConnection;
     private exited = false;
 
-    private constructor(child: cp.ChildProcessWithoutNullStreams, connection: MessageConnection) {
+    private constructor(
+        child: cp.ChildProcessWithoutNullStreams,
+        connection: MessageConnection,
+        readonly workingDirectory: string,
+    ) {
         this.child = child;
         this.connection = connection;
     }
@@ -65,17 +71,32 @@ export class AdapterConnection {
         // directory of class files that only runs with the reference jar
         // behind it - so this concatenation puts the adapter first and the
         // compiler's own entries after it, in the order they were resolved.
-        const classpath = [options.adapterJar, options.compilerPath].join(path.delimiter);
+        //
+        // Every entry is made absolute here because the JVM does not run where
+        // this process does - see `scratch` below.
+        const compilerPath = options.compilerPath.split(path.delimiter)
+            .map(entry => entry === '' ? entry : path.resolve(entry))
+            .join(path.delimiter);
+        const classpath = [path.resolve(options.adapterJar), compilerPath].join(path.delimiter);
         const args = [
             ...(options.jvmArgs ?? []),
             '-cp',
             classpath,
             'mjlsp.Main',
             '--compiler',
-            options.compilerPath,
+            compilerPath,
         ];
 
+        // The course handout's `TracingClassLoader` calls javassist's
+        // `debugWriteFile()` on every class it instruments, which writes
+        // `ssw/mj/...class` into the JVM's working directory. Inherited, that
+        // is the language server's - the student's workspace folder - so each
+        // JVM gets a directory of its own, removed when it exits.
+        const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mjlsp-'));
+        const removeScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
+
         const child = cp.spawn(options.javaExecutable ?? 'java', args, {
+            cwd: scratch,
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: true,
         }) as cp.ChildProcessWithoutNullStreams;
@@ -85,7 +106,7 @@ export class AdapterConnection {
             new StreamMessageWriter(child.stdin),
         );
 
-        const adapter = new AdapterConnection(child, connection);
+        const adapter = new AdapterConnection(child, connection, scratch);
 
         if (options.onLog) {
             connection.onNotification(AdapterNotification.log, options.onLog);
@@ -99,12 +120,14 @@ export class AdapterConnection {
         }
         child.on('exit', (code, signal) => {
             adapter.exited = true;
+            removeScratch();
             options.onExit?.(code, signal);
         });
         // A missing `java` arrives here rather than as a failed request, so it
         // has to be reported even when nobody asked for stderr.
         child.on('error', (error) => {
             adapter.exited = true;
+            removeScratch();
             options.onStderr?.(`failed to start ${options.javaExecutable ?? 'java'}: ${error.message}\n`);
         });
 

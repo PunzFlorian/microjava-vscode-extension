@@ -22,6 +22,11 @@ final class Tokens {
     /**
      * A student's scanner that never returns {@code eof} would otherwise hang
      * the request. The largest course fixture is a few thousand tokens.
+     *
+     * <p>A backstop only: the usual way a scanner fails to reach {@code eof}
+     * is by not moving at all - the skeleton's stub returns {@code none} at
+     * 1:1 forever - and that is cut off at the first repeat, below. Running to
+     * this cap cost 14.4 MB and up to 600 ms per analysis.
      */
     private static final int MAX_TOKENS = 200_000;
 
@@ -34,13 +39,24 @@ final class Tokens {
     List<Object> scan(String source) {
         Object scanner = reflect.newScanner(source);
         List<Object> tokens = new ArrayList<>();
+        Map<String, Object> previous = null;
         for (int i = 0; i < MAX_TOKENS; i++) {
             Object token = reflect.nextToken(scanner);
             if (token == null) {
                 break;
             }
             String kind = reflect.tokenKindName(token);
-            tokens.add(describe(token, kind));
+            Map<String, Object> described = describe(token, kind);
+            // Two tokens never share a start, so the same kind at the same
+            // position again means the scanner has stopped advancing, and
+            // every further call would answer the same.
+            if (previous != null && kind.equals(previous.get("kind"))
+                    && described.get("line").equals(previous.get("line"))
+                    && described.get("col").equals(previous.get("col"))) {
+                break;
+            }
+            tokens.add(described);
+            previous = described;
             if ("eof".equals(kind)) {
                 break;
             }

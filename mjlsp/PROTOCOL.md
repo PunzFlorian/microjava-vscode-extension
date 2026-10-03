@@ -6,10 +6,15 @@ today; a stdio LSP server and an agent-facing MCP skin are meant to be further
 clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
-Protocol version: **3**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
+Protocol version: **4**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
 `src/adapter/protocol.ts`, and returned by `mj/probe`. Bump it on any
 incompatible change to the shapes here.
 
+- **4** — `mj/analyze`: a parser that throws `Errors.PanicMode` - the course
+  handout's own way of stopping at an error until the error-recovery exercise -
+  is answered with `panicked: true` instead of a `crash`. A stale adapter would
+  report every syntax error of a student without recovery as a compiler crash,
+  so the mismatch is refused.
 - **3** — `mj/analyze`: a parser that throws is **answered** rather than
   rejected, carrying a new `crash` object; `symtab` became nullable as a
   consequence. A stale adapter still turns a crash into a `-32803`, which a new
@@ -60,6 +65,14 @@ one or more entries, each a jar or a directory of `.class` files: a student's
 template and libraries their build output lacks. It appears twice on purpose:
 on the classpath so the JVM can load it, and as an argument so the adapter can
 describe and verify each entry.
+
+**The working directory is the client's to choose, and must be a scratch
+directory.** The handout's `TracingClassLoader` calls javassist's
+`debugWriteFile()` on every class it instruments, writing `ssw/mj/...class`
+into the JVM's working directory; inherited, that is the student's workspace
+folder. `AdapterConnection` gives each JVM a fresh directory under the system
+temp folder, removes it on exit, and resolves every classpath entry to an
+absolute path first so nothing depended on the old one.
 
 **One process serves exactly one compiler.** This is a constraint, not a
 simplification. javassist's `ClassPool.getDefault()` is a static singleton and
@@ -271,8 +284,13 @@ analysis *found*:
 }
 ```
 
-The field is **absent** on every ordinary analysis. Why a result rather than a
-`-32803`:
+The field is **absent** on every ordinary analysis, and on a parse that
+**panicked**: `Errors.PanicMode` is not a crash but the handout's parser working
+as designed before the error-recovery exercise - it reports the error, then
+throws to abandon the parse. That answer carries `"panicked": true` instead; the
+error is in `errors`, and `trace` is unbalanced exactly as after a crash (the
+client does not recycle the loader for it - see Supervision). Matched by class
+name on the root cause. Why a result rather than a `-32803`:
 
 - **Only this side can read the trace.** The exception escapes `parse()`, and
   the recorder is reachable only from inside the pipeline that ran it. An RPC
@@ -465,6 +483,7 @@ behaviour above only makes sense paired with it.
 | `mj/status` `deadline-exceeded` | surface it, kill nothing | the hard timer is already running; acting on both kills on two clocks |
 | the process exits unasked (any code) | fail the in-flight request, replace the process | a clean exit at the wrong moment is still a process that has to be replaced |
 | an unbalanced trace | keep the result, `mj/recycle` before the next request | the damage is to what comes *next*, not to the analysis in hand |
+| an unbalanced trace with `panicked` | keep the result, recycle nothing | the handout keeps `Tab` and `Code` per `Parser` instance, so a panic leaves nothing behind; recycling would reload the compiler on every keystroke with a syntax error |
 | an answer the client cannot read | fail the request, replace the process | a desynchronised stream has no position to resynchronise from |
 | `adapter.protocol` ≠ the client's | refuse this compiler outright | a stale jar says the same thing on every restart; restarts are for transient faults |
 | `-32803` | hand it to the caller | see above - the adapter is fine |

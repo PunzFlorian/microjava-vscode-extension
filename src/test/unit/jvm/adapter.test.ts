@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as cp from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 import { AdapterConnection } from '../../../adapter/connection';
@@ -138,6 +139,31 @@ suite('mjlsp adapter', () => {
 });
 
 suite('mjlsp adapter, misconfigured', () => {
+
+  test('the JVM runs in a scratch directory of its own, removed when it exits', async function () {
+    // The handout's TracingClassLoader writes every class it instruments into
+    // the working directory, which would otherwise be the student's workspace
+    // folder. Needs no compiler, so it runs wherever the adapter is built.
+    if (!fs.existsSync(ADAPTER_JAR) || !javaIsPresent()) {
+      this.skip();
+    }
+    this.timeout(20000);
+
+    const adapter = AdapterConnection.start({
+      adapterJar: ADAPTER_JAR,
+      compilerPath: path.join(REPO_ROOT, 'NoSuchCompiler.jar')
+    });
+    const scratch = adapter.workingDirectory;
+    try {
+      await adapter.probe();
+      assert.notStrictEqual(scratch, process.cwd());
+      assert.strictEqual(path.dirname(scratch), os.tmpdir());
+      assert.ok(fs.statSync(scratch).isDirectory(), 'it exists while the JVM runs');
+    } finally {
+      await adapter.shutdown();
+    }
+    assert.strictEqual(fs.existsSync(scratch), false, 'and is gone once it has exited');
+  });
 
   test('a compiler path that does not exist is reported, not thrown', async function () {
     if (!canRun) {

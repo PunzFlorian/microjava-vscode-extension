@@ -69,6 +69,10 @@ public final class Pipeline {
         // recorder trace that says which rule it was in - is still here to be
         // collected, and a `-32803` would throw all of it away. See {@link
         // Crash}.
+        //
+        // One throwable is not a crash: `Errors.PanicMode`, which a parser
+        // without error recovery throws on purpose after reporting the error.
+        // It is answered as `panicked`, and its error is in `errors` already.
         Throwable crash = null;
         try {
             mj.parse(parser);
@@ -87,6 +91,7 @@ public final class Pipeline {
         // the parser returned cleanly is an adapter defect and has to surface
         // as one rather than be swallowed into an empty field.
         boolean crashed = crash != null;
+        boolean panicked = crashed && Reflect.isPanicMode(crash);
 
         // Read once and shared by the two fields below. Reading it per field
         // would let them disagree on the crash path - each guard fails on its
@@ -118,7 +123,9 @@ public final class Pipeline {
                 () -> new Json.Raw(mj.traceJson(mj.trace(mj.recorder()))), new Json.Raw("[]")));
         result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
         result.put("messageWarnings", new ArrayList<>(messages.warnings()));
-        if (crashed) {
+        if (panicked) {
+            result.put("panicked", true);
+        } else if (crashed) {
             result.put("crash", Crash.describe(crash));
         }
 

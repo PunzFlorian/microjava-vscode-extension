@@ -27,8 +27,12 @@
  * for is a student actively debugging a compiler that crashes, and degrading
  * silently in exactly that case is worse than refusing and saying
  * `npm run build:java`.
+ *
+ * 4: a parser that throws `Errors.PanicMode` is answered with `panicked`
+ * rather than `crash`. A stale adapter would report every syntax error of a
+ * student without error recovery as a compiler crash, so it is refused.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Requests the adapter answers. */
 export const AdapterMethod = {
@@ -333,6 +337,14 @@ export interface AnalyzeResult {
      * which is the signal, not the damage.
      */
     crash?: CompilerCrash;
+    /**
+     * The parser abandoned the parse by throwing `Errors.PanicMode` - the
+     * handout's own error path until the error-recovery exercise, not a crash.
+     *
+     * Absent otherwise. The error it stopped on is in `errors`; `trace` is
+     * unbalanced exactly as after a crash, and `symtab` may be null.
+     */
+    panicked?: true;
     timings: { parseMs: number; totalMs: number };
 }
 

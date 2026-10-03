@@ -576,6 +576,14 @@ class CompilerHost {
      * otherwise inherit the mess.
      */
     private noteTraceHealth(result: AnalyzeResult): void {
+        // A parser that panicked unwound through its rules too, but by design:
+        // the handout keeps `Tab` and `Code` per `Parser` instance and its
+        // statics are constants, so the next parse starts clean. Recycling
+        // here would reload and re-instrument the compiler on every keystroke
+        // of every student before the error-recovery exercise.
+        if (result.panicked) {
+            return;
+        }
         const tree = buildTraceTree(result.trace);
         if (tree.balanced) {
             return;

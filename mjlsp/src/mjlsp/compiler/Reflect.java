@@ -43,6 +43,7 @@ final class Reflect {
     private static final String RECORDER = "ssw.mj.Recorder";
     private static final String ERRORS = "ssw.mj.Errors";
     private static final String MESSAGE = "ssw.mj.Errors$Message";
+    private static final String PANIC_MODE = "ssw.mj.Errors$PanicMode";
     private static final String SCANNER = "ssw.mj.impl.Scanner";
     private static final String PARSER = "ssw.mj.impl.Parser";
     private static final String TOKEN = "ssw.mj.scanner.Token";
@@ -319,6 +320,20 @@ final class Reflect {
             cause = cause.getCause();
         }
         return cause;
+    }
+
+    /**
+     * Whether the parser stopped by panicking, the handout's own error path.
+     *
+     * <p>Until the error-recovery exercise, the skeleton's {@code
+     * Parser.error()} records the error and then throws {@code
+     * Errors.PanicMode} to abandon the parse. That is the parser working as
+     * designed, not crashing: the error it stopped on is already in {@code
+     * Errors}. Matched by name, because the class lives in the student's
+     * loader, not this one.
+     */
+    static boolean isPanicMode(Throwable t) {
+        return PANIC_MODE.equals(rootCauseOf(t).getClass().getName());
     }
 
     // --- Driving the compiler ----------------------------------------------
