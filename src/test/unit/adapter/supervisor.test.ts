@@ -506,6 +506,40 @@ suite('adapter supervisor, recycling and restarting', () => {
 
 suite('adapter supervisor, giving up', () => {
 
+  test('a java that cannot be started is given up on at once, not after a hard deadline', async () => {
+    // What Node does for a missing `java`: no throw, a pid of undefined, and
+    // an `error` event on the next tick - and possibly no `exit` ever. Before
+    // this was handled it read as a handshake that hangs, which cost a hard
+    // deadline per restart before the tier could fall back.
+    let started = 0;
+    const neverStarts: StartAdapter = (options) => {
+      started += 1;
+      setImmediate(() => options.onSpawnError?.(new Error('spawn /no/java ENOENT')));
+      const pending = () => new Promise<never>(() => undefined);
+      return {
+        hasExited: false,
+        probe: pending,
+        analyze: pending,
+        recycle: pending,
+        shutdown: async () => undefined,
+        kill: () => undefined
+      };
+    };
+    const fleetSupervisor = new AdapterSupervisor({
+      adapterJar: '/fake/mjlsp.jar',
+      startAdapter: neverStarts,
+      javaExecutable: '/no/java',
+      requestTimeoutMs: 60_000
+    });
+
+    await assert.rejects(
+      () => fleetSupervisor.analyze('/a.jar', SOURCE),
+      (error: Error) => error instanceof AdapterUnavailableError && /could not start \/no\/java/.test(error.message)
+    );
+    assert.strictEqual(started, 1, 'no restart: the next spawn finds the same missing java');
+    await fleetSupervisor.dispose();
+  });
+
   test('a protocol mismatch is fatal for that compiler, not a restart loop', async () => {
     // A version mismatch is a stale mjlsp.jar or a stale extension. Restarting
     // reproduces it exactly, so the host refuses instead of thrashing.

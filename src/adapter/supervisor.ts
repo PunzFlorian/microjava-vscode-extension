@@ -437,6 +437,7 @@ class CompilerHost {
                     }
                 },
                 onExit: (code, signal) => this.onExit(generation, code, signal),
+                onSpawnError: (error) => this.onSpawnError(generation, error),
             });
         } catch (error) {
             // A `java` that cannot be spawned arrives here rather than as a
@@ -540,6 +541,24 @@ class CompilerHost {
             'deadline-exceeded',
             notification.detail ?? `${notification.method ?? 'a request'} passed its soft deadline`,
         );
+    }
+
+    /**
+     * `java` could not be started at all. Not a restart: the next spawn finds
+     * the same missing executable, and spending the restart budget on it only
+     * delays the fallback by a hard deadline per attempt.
+     */
+    private onSpawnError(generation: number, error: Error): void {
+        if (generation !== this.generation) {
+            return;
+        }
+        this.clearTimer();
+        const job = this.inFlight;
+        this.inFlight = undefined;
+        this.handle = undefined;
+        const reason = `could not start ${this.options.javaExecutable ?? 'java'}: ${error.message}`;
+        job?.reject(new AdapterUnavailableError(this.compilerPath, reason));
+        this.giveUp(reason);
     }
 
     private onExit(generation: number, code: number | null, signal: NodeJS.Signals | null): void {
