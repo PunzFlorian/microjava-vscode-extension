@@ -2,8 +2,8 @@
 
 VS Code language support for **MicroJava**, the teaching language used in the
 compiler construction course at JKU Linz. Syntax highlighting, live diagnostics
-from a real MicroJava compiler, completion, an outline, and a one-click
-compile-and-run for `.mj` files.
+from a real MicroJava compiler, completion, an outline, navigation and rename,
+and a one-click compile-and-run for `.mj` files.
 
 ## Features
 
@@ -21,19 +21,62 @@ compile-and-run for `.mj` files.
   output channel.
 - **Compiler errors as diagnostics** — semantic errors the parser cannot see
   (undeclared identifiers, type mismatches, …) are placed on the reporting line.
+- **Go to definition, references, hover and rename** — all four answer the same
+  question, *which declaration does this name mean*, using your compiler's own
+  symbol table rather than a guess: a local that shadows a global resolves to
+  the local. Rename refuses rather than guesses whenever it cannot see every
+  occurrence. They need a compiler that has a working `Tab`; the status bar
+  names the milestone row yours reaches.
+- **Compiler crashes as diagnostics** — when *your* compiler throws, the
+  exception, the line of your Java that threw and the rule it was parsing are
+  reported on the MicroJava line that provoked it, with the Java frames listed
+  as clickable links when their sources are beside your classes.
+- **Your own compiler, as you build it** — point the extension at your build
+  output and it analyses with *your* scanner, parser and symbol table. The
+  status bar names the milestone your classes reach (`Scanner`, `+ Parser`,
+  `+ Tab`, `+ Code`), and features that need a later milestone stay off
+  until you get there. The course skeleton gives you all four classes as stubs
+  from day one, so the row comes from what they *do*: a class counts once it
+  does anything at all, and the tooltip names the ones still stubs. A parser
+  without error recovery yet is noted too - it only ever shows the first
+  syntax error. When the reference compiler has to stand in for a class that
+  is missing altogether, the status bar turns to the warning colour and says
+  which answers are not yours.
+- **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
+  the extension notices, reloads it (the status-bar icon spins meanwhile) and
+  re-analyses the open files. No window reload needed.
 
 ## Requirements
 
-A JDK 21 or newer on `PATH`, and a MicroJava compiler. Set
-`microjava.compilerPath`, or put `MicroJava.jar` (the reference compiler and
-MicroJava VM) in the workspace folder. Without one the extension still
-highlights, outlines and completes, and reports syntax errors - the status bar
-says so. The compiler is invoked as:
+A JDK 21 or newer on `PATH`, and either the course's skeleton project (which
+carries everything your compiler needs to run) or `MicroJava.jar` (the
+reference compiler and MicroJava VM, supplied by the course - neither is part
+of this repository). Without a compiler the extension still highlights,
+outlines and completes, and reports syntax errors - the status bar says so.
+
+Which compiler answers is found in this order, first hit wins:
+
+1. `microjava.compilerPath` - `MicroJava.jar` itself, the folder it is in, or
+   your class output directory. A relative path resolves against the first
+   workspace folder.
+2. Your own build output: `target/classes` (Maven) or `out/production/*`
+   (IntelliJ) in a workspace folder, or in the nearest project root above the
+   open `.mj` file (a folder with `pom.xml`, `target`, `build.gradle` or
+   `.idea` - the course skeleton is an IntelliJ project).
+3. `MicroJava.jar` in a workspace folder, then next to the extension.
+
+Your own classes always win over the reference jar. The jars in your
+project's `lib/` (the skeleton's javassist and gson) go right behind them; then
+`MicroJava.jar`, if there is one, to supply whatever is still missing. The
+compiler is invoked as:
 
 ```sh
-java -jar MicroJava.jar Program.mj      # compile: writes Program.obj
-java -cp MicroJava.jar ssw.mj.Run Program.obj   # run
+java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Compiler Program.mj   # compile: writes Program.obj
+java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Run Program.obj       # run
 ```
+
+(`;` instead of `:` on Windows; each part is there only when it exists - with
+the reference jar alone the classpath is just `MicroJava.jar`.)
 
 ## Usage
 
@@ -43,7 +86,8 @@ pick the same entry from the editor context menu, or run the
 it from disk.
 
 A failed compile reports the error count, places each reported error on its line
-in the editor, and does **not** run the program.
+in the editor, and does **not** run the program. Starting a new run stops the
+previous one if it is still going.
 
 ## Language notes
 
@@ -58,11 +102,15 @@ the highlighting nor the comment-toggle command offers it.
   `MicroJava: syntax only` when this is the case.
 - Completion is flat: every name declared anywhere in the file is offered, with
   no scope filtering.
-- **No go-to-definition, references, hover or rename.** These need a name to be
-  resolved to one particular declaration, and resolution is the compiler's job -
-  the syntax tier deliberately asserts nothing about meaning. Without scope
-  resolution a jump would silently land on the wrong declaration whenever a local
-  shadows a global.
+- **Go-to-definition, references, hover and rename need a compiler with a
+  working `Tab`**, and are withheld below that milestone row. Resolving a name
+  to one particular declaration is the compiler's job - the syntax tier
+  deliberately asserts nothing about meaning, and without scope resolution a
+  jump would silently land on the wrong declaration whenever a local shadows a
+  global.
+- The predeclared names (`int`, `char`, `null`, `chr`, `ord`, `len`) have no
+  declaration site anywhere in the file, so they can be written but never
+  jumped to, hovered or renamed.
 - Single-file: there is no cross-file resolution.
 
 ## License
@@ -73,13 +121,37 @@ MIT — see [LICENSE](LICENSE).
 
 ```sh
 npm install
-npm run antlr4ts   # regenerate src/antlr/* from src/antlr/MicroJava.g4
-npm run compile    # tsc -p ./  ->  out/
-npm test           # eslint + mocha unit tests
-npm run build:java # the mjlsp Java adapter -> mjlsp/mjlsp.jar
-npm run test:java  # the adapter's own two suites
-npm run test:all   # unit, Java and the VS Code integration tests
+npm run antlr4ts          # regenerate src/grammar/generated/ from src/grammar/MicroJava.g4
+npm run compile           # tsc -p ./  ->  out/
+npm test                  # eslint + mocha unit tests (builds the Java side first)
+npm run test:jvm          # only the suites that start a real adapter JVM
+npm run build:java        # the mjlsp Java adapter -> mjlsp/mjlsp.jar
+npm run build:stub        # a compiler whose parser hangs, crashes or prints on demand
+npm run build:milestones  # mjlsp/milestones/<row>/, one class directory per milestone
+npm run build:skeleton    # mjlsp/skeleton/out/<state>/, the course handout week by week
+npm run test:java         # the adapter's own four self-test suites
+npm run test:integration  # the VS Code integration tests
+npm run test:all          # unit, Java and integration
+npm run record:goldens    # re-record goldens/ from the reference compiler
+npm run test:acceptance   # the acceptance protocol against the newest packaged .vsix
 ```
+
+`test:acceptance` installs the newest `microjava-support-*.vsix` into an
+isolated profile (`~/.mj-accept-ext`, never your own VS Code) and drives it
+through four workspace layouts; package first with `npx @vscode/vsce package`.
+What it cannot see - how the status bar, squiggles and hovers actually look -
+still needs a person. See `tools/acceptance/run.js`.
+
+The stub, the milestone rows and the goldens are cut from `MicroJava.jar`, so
+they and the tests that need them skip on a checkout without it.
+
+`build:skeleton` compiles the course's own handout, which ships every
+`ssw.mj.impl` class as a stub: put `MicroJavaSkeleton.zip` in `mjlsp/skeleton/`
+and, optionally, graded exercise submissions as
+`mjlsp/skeleton/submissions/P-<n>.zip` (the four `impl` files each). It builds
+`week0` and one state per submission. All of `mjlsp/skeleton/` is gitignored and
+kept out of the package - it is the institute's code and a student's work - and
+`jvm/skeleton.test.ts` and acceptance phase `S` skip without it.
 
 Press <kbd>F5</kbd> to launch an Extension Development Host.
 
@@ -87,20 +159,28 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 
 | Path | Contents |
 |------|----------|
-| `src/extension.ts` | Client activation, `microjava.runFile`, compiler invocation and output parsing |
-| `src/server.ts` | Language server: diagnostics, completion and the outline, one analysis cached per document version |
-| `src/compilerTier.ts` | Which tier answers a diagnostics pull, and the debounce in front of the compiler |
-| `src/compilerDiagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
-| `src/tier.ts` | What the client and server say to each other about the active tier |
-| `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join |
+| `src/client/extension.ts` | Client activation, `microjava.runFile`, the status bar, the compiler watchers |
+| `src/client/compilerPath.ts` | Which compiler to use: the setting, the student's build output, the reference jar |
+| `src/client/javaCommand.ts` | The `java` command lines for compiling and running |
+| `src/client/runOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
+| `src/client/codeLens.ts` | The Run CodeLens |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename |
+| `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
+| `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
+| `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |
+| `src/server/javaSource.ts` | Finds the student's `.java` file for a stack frame |
+| `src/server/resolution.ts` | Definition, references, hover and rename over the compiler's symbol table |
+| `src/server/symbols.ts` | The outline, and the names completion offers (`SymbolCollector`) |
+| `src/server/completions.ts` | Completion items |
+| `src/shared/tier.ts` | What the client and server say to each other about the active tier and milestone |
+| `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join, milestone capabilities, use resolution |
+| `src/grammar/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
+| `src/tools/` | Developer scripts: golden recording, spikes |
+| `tools/acceptance/` | The acceptance protocol, automated against a packaged `.vsix` |
 | `mjlsp/` | The `mjlsp` Java adapter and its wire contract - see `mjlsp/PROTOCOL.md` |
-| `src/compilerOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
-| `src/SymbolCollector.ts` | Collects declared names from the parse tree |
-| `src/MicroJavaCodeLensProvider.ts` | The Run CodeLens |
-| `src/antlr/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
 | `syntaxes/microjava.tmLanguage.json` | TextMate highlighting grammar |
-| `MicroJava.jar` | Reference compiler and MicroJava VM |
+| `planning/` | Ideas for later, and risks already investigated |
 
 Note that `ssw.mj.Compiler` **exits 0 even when compilation fails** and writes
 its errors to stdout, so the exit code cannot be used to detect failure — see
-`src/compilerOutput.ts`.
+`src/client/runOutput.ts`.

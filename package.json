@@ -1,9 +1,9 @@
 {
   "name": "microjava-support",
   "displayName": "MicroJava Support",
-  "description": "Support for MicroJava",
+  "description": "Diagnostics, navigation and a Run button for MicroJava, driven by your own compiler as you build it",
   "publisher": "PunzFlorian",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": {
     "vscode": "^1.136.0"
   },
@@ -51,7 +51,7 @@
         "microjava.compilerPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to the MicroJava compiler: either `MicroJava.jar` itself or a directory containing it. A relative path resolves against the first workspace folder. When empty, the extension looks for `MicroJava.jar` in the workspace folders and then next to the extension itself."
+          "markdownDescription": "Path to the MicroJava compiler: `MicroJava.jar` itself, the directory containing it, or your own class output directory (e.g. `target/classes`). A relative path resolves against the first workspace folder. When empty, the extension looks for your build output (`target/classes`, `out/production/*`) in the workspace folders and in the project above the open file, then for `MicroJava.jar` in the workspace folders and next to the extension. Your own classes always win, with `MicroJava.jar` behind them on the classpath."
         }
       }
     },
@@ -69,18 +69,21 @@
     "vscode:prepublish": "npm run compile && npm run build:java",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:stub",
+    "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:stub && npm run build:milestones && npm run build:skeleton",
     "lint": "eslint src",
     "test": "mocha",
     "test:jvm": "mocha --no-config --ui tdd 'out/test/unit/jvm/**/*.test.js'",
     "antlr4ts": "antlr4ts -visitor -o src/grammar/generated src/grammar/MicroJava.g4",
     "test:integration": "vscode-test",
-    "pretest:integration": "npm run compile",
+    "pretest:integration": "npm run compile && npm run build:java && npm run build:milestones",
     "test:all": "npm test && npm run test:java && npm run test:integration",
-    "build:java": "javac --release 21 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src:mjlsp/test mjlsp/src/mjlsp/Main.java mjlsp/test/mjlsp/SelfTest.java mjlsp/test/mjlsp/compiler/CompilerSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
-    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest",
+    "build:java": "javac --release 21 -encoding UTF-8 -Xlint:all -d mjlsp/out -sourcepath mjlsp/src:mjlsp/test mjlsp/src/mjlsp/Main.java mjlsp/test/mjlsp/SelfTest.java mjlsp/test/mjlsp/compiler/CompilerSelfTest.java mjlsp/test/mjlsp/compiler/ClasspathOrderSelfTest.java mjlsp/test/mjlsp/compiler/CrashSelfTest.java && jar --create --file mjlsp/mjlsp.jar --main-class mjlsp.Main -C mjlsp/out .",
+    "test:java": "npm run build:java && java -cp mjlsp/out mjlsp.SelfTest && java -cp mjlsp/out mjlsp.compiler.CrashSelfTest && java -cp \"mjlsp/out:MicroJava.jar\" mjlsp.compiler.CompilerSelfTest && npm run build:stub && java -cp \"mjlsp/out:mjlsp/stub/out:MicroJava.jar\" mjlsp.compiler.ClasspathOrderSelfTest",
     "build:stub": "node mjlsp/build-stub.mjs",
-    "record:goldens": "npm run compile && node out/tools/recordGoldens.js"
+    "record:goldens": "npm run compile && node out/tools/recordGoldens.js",
+    "build:milestones": "node mjlsp/build-milestones.mjs",
+    "build:skeleton": "node mjlsp/build-skeleton.mjs",
+    "test:acceptance": "node tools/acceptance/run.js"
   },
   "dependencies": {
     "antlr4ts": "^0.5.0-alpha.4",

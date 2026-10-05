@@ -5,7 +5,9 @@ import mjlsp.compiler.Probe;
 
 import java.io.IOException;
 import java.io.PrintStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,10 +32,11 @@ public final class Main {
 
     static final String VERSION = "0.1.0";
     /** Bumped whenever the wire format changes incompatibly. See PROTOCOL.md. */
-    static final int PROTOCOL_VERSION = 1;
+    static final int PROTOCOL_VERSION = 4;
 
     private final Rpc.Channel channel;
-    private final String compilerPath;
+    /** The compiler's classpath, the student's own entry first. */
+    private final List<String> compilerEntries;
     private final Pipeline pipeline = new Pipeline();
     /**
      * Everything that touches the compiler runs here, so a parse that never
@@ -42,13 +45,13 @@ public final class Main {
     private final Worker worker = new Worker(this::reportDeadline);
     private volatile boolean running = true;
 
-    private Main(Rpc.Channel channel, String compilerPath) {
+    private Main(Rpc.Channel channel, List<String> compilerEntries) {
         this.channel = channel;
-        this.compilerPath = compilerPath;
+        this.compilerEntries = List.copyOf(compilerEntries);
     }
 
     public static void main(String[] args) throws Exception {
-        String compilerPath = null;
+        List<String> compilerEntries = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--compiler" -> {
@@ -56,7 +59,14 @@ public final class Main {
                         System.err.println("--compiler needs a path");
                         System.exit(2);
                     }
-                    compilerPath = args[++i];
+                    // One classpath, delimited the way `java -cp` delimits
+                    // one: a student's own compiler is a directory of class
+                    // files that only runs with the reference jar behind it.
+                    for (String entry : args[++i].split(java.io.File.pathSeparator, -1)) {
+                        if (!entry.isEmpty()) {
+                            compilerEntries.add(entry);
+                        }
+                    }
                 }
                 case "--version" -> {
                     System.out.println("mjlsp " + VERSION + " (protocol " + PROTOCOL_VERSION + ")");
@@ -76,20 +86,27 @@ public final class Main {
 
         // stdout is the transport from here on. Anything that writes to it
         // outside the channel corrupts the stream, so diagnostics go to stderr
-        // and to mj/log notifications.
-        Main adapter = new Main(new Rpc.Channel(System.in, System.out), compilerPath);
+        // and to mj/log notifications. That includes the student's compiler,
+        // which runs in this JVM and may well have a debugging println left
+        // in it: the channel keeps the real stdout, and System.out becomes
+        // stderr for everyone else.
+        PrintStream transport = System.out;
+        System.setOut(System.err);
+        Main adapter = new Main(new Rpc.Channel(System.in, transport), compilerEntries);
         adapter.serve();
     }
 
     private static void usage(PrintStream out) {
-        out.println("usage: java -cp mjlsp.jar:<compiler> mjlsp.Main --compiler <path>");
+        out.println("usage: java -cp mjlsp.jar:<compiler> mjlsp.Main --compiler <path>[:<path>...]");
+        out.println("       --compiler takes a classpath: the student's own compiler first,");
+        out.println("       then whatever supplies javassist, gson and the template behind it");
         out.println("       speaks JSON-RPC 2.0 with Content-Length framing on stdio");
     }
 
     private void serve() throws IOException {
         notify("mj/log", Map.of(
                 "level", "info",
-                "message", "mjlsp " + VERSION + " ready, compiler=" + String.valueOf(compilerPath)));
+                "message", "mjlsp " + VERSION + " ready, compiler=" + String.join(", ", compilerEntries)));
 
         try {
             while (running) {
@@ -257,10 +274,10 @@ public final class Main {
                 if (!deep) {
                     // Inspection only, and it takes no lock - so it is answered
                     // on the read loop and stays answerable while a parse runs.
-                    return Probe.run(compilerPath, VERSION, PROTOCOL_VERSION, null);
+                    return Probe.run(compilerEntries, VERSION, PROTOCOL_VERSION, null);
                 }
                 return defer(message, deadlineOf(message),
-                        () -> Probe.run(compilerPath, VERSION, PROTOCOL_VERSION, pipeline));
+                        () -> Probe.run(compilerEntries, VERSION, PROTOCOL_VERSION, pipeline));
             }
 
             case "mj/analyze": {

@@ -97,9 +97,22 @@ export interface JoinResult {
     bySymbol: Map<SymbolInfo, SymbolBinding>;
 }
 
-/** Joins a whole analysis. */
+/**
+ * Joins a whole analysis.
+ *
+ * A null symtab means the parse crashed before the symbol table could be read.
+ * There is nothing to join then - not an empty program, which would claim the
+ * compiler looked and found none.
+ */
 export function joinAnalysis(result: AnalyzeResult): JoinResult {
+    if (!result.symtab) {
+        return emptyJoin();
+    }
     return joinSymbols(buildTraceTree(result.trace), result.symtab);
+}
+
+function emptyJoin(): JoinResult {
+    return { bindings: [], unresolved: [], unpositioned: [], bySymbol: new Map() };
 }
 
 export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
