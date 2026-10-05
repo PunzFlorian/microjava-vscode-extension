@@ -5,7 +5,7 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
-## [0.4.0] — 2026-10-03
+## [0.4.0] — 2026-10-05
 
 The editor now analyses with the **student's own compiler** as they build it,
 and lights up only what their milestone supports.
