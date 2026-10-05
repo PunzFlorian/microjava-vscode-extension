@@ -28,7 +28,7 @@ jobs:
       # `jvm/milestones.test.ts` are part of the pending count rather than a
       # suite that quietly disappeared. Likewise `build:skeleton` without the
       # course handout, and the eight tests in `jvm/skeleton.test.ts`.
-      EXPECTED_PASSING: 278
+      EXPECTED_PASSING: 283
       EXPECTED_PENDING: 60
       EXPECTED_JAVA_CHECKS: 72
       # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -

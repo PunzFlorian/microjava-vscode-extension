@@ -50,6 +50,13 @@ export interface StartAdapterOptions {
      */
     onStderr?: (chunk: string) => void;
     onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
+    /**
+     * The process never started - `java` missing or not executable. Reported
+     * on its own because Node does not throw for it, and may never send
+     * `exit` either: without this, a missing `java` looks like a JVM that
+     * hangs on its handshake.
+     */
+    onSpawnError?: (error: Error) => void;
 }
 
 export class AdapterConnection {
@@ -129,6 +136,11 @@ export class AdapterConnection {
             adapter.exited = true;
             removeScratch();
             options.onStderr?.(`failed to start ${options.javaExecutable ?? 'java'}: ${error.message}\n`);
+            // `error` also fires for a failed kill or write; only a child that
+            // never got a pid failed to start.
+            if (child.pid === undefined) {
+                options.onSpawnError?.(error);
+            }
         });
 
         connection.listen();
