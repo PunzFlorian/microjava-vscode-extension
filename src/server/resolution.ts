@@ -263,6 +263,49 @@ const KEYWORDS = new Set([
 export type RenameRefusal = string;
 
 /**
+ * Why a rename of `name` might miss an occurrence, or null when it cannot.
+ *
+ * Rename is only as complete as the join and the use list, and both key on
+ * the reference parser's rule names (`DECLARATION_RULES`, `USE_RULES`). A
+ * student whose `Designator` is called `designator`, or a construct a later
+ * year's spec adds, consumes identifiers no rule claims - and the rename
+ * would then skip them silently. The scanner's own token list is independent
+ * of the parser, so every `ident` token there with this name has to be either
+ * a declaration or a use; one that is neither is an occurrence the rename
+ * cannot see, and the honest answer is to refuse.
+ *
+ * Checked by name, not by symbol: an unclaimed `x` might be any `x`, so it
+ * blocks renaming every `x`, while an unclaimed `y` cannot be an occurrence of
+ * `x` and blocks nothing.
+ */
+function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: string): RenameRefusal | null {
+    const claimed = new Set<string>();
+    for (const site of [...resolved.join.bindings, ...resolved.uses]) {
+        claimed.add(`${site.line}:${site.col}`);
+    }
+    const missed = result.tokens.find(
+        (token) => token.kind === 'ident' && token.val === name && !claimed.has(`${token.line}:${token.col}`)
+    );
+    if (!missed) {
+        return null;
+    }
+    const where = `line ${missed.line}, column ${missed.col}`;
+    // The rule that consumed it, if any did: `in` is the enclosing rule's
+    // uniquified name, `Designator$12`.
+    const consumer = result.trace.find(
+        (entry) =>
+            entry.type === 'check' &&
+            entry.operation === 'exit' &&
+            entry.token?.line === missed.line &&
+            entry.token?.col === missed.col
+    );
+    const rule = consumer?.in?.replace(/\$\d+$/, '');
+    return rule
+        ? `\`${name}\` at ${where} is read by your parser method \`${rule}\`, which this extension does not recognise, so a rename could miss it.`
+        : `\`${name}\` at ${where} was never reached by the parser, so a rename could miss it.`;
+}
+
+/**
  * Whether the caret is on something this can rename, and what its extent is.
  *
  * A string is a refusal and is shown to the student. Refusing up front is the
@@ -283,6 +326,10 @@ export function prepareRenameAt(
         // could not resolve. Neither has a declaration in this file, so there
         // is nothing a rename could correctly rewrite.
         return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
+    }
+    const unclaimed = unclaimedOccurrence(result, resolved, found.name);
+    if (unclaimed) {
+        return unclaimed;
     }
     // The occurrence under the caret, which is what the rename box edits. The
     // declaration's range would put the box on another line.
@@ -325,6 +372,10 @@ export function renameAt(
     const declaration = resolved.join.bySymbol.get(symbol);
     if (!declaration) {
         return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
+    }
+    const unclaimed = unclaimedOccurrence(result, resolved, symbol.name);
+    if (unclaimed) {
+        return unclaimed;
     }
     if (trimmed === symbol.name) {
         return { changes: { [uri]: [] } };
