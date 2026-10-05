@@ -254,4 +254,38 @@ suite('rename', () => {
       assert.ok((prepared as string).length > 0, 'a refusal with no reason is a silent no-op');
     }
   });
+
+  test('a rule this extension does not know blocks the rename, and names the rule', () => {
+    // A student's `designator` instead of `Designator`: its idents are claimed
+    // by no rule, so renaming `arr` would skip every use of it. Refusing is
+    // the only answer that does not leave a program meaning something else.
+    const renamed = golden('test');
+    renamed.trace = renamed.trace.map((entry) =>
+      entry.name.startsWith('Designator$') ? { ...entry, name: entry.name.replace('Designator', 'designator') }
+        : entry.in?.startsWith('Designator$') ? { ...entry, in: entry.in.replace('Designator', 'designator') }
+        : entry);
+    const result = renameAt(renamed, URI, at(22, 17), 'items');
+    assert.strictEqual(typeof result, 'string');
+    assert.match(result as string, /`designator`/);
+    const prepared = prepareRenameAt(renamed, at(22, 17));
+    assert.strictEqual(typeof prepared, 'string');
+  });
+
+  test('an occurrence the parser never reached blocks the rename', () => {
+    const test = golden('test');
+    const arr = test.tokens.find((token) => token.kind === 'ident' && token.val === 'arr');
+    assert.ok(arr);
+    test.tokens = [...test.tokens, { ...arr, line: 999, col: 1 }];
+    const result = renameAt(test, URI, at(24, 9), 'items');
+    assert.strictEqual(typeof result, 'string');
+    assert.match(result as string, /line 999.*never reached/);
+  });
+
+  test('an unclaimed occurrence of a different name blocks nothing', () => {
+    const test = golden('test');
+    const ident = test.tokens.find((token) => token.kind === 'ident');
+    assert.ok(ident);
+    test.tokens = [...test.tokens, { ...ident, val: 'unrelated', line: 999, col: 1 }];
+    assert.notStrictEqual(typeof renameAt(test, URI, at(24, 9), 'items'), 'string');
+  });
 });
