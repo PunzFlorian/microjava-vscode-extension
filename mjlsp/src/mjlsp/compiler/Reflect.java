@@ -6,8 +6,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Every assumption the adapter makes about the MicroJava compiler, in one
@@ -41,6 +43,7 @@ final class Reflect {
     private static final String RECORDER = "ssw.mj.Recorder";
     private static final String ERRORS = "ssw.mj.Errors";
     private static final String MESSAGE = "ssw.mj.Errors$Message";
+    private static final String PANIC_MODE = "ssw.mj.Errors$PanicMode";
     private static final String SCANNER = "ssw.mj.impl.Scanner";
     private static final String PARSER = "ssw.mj.impl.Parser";
     private static final String TOKEN = "ssw.mj.scanner.Token";
@@ -185,6 +188,36 @@ final class Reflect {
         this.toJsonMethod = method(gson.getClass(), "toJson", Object.class);
     }
 
+    /**
+     * Makes the next tracing loader read {@code Parser.class} from disk again.
+     *
+     * {@code TracingClassLoader} takes its bytecode from javassist's
+     * {@code ClassPool.getDefault()}, a JVM-wide singleton that caches one
+     * {@code CtClass} per name. Classes it merely passes through are re-read
+     * on every {@code toBytecode()}, but the parser is the one class it
+     * modifies, and a modified, frozen {@code CtClass} keeps its in-memory
+     * bytecode. So without this a new loader after a rebuild would define the
+     * <em>old</em> parser, instrumented, and the student's edit would be
+     * ignored until the process restarted. Detaching drops the cached entry.
+     *
+     * Reflective for the same reason as everything else here: javassist comes
+     * with the compiler, not with the adapter.
+     */
+    static void forgetInstrumentedParser() {
+        try {
+            Class<?> poolClass = Class.forName("javassist.ClassPool");
+            Object pool = poolClass.getMethod("getDefault").invoke(null);
+            Object parser = poolClass.getMethod("getOrNull", String.class).invoke(pool, PARSER);
+            if (parser != null) {
+                Class.forName("javassist.CtClass").getMethod("detach").invoke(parser);
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            // No javassist means no tracing loader either, and constructing
+            // the next Reflect says so with a coupling message.
+            System.err.println("mjlsp: could not drop the cached parser: " + e);
+        }
+    }
+
     // --- Resolution helpers, each naming its own coupling -------------------
 
     private ClassLoader newTracingLoader() {
@@ -263,11 +296,44 @@ final class Reflect {
     }
 
     static String rootCause(Throwable t) {
+        return rootCauseOf(t).toString();
+    }
+
+    /**
+     * The innermost cause, or {@code t} itself.
+     *
+     * <p>The guard is a <em>set</em> of throwables already walked, not a
+     * comparison against the previous one. {@code initCause} refuses to make a
+     * throwable its own cause, so self-reference cannot occur - but nothing
+     * stops {@code a.initCause(b); b.initCause(a)}, and a student's compiler is
+     * exactly the place where that gets written by accident. Walking that with
+     * a one-step guard never terminates, and it would hang the adapter thread
+     * rather than report the crash it was called to describe.
+     *
+     * <p>Shared with {@link Crash}, which needs the throwable for its stack
+     * while everything here needs the text.
+     */
+    static Throwable rootCauseOf(Throwable t) {
+        Set<Throwable> seen = new HashSet<>();
         Throwable cause = t;
-        while (cause.getCause() != null && cause.getCause() != cause) {
+        while (seen.add(cause) && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause.toString();
+        return cause;
+    }
+
+    /**
+     * Whether the parser stopped by panicking, the handout's own error path.
+     *
+     * <p>Until the error-recovery exercise, the skeleton's {@code
+     * Parser.error()} records the error and then throws {@code
+     * Errors.PanicMode} to abandon the parse. That is the parser working as
+     * designed, not crashing: the error it stopped on is already in {@code
+     * Errors}. Matched by name, because the class lives in the student's
+     * loader, not this one.
+     */
+    static boolean isPanicMode(Throwable t) {
+        return PANIC_MODE.equals(rootCauseOf(t).getClass().getName());
     }
 
     // --- Driving the compiler ----------------------------------------------
@@ -283,6 +349,28 @@ final class Reflect {
 
     void parse(Object parser) {
         invoke(parseMethod, parser);
+    }
+
+    /**
+     * The code generator's {@code pc} and {@code mainpc}, after a parse.
+     *
+     * <p>Resolved per call rather than in the constructor, like nothing else
+     * here, because only the {@code code} behaviour check reads them: a
+     * student whose {@code Code} has no public {@code pc} should fail that one
+     * check, not lose every analysis. The handout's stub leaves them at 0 and
+     * -1; a code generator that ran over a program with a {@code main} moves
+     * both.
+     */
+    int[] codeCounters(Object parser) {
+        Object code = get(field(parser.getClass(), "code"), parser);
+        if (code == null) {
+            throw new CouplingException("the parser's code field is null after parsing", null);
+        }
+        Class<?> codeClass = code.getClass();
+        return new int[] {
+                (Integer) get(field(codeClass, "pc"), code),
+                (Integer) get(field(codeClass, "mainpc"), code),
+        };
     }
 
     Object nextToken(Object scanner) {

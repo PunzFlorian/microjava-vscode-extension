@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -37,6 +39,7 @@ public final class SelfTest {
         workerOrdersAndReports();
         workerDeadlines();
         reflectionStaysInOnePlace();
+        probeCoversEveryCoupling();
 
         if (failures.isEmpty()) {
             System.out.println("mjlsp self-test: " + checks + " checks passed");
@@ -336,6 +339,92 @@ public final class SelfTest {
 
         eq(List.of(), offenders,
                 "only compiler/Reflect.java reaches for java.lang.reflect");
+    }
+
+    /**
+     * Every compiler class {@code Reflect} names is one {@code Probe} looks
+     * for, and the two lists it looks in do not overlap.
+     *
+     * The capability model reads {@code classes} as "what the student built"
+     * and {@code infrastructure} as "what the classpath supplies", and it can
+     * only do that while those two are disjoint and between them cover
+     * everything the adapter is going to reach for. Add a class to
+     * {@code Reflect} and forget {@code Probe} and the probe reports a
+     * compiler as complete that will fail on the first analysis - a silent
+     * failure, and the kind this whole file exists to make loud.
+     *
+     * Reads the sources for the same reason the check above does: the constant
+     * is what a person adds, and it is what shows up in a diff.
+     */
+    private static void probeCoversEveryCoupling() {
+        Path sources = Path.of("mjlsp", "src", "mjlsp", "compiler");
+        if (!Files.isDirectory(sources)) {
+            return; // not run from the repository root; see above
+        }
+
+        String reflect;
+        String probe;
+        try {
+            reflect = Files.readString(sources.resolve("Reflect.java"), StandardCharsets.UTF_8);
+            probe = Files.readString(sources.resolve("Probe.java"), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            failures.add("could not read the adapter sources: " + e);
+            checks++;
+            return;
+        }
+
+        // `"ssw.mj.impl.Parser"` in Reflect, `"ssw/mj/impl/Parser.class"` in
+        // Probe: the same name in the two spellings each file needs.
+        Matcher named = Pattern.compile("\"(ssw\\.mj[A-Za-z0-9.$]*)\"").matcher(reflect);
+        List<String> unprobed = new ArrayList<>();
+        while (named.find()) {
+            String className = named.group(1);
+            // Inner classes travel with their outer one - a jar entry for
+            // `Errors$Message` exists, but its absence is not a separate fact.
+            String outer = className.contains("$")
+                    ? className.substring(0, className.indexOf('$'))
+                    : className;
+            String entry = '"' + outer.replace('.', '/') + ".class\"";
+            if (!probe.contains(entry)) {
+                unprobed.add(outer);
+            }
+        }
+        eq(List.of(), unprobed.stream().distinct().sorted().toList(),
+                "every compiler class Reflect names is one Probe looks for");
+
+        // Disjoint, or the milestone reading of `classes` is not sound: a
+        // class counted as infrastructure is looked for across the whole
+        // classpath, where the reference jar always has it.
+        List<String> both = new ArrayList<>();
+        Matcher entries = Pattern.compile("\"(ssw/mj[A-Za-z0-9/$]*\\.class)\"").matcher(probe);
+        int milestoneList = probe.indexOf("MILESTONE_CLASSES");
+        int infrastructureList = probe.indexOf("INFRASTRUCTURE_CLASSES");
+        while (entries.find()) {
+            String entry = entries.group(1);
+            boolean inMilestone = between(probe, milestoneList, infrastructureList, entry);
+            boolean inInfrastructure = probe.indexOf('"' + entry + '"', infrastructureList) > 0
+                    && !inMilestone;
+            if (inMilestone && inInfrastructure) {
+                both.add(entry);
+            }
+        }
+        eq(List.of(), both, "no class is both a milestone and infrastructure");
+
+        // The four the student writes, and only those, decide the row.
+        for (String written : List.of("Scanner", "Parser", "Tab", "Code")) {
+            String entry = "\"ssw/mj/impl/" + written + ".class\"";
+            eq(true, between(probe, milestoneList, infrastructureList, entry.replace("\"", "")),
+                    "ssw.mj.impl." + written + " decides the milestone");
+        }
+    }
+
+    /** Whether an entry name appears in the source between two offsets. */
+    private static boolean between(String text, int from, int to, String entry) {
+        if (from < 0 || to < 0) {
+            return false;
+        }
+        int at = text.indexOf('"' + entry + '"', from);
+        return at >= 0 && at < to;
     }
 
     // ---------------------------------------------------------------- harness

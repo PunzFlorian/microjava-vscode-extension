@@ -11,13 +11,25 @@ import {
   TextDocumentPositionParams,
   CompletionItem,
   DocumentSymbol,
-  SymbolKind
+  SymbolKind,
+  Location,
+  ReferenceParams,
+  DefinitionParams,
+  Hover,
+  HoverParams,
+  RenameParams,
+  PrepareRenameParams,
+  WorkspaceEdit,
+  ResponseError,
+  ErrorCodes
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
 import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { existsSync, statSync } from 'fs';
+import { dirname, join as joinPath } from 'path';
 import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
 import { SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
@@ -25,8 +37,14 @@ import { buildCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
+import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from './resolution';
+import { AnalyzeResult } from '../adapter/protocol';
+import { CrashContext } from './crashDiagnostic';
+import { classDirectoriesOf, findJavaSource } from './javaSource';
+import { supports } from '../adapter/capabilities';
 import {
   AdapterInitOptions,
+  COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
   TIER_NOTIFICATION
@@ -56,8 +74,9 @@ interface Analysis {
  * The outline comes from the ANTLR tier because it is *structure*: it has to be
  * available while the file is half-written and with no compiler configured. What
  * a name means - which declaration it resolves to, what type it has - is a
- * question for the compiler tier, which is why there is no definition or hover
- * provider here.
+ * question for the compiler tier, which is why goto-definition, references,
+ * hover and rename are all answered from `resolvableAnalysis` and none of
+ * them from here.
  */
 const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
   class: SymbolKind.Class,
@@ -202,18 +221,100 @@ function startCompilerTier(options: AdapterInitOptions): void {
 
   const activeSupervisor = supervisor;
   compilerTier = new CompilerTier({
-    probe: (compilerPath) => activeSupervisor.probe(compilerPath),
+    // Deep: on the course handout only behaviour tells the rows apart.
+    // Once per load and per rebuild, never per keystroke.
+    probe: (compilerPath) => activeSupervisor.probe(compilerPath, true),
     analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    // How a rebuild reaches the running JVM: the loader is dropped and the next
+    // question re-reads the classes. Queued by the supervisor, which is a
+    // requirement rather than a detail - answering `mj/recycle` on the read
+    // loop blocks on the analysis in progress.
+    recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
+    // A rebuild is the one event that can make a compiler which kept failing
+    // work, so the failure history it was refused on is dropped with it.
+    clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
     // Pull diagnostics cannot be pushed to, so a late answer is announced by
     // asking the client to pull again.
     onReady: () => void connection.languages.diagnostics.refresh(),
+    // Same mechanism, different occasion: a probe that rules the compiler out
+    // lands after the refresh the compiler-path notification already did, and
+    // there is nothing else that would ask.
+    onInvalidated: () => void connection.languages.diagnostics.refresh(),
     onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
   });
 }
 
 function useCompiler(notification: CompilerPathNotification): void {
+  setClassDirectories(notification.compilerPath);
   compilerTier?.setCompiler(notification.compilerPath, notification.searched ?? []);
 }
+
+/**
+ * The compiler's class directories, which are where a crashed frame's `.java`
+ * file is looked for.
+ *
+ * Directories only: a jar's source is not on the student's disk, so offering a
+ * jump into the reference compiler would land nowhere. Recomputed whenever the
+ * compiler changes, and cached because a crash resolves up to eight frames and
+ * each one walks the same ancestors.
+ */
+let classDirectories: string[] = [];
+
+/**
+ * Frames already looked up, including the ones that found nothing.
+ *
+ * A crashing parser is re-analysed on every debounce while the student debugs
+ * it, and each report resolves up to eight frames that walk the same four
+ * ancestors against the same four source roots. The frames repeat - a
+ * recursive-descent parser dies in the same handful of classes - so the second
+ * pull onwards costs one map lookup.
+ *
+ * **Negative answers are cached too, and that is what makes clearing it
+ * mandatory.** A student whose sources were not beside their classes gets a
+ * null, and if that null outlived the rebuild that put them there, their frames
+ * would stay unclickable for the rest of the session. So it is dropped wherever
+ * `classDirectories` is rebuilt - which is also per compiler, for whenever
+ * there is more than one of those.
+ */
+const javaSources = new Map<string, string | null>();
+
+function setClassDirectories(compilerPath: string | null): void {
+  javaSources.clear();
+  classDirectories = classDirectoriesOf(compilerPath, (entry) => {
+    try {
+      return statSync(entry).isDirectory();
+    } catch {
+      return false; // gone, or never there - not a directory either way
+    }
+  });
+}
+
+/**
+ * How a crash's Java frames become clickable.
+ *
+ * Kept out of `crashDiagnostic.ts` so that file stays pure: this is the half
+ * that has to touch the disk.
+ */
+const crashContext: CrashContext = {
+  sourceUriOf: (frame) => {
+    // Keyed on the class and its file rather than on the frame: every frame of
+    // the same class resolves to the same `.java`, which is the whole reason
+    // the repeats are worth caching.
+    const key = `${frame.className} ${frame.fileName ?? ''}`;
+    const cached = javaSources.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const found = findJavaSource(frame, classDirectories, {
+      exists: existsSync,
+      join: joinPath,
+      dirname
+    });
+    const uri = found ? pathToFileURL(found).toString() : null;
+    javaSources.set(key, uri);
+    return uri;
+  }
+};
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
   const options = (params.initializationOptions ?? {}) as Partial<AdapterInitOptions>;
@@ -232,6 +333,17 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         workspaceDiagnostics: false
       },
       documentSymbolProvider: true,
+      // Registered unconditionally and gated per request instead. The row is
+      // not known at initialize - it needs a probe - and it changes under a
+      // running server every time the student rebuilds, which a static
+      // capability cannot express. `resolutionAllowed` is the real gate.
+      definitionProvider: true,
+      referencesProvider: true,
+      hoverProvider: true,
+      // `prepareProvider` is what lets a rename be refused *before* the
+      // student types a new name, with a reason - rather than accepting it
+      // and producing an edit that quietly does less than it looks like.
+      renameProvider: { prepareProvider: true },
       completionProvider: {
         resolveProvider: false,
         // Identifier characters are not trigger characters: VS Code already
@@ -275,7 +387,7 @@ connection.languages.diagnostics.on(async (params) => {
     return {
       kind: 'full',
       resultId: answer.resultId,
-      items: toDiagnostics(answer.result)
+      items: toDiagnostics(answer.result, crashContext)
     } satisfies DocumentDiagnosticReport;
   }
 
@@ -292,15 +404,137 @@ connection.languages.diagnostics.on(async (params) => {
   } satisfies DocumentDiagnosticReport;
 });
 
+/**
+ * The tier as it stands once the client can hear it.
+ *
+ * `onInitialize` already set the compiler, and the tier published then - but
+ * a notification sent before the initialize response never reaches the
+ * client. With a compiler that goes unnoticed, because the probe publishes
+ * again when it answers. With none, nothing else ever changes, the client's
+ * own `compilerPath` notification repeats the same answer, `publish` drops it
+ * as unchanged, and the status bar item never appears.
+ */
+connection.onInitialized(() => {
+  if (compilerTier) {
+    void connection.sendNotification(TIER_NOTIFICATION, compilerTier.tierState);
+  }
+});
+
 connection.onNotification(COMPILER_PATH_NOTIFICATION, (notification: CompilerPathNotification) => {
   useCompiler(notification);
   // The tier may have changed, and with it who is allowed to answer.
   void connection.languages.diagnostics.refresh();
 });
 
+/**
+ * A `.class` file under the configured compiler was written, removed or
+ * replaced. Nothing about *where* the compiler is has changed.
+ *
+ * No refresh here: the tier coalesces the burst of file events one build
+ * produces, and asks for the re-pull itself once it knows what the rebuilt
+ * compiler is. Refreshing on the notification would ask the client to pull
+ * against the compiler that is about to be thrown away.
+ */
+connection.onNotification(COMPILER_CHANGED_NOTIFICATION, () => {
+  // The paths have not moved, so `classDirectories` still holds. The *sources*
+  // beside them may have: a student who had none when their parser first
+  // crashed keeps a cached null otherwise, and their frames stay unclickable
+  // for as long as the window is open.
+  javaSources.clear();
+  compilerTier?.compilerRebuilt();
+});
+
 connection.onDocumentSymbol(params => {
   const document = documents.get(params.textDocument.uri);
   return document ? analyze(document).documentSymbols : [];
+});
+
+/**
+ * The analysis the resolution features are allowed to answer from.
+ *
+ * Two gates, and both have to hold. The compiler must have produced an
+ * analysis of this document at all - the ANTLR tier knows where names are
+ * declared but not which declaration a *use* binds to, and guessing is how a
+ * click on a shadowed `arr` lands on the wrong one - or, for rename, how one
+ * of its occurrences is left behind. And the student's
+ * compiler must be at the `tab` row or beyond, because below it the symbol
+ * table answering is the reference jar's rather than theirs, and a confidently
+ * wrong jump is worse than a missing menu item.
+ *
+ * Returning nothing leaves the context-menu entry inert, which is the same
+ * thing the student sees today for every unimplemented provider.
+ */
+function resolvableAnalysis(uri: string): AnalyzeResult | null {
+  const row = compilerTier?.row;
+  if (!row || !supports(row, 'resolution')) {
+    return null;
+  }
+  return compilerTier?.analysisFor(uri) ?? null;
+}
+
+connection.onDefinition((params: DefinitionParams): Location | null => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result ? definitionAt(result, params.textDocument.uri, params.position) : null;
+});
+
+connection.onReferences((params: ReferenceParams): Location[] => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result
+    ? referencesAt(result, params.textDocument.uri, params.position, params.context.includeDeclaration)
+    : [];
+});
+
+connection.onHover((params: HoverParams): Hover | null => {
+  const result = resolvableAnalysis(params.textDocument.uri);
+  return result ? hoverAt(result, params.position) : null;
+});
+
+/**
+ * A refusal reaches the student as a message, not as a silent no-op.
+ *
+ * LSP has no "refused, and here is why" result for either rename request -
+ * the way to say it is an error response, which VS Code shows in a
+ * notification. Returning null instead would leave the rename box open on a
+ * name that cannot be renamed, with nothing said.
+ */
+function refuse(reason: string): ResponseError<void> {
+  return new ResponseError(ErrorCodes.InvalidRequest, reason);
+}
+
+/**
+ * The analysis a rename may act on, or why there is none.
+ *
+ * Stricter than `resolvableAnalysis`: hover and goto-def can afford an
+ * analysis one keystroke old, but a rename's edits are offsets into the text
+ * the compiler saw, and VS Code applies them to the buffer as it is now.
+ */
+function renameableAnalysis(uri: string): AnalyzeResult | ResponseError<void> {
+  const result = resolvableAnalysis(uri);
+  if (!result) {
+    return refuse('Rename needs the compiler tier, and a compiler that has got as far as its symbol table.');
+  }
+  if (compilerTier?.analysedVersion(uri) !== documents.get(uri)?.version) {
+    return refuse('The compiler has not caught up with your last edit yet - try again in a moment.');
+  }
+  return result;
+}
+
+connection.onPrepareRename((params: PrepareRenameParams) => {
+  const result = renameableAnalysis(params.textDocument.uri);
+  if (result instanceof ResponseError) {
+    return result;
+  }
+  const prepared = prepareRenameAt(result, params.position);
+  return typeof prepared === 'string' ? refuse(prepared) : prepared;
+});
+
+connection.onRenameRequest((params: RenameParams) => {
+  const result = renameableAnalysis(params.textDocument.uri);
+  if (result instanceof ResponseError) {
+    return result;
+  }
+  const edit = renameAt(result, params.textDocument.uri, params.position, params.newName);
+  return typeof edit === 'string' ? refuse(edit) : (edit satisfies WorkspaceEdit);
 });
 
 documents.onDidClose(event => {

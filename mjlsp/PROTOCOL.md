@@ -6,9 +6,32 @@ today; a stdio LSP server and an agent-facing MCP skin are meant to be further
 clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
-Protocol version: **1**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
+Protocol version: **4**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
 `src/adapter/protocol.ts`, and returned by `mj/probe`. Bump it on any
 incompatible change to the shapes here.
+
+- **4** — `mj/analyze`: a parser that throws `Errors.PanicMode` - the course
+  handout's own way of stopping at an error until the error-recovery exercise -
+  is answered with `panicked: true` instead of a `crash`; and `mj/probe --deep`
+  answers `behaviour`, one check per exercise. A stale adapter would report
+  every syntax error of a student without recovery as a compiler crash, and
+  leave every student on the course handout at the `code` row, so the mismatch
+  is refused.
+- **3** — `mj/analyze`: a parser that throws is **answered** rather than
+  rejected, carrying a new `crash` object; `symtab` became nullable as a
+  consequence. A stale adapter still turns a crash into a `-32803`, which a new
+  client survives - it reports the failure in the status bar as before - so the
+  shape is not *misread* the way version 2's was. Bumped anyway, because the one
+  case the change exists for is a student actively debugging a compiler that
+  crashes, and degrading silently in exactly that case is worse than refusing
+  and saying `npm run build:java`.
+- **2** — `mj/probe`: `classes` narrowed to the four classes a student writes,
+  and the institute's template classes moved to a new `infrastructure` map that
+  is looked for across the whole classpath. A stale adapter would answer the
+  old shape and a new client would read the absent `infrastructure` as "the
+  template is missing", ruling the compiler out with a wrong reason - so the
+  mismatch has to be refused rather than tolerated.
+- **1** — the original.
 
 ## Transport
 
@@ -27,6 +50,10 @@ it gives bidirectional notifications and request cancellation for free.
 
 **stdout is the transport.** The adapter writes nothing else there; anything it
 has to say outside a response goes to stderr or to an `mj/log` notification.
+The student's compiler runs in the same JVM and may print, so before serving
+the adapter keeps the real stdout for the channel and points `System.out` at
+stderr: a leftover debugging `println` in a student's parser reaches the
+client's stderr log instead of landing inside a frame.
 
 ## Launching
 
@@ -34,9 +61,20 @@ has to say outside a response goes to stderr or to an `mj/log` notification.
 java -cp mjlsp.jar<sep><compiler> mjlsp.Main --compiler <compiler>
 ```
 
-`<sep>` is `:` or `;`. `<compiler>` is a jar, or a directory of `.class` files,
-and appears twice on purpose: on the classpath so the JVM can load it, and as
-an argument so the adapter can describe and verify it.
+`<sep>` is `:` or `;` (`File.pathSeparator`). `<compiler>` is a classpath of
+one or more entries, each a jar or a directory of `.class` files: a student's
+`target/classes` first, with the reference `MicroJava.jar` last to supply the
+template and libraries their build output lacks. It appears twice on purpose:
+on the classpath so the JVM can load it, and as an argument so the adapter can
+describe and verify each entry.
+
+**The working directory is the client's to choose, and must be a scratch
+directory.** The handout's `TracingClassLoader` calls javassist's
+`debugWriteFile()` on every class it instruments, writing `ssw/mj/...class`
+into the JVM's working directory; inherited, that is the student's workspace
+folder. `AdapterConnection` gives each JVM a fresh directory under the system
+temp folder, removes it on exit, and resolves every classpath entry to an
+absolute path first so nothing depended on the old one.
 
 **One process serves exactly one compiler.** This is a constraint, not a
 simplification. javassist's `ClassPool.getDefault()` is a static singleton and
@@ -44,7 +82,9 @@ the institute's `TracingClassLoader` instruments a class only while it is
 unfrozen, so a second, *different* `ssw.mj.impl.Parser` loaded into the same
 JVM silently gets the first one's instrumented bytecode, ordered by classpath.
 Comparing a student's compiler against the reference therefore means two
-processes, with the comparison done by the client.
+processes, with the comparison done by the client. (`mj/recycle` is the one
+deliberate exception, and it has to drop the cached parser from the pool to
+get away with it - see there.)
 
 ## Threading, and what a deadline means here
 
@@ -108,20 +148,60 @@ is the default.
 
 ```jsonc
 {
-  "adapter":   { "version": "0.1.0", "protocol": 1 },
-  "java":      { "version": "26.0.1", "vendor": "Homebrew" },
-  "compiler":  { "path": "/w/MicroJava.jar", "kind": "jar", "present": true },
-  "classes":   { "ssw.mj.TracingClassLoader": true, "ssw.mj.impl.Parser": true, "…": true },
-  "libraries": { "javassist": true, "gson": true },
-  "tracing":   { "parserLoads": null, "traceNonEmpty": null },
-  "warnings":  []
+  "adapter":        { "version": "0.1.0", "protocol": 3 },
+  "java":           { "version": "26.0.1", "vendor": "Homebrew" },
+  "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
+                      "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
+  "classes":        { "ssw.mj.impl.Scanner": true, "ssw.mj.impl.Parser": true,
+                      "ssw.mj.impl.Tab": false, "ssw.mj.impl.Code": false },
+  "infrastructure": { "ssw.mj.TracingClassLoader": true, "ssw.mj.Recorder": true, "…": true },
+  "libraries":      { "javassist": true, "gson": true },
+  "tracing":        { "parserLoads": null, "traceNonEmpty": null },
+  "behaviour":      null,
+  "warnings":       []
 }
 ```
 
 `compiler.kind` is one of `jar`, `directory`, `missing` (the path does not
 exist), `unset` (no `--compiler` was given) or `unreadable` (a file that is not
-a readable jar). `classes` and `libraries` are empty when there is nothing to
-inspect.
+a readable jar). `classes`, `infrastructure` and `libraries` are all empty when
+there is nothing to inspect.
+
+The three class maps are scoped differently, and the difference is the whole
+point of them:
+
+| Map | Looked for in | Absent means |
+|---|---|---|
+| `classes` | the **primary entry only** — `compiler.path` | the student has not written it yet. **Not a warning** |
+| `infrastructure` | **every** entry | the classpath is broken. Warns |
+| `libraries` | **every** entry | the classpath is broken. Warns |
+
+`classes` holds exactly the four classes a student writes —
+`ssw.mj.impl.{Scanner,Parser,Tab,Code}` — because those decide their milestone,
+and the reference jar behind them carries a complete `ssw.mj.impl`. Counting
+the jar's copies would report a milestone the student has not reached and offer
+them goto-definition backed by a solution they did not write. Everything else
+is infrastructure the jar is *there* to supply: whether the institute's
+template lands in a student's `target/classes` or stays a dependency is not
+known and varies, so scoping it to the primary entry would rule out every
+student in the second case.
+
+Presence in the primary entry is the **only** usable milestone signal, and that
+was measured rather than assumed (2026-09-08):
+
+- **With the reference jar behind the student's entry** — which is what the
+  adapter needs anyway, for javassist and gson — all five milestone rows parse
+  a fixture identically (trace 50, one symbol, no errors), *including an empty
+  directory*. `TracingClassLoader` loads from the whole classpath, so the jar
+  backfills `ssw.mj.impl` and behaviour says nothing about the student.
+- **With `ssw/mj/impl/*` stripped out of the jar**, discrimination is perfect
+  and almost nothing runs: javassist resolves `Parser`'s references to `Tab`
+  and `Code` while instrumenting it, so the `parser` and `tab` rows fail to
+  load their own parser at all. Only the top row runs.
+
+So a client cannot check what a compiler *does* to find out what it *is*. It
+reads `classes`. `src/adapter/capabilities.ts` is the client-side model, and
+`mjlsp/milestones/` holds one class directory per row to test it against.
 
 The probe is **inspection-only**: it reads class entries out of the jar or off
 disk and never loads a class. A probe that loaded `ssw.mj.impl.Parser` eagerly
@@ -140,6 +220,37 @@ what to look at. The two checks fail differently, which is why both exist:
 
 Checking only the first reports full tracing support on a parser that will never
 produce a tree.
+
+**`behaviour`** (protocol 4) is null on a shallow probe and, on a deep one, says
+which of the student's classes have been *started*:
+
+```jsonc
+"behaviour": {
+  "scanner": true, "parser": true, "recovery": false, "tab": false, "code": false,
+  "details": { "recovery": "threw ssw.mj.Errors$PanicMode",
+               "tab": "main did not reach the symbol table",
+               "code": "no code was generated for a program with a main (pc 0, mainpc -1)" }
+}
+```
+
+It exists because the course handout ships all four `ssw.mj.impl` classes as
+compilable stubs, so `classes` reports a week-one student as finished. The stubs
+shadow the reference jar, which makes their behaviour visible where presence is
+blind. Each check asks whether the class does anything at all - a stub fails at
+once, a half-written class is the one its author is debugging:
+
+| Check | Passes when | The handout's stub |
+|---|---|---|
+| `scanner` | a known-good program scans to `eof` with at least one token besides `none` | `none` at 1:1, forever |
+| `parser` | the smallest program parses without throwing and leaves a trace (errors allowed) | empty `Program()`, panics at 1:1 |
+| `tab` | `main` reaches the symbol table | `insert` returns `noObj` |
+| `code` | `Code.pc > 0` and `Code.mainpc >= 0` after that parse | 0 and -1 |
+| `recovery` | two syntax errors are both reported - a flag, not a milestone | panics on the first |
+
+`details` holds the reason for each failing check, a throwable as `threw
+<root cause>`. Each check is isolated, so one that throws costs only itself.
+The client takes the row as the lower of presence and the first failing check;
+see `src/adapter/capabilities.ts`.
 
 ### `mj/analyze`
 
@@ -179,6 +290,75 @@ advisory — see the threading section.
   "timings": { "parseMs": 3.1, "totalMs": 5.4 }
 }
 ```
+
+**A parser that throws is an answer, not a failure.** A student's compiler
+crashing is the most common way it fails, so it is reported as something the
+analysis *found*:
+
+```jsonc
+{
+  "path": "Test.mj",
+  "errors": [ /* what it managed to report before dying */ ],
+  "tokens": [ /* a scanner pass of its own, so unaffected */ ],
+  "trace":  [ /* unbalanced where the exception unwound - the signal */ ],
+  "symtab": null,
+  /* errorCount, messageWarnings and timings as in any other answer */
+  "crash": {
+    "exception": "java.lang.NullPointerException",
+    "message": "Cannot read field \"kind\" because \"la\" is null",
+    "wrappedBy": "ssw.mj.CompilerException",
+    "frames": [
+      { "className": "ssw.mj.impl.Parser", "methodName": "Statement",
+        "fileName": "Parser.java", "line": 212, "compiler": true },
+      { "className": "mjlsp.compiler.Pipeline", "methodName": "analyze",
+        "fileName": "Pipeline.java", "line": 73, "compiler": false }
+    ],
+    "omittedFrames": 0
+  }
+}
+```
+
+The field is **absent** on every ordinary analysis, and on a parse that
+**panicked**: `Errors.PanicMode` is not a crash but the handout's parser working
+as designed before the error-recovery exercise - it reports the error, then
+throws to abandon the parse. That answer carries `"panicked": true` instead; the
+error is in `errors`, and `trace` is unbalanced exactly as after a crash (the
+client does not recycle the loader for it - see Supervision). Matched by class
+name on the root cause. Why a result rather than a `-32803`:
+
+- **Only this side can read the trace.** The exception escapes `parse()`, and
+  the recorder is reachable only from inside the pipeline that ran it. An RPC
+  error carries a stack and nothing else, and the trace is the only thing that
+  knows *which rule* the parser died in - the rules it unwound through are
+  exactly the ones with no `exit` entry, because javassist's `insertAfter` is
+  not `asFinally`.
+- **The errors it already reported are real**, and so is the token stream, which
+  comes from an independent scanner pass. Rejecting the request throws all of it
+  away.
+
+Three things about the shape:
+
+- **The root cause is what is reported.** Two things wrap on the way out -
+  `Reflect.asRuntime` puts a checked exception inside a `CouplingException`, and
+  a student may wrap their own - and the line number worth showing belongs to
+  the innermost one. `wrappedBy` names the outer one when there was one, and is
+  absent otherwise.
+- **`compiler` is `className.startsWith("ssw.")`**, deliberately the whole tree
+  and not just `ssw.mj.impl`. Whether the institute's template ships as source
+  or as a dependency is the handout's business and unanswered, so a frame in
+  `ssw.mj.Errors` is claimed as compiler code and finding its file is allowed to
+  fail. Everything else - the reflective call, the adapter, the executor - is
+  infrastructure the student did not write and must never be offered as a jump.
+- **The stack is capped at 32 frames**, with the remainder counted in
+  `omittedFrames`. A `StackOverflowError` out of a left-recursive rule arrives
+  with a thousand frames that all say the same thing, and the count is what
+  tells the student it recursed rather than merely threw.
+
+**Everything after the parse is collected defensively on the crash path**, and
+only there: a throw out of the symbol-table walk when the parser *returned*
+cleanly is an adapter defect and has to surface as one, rather than be swallowed
+into an empty field. So `symtab` is `null`, and `trace` `[]`, only when reading
+the wreckage failed in turn.
 
 **`errors` comes from `Errors.getErrors()` alone.** The trace is not a
 diagnostic source: only `ssw.mj.impl.Parser` is instrumented, so `Scanner.error`
@@ -221,6 +401,10 @@ jar and never re-marshalled here. Consumers should know five things about it:
   `{type, message}` arrives either way round between two parses of the same
   file. Nothing may compare, hash or diff trace JSON bytewise.
 
+**`symtab` is nullable**, and null means the parse crashed before the table
+could be read - never "the compiler looked and found nothing". A client that
+substitutes an empty table turns a missing answer into a wrong one.
+
 **`symtab` carries no positions.** An `Obj` has none. Positions come from
 joining the trace against this table, which happens on the client side. The
 synthetic `<clinit>` that `Program()` inserts is filtered out - it has no ident
@@ -241,6 +425,14 @@ per compile would define a new `Parser` class every time and leak classes.
 It runs on the worker, behind whatever parse is in progress. That ordering is
 the point: recycling ahead of a running analysis would pull the loader out from
 under it.
+
+A new loader alone is not enough. `TracingClassLoader` takes its bytecode from
+javassist's JVM-wide `ClassPool`, which caches one `CtClass` per name. Classes
+it only passes through are re-read from disk each time, but the parser is the
+one class it modifies, and a modified, frozen `CtClass` keeps its old bytecode
+in memory. So recycling also detaches `ssw.mj.impl.Parser` from the pool;
+without that the new loader would define the parser from *before* the rebuild,
+and the student's edit would be ignored until the process restarted.
 
 The other reason to call this is an **unbalanced trace**. javassist's
 `insertAfter` is not `asFinally`, so a rule method that threw skips its `exit`
@@ -296,6 +488,13 @@ failed and the user should be told":
 | `-32602` | the parameters were not usable |
 | `-32803` | the request failed — including a `Throwable` out of the compiler |
 
+`-32600` and `-32603` are defined in `Rpc.java` for completeness but never sent.
+
+**Since protocol 3 a `Throwable` out of `parse()` is not among these**: it is
+answered as `mj/analyze`'s `crash` field, above. `-32803` covers what is left -
+a probe or a recycle that threw, and a defect in the adapter's own post-parse
+code - which is to say the cases where there is nothing but a stack to report.
+
 The adapter catches `Throwable`, not `Exception`, and answers with `-32803`
 carrying the exception name and the top of its stack. Recovering from an
 `Error` is not generally safe, but the alternative is a daemon that dies on
@@ -318,6 +517,7 @@ behaviour above only makes sense paired with it.
 | `mj/status` `deadline-exceeded` | surface it, kill nothing | the hard timer is already running; acting on both kills on two clocks |
 | the process exits unasked (any code) | fail the in-flight request, replace the process | a clean exit at the wrong moment is still a process that has to be replaced |
 | an unbalanced trace | keep the result, `mj/recycle` before the next request | the damage is to what comes *next*, not to the analysis in hand |
+| an unbalanced trace with `panicked` | keep the result, recycle nothing | the handout keeps `Tab` and `Code` per `Parser` instance, so a panic leaves nothing behind; recycling would reload the compiler on every keystroke with a syntax error |
 | an answer the client cannot read | fail the request, replace the process | a desynchronised stream has no position to resynchronise from |
 | `adapter.protocol` ≠ the client's | refuse this compiler outright | a stale jar says the same thing on every restart; restarts are for transient faults |
 | `-32803` | hand it to the caller | see above - the adapter is fine |
@@ -335,13 +535,16 @@ crashes on startup cannot spawn JVMs in a loop.
 
 ```
 npm run build:java   # javac + jar -> mjlsp/mjlsp.jar
-npm run test:java    # the JSON codec, the framing and the worker, then the
-                     # compiler-backed suite
+npm run test:java    # the four self-test suites below
 ```
 
 `SelfTest` needs nothing but the JDK: the JSON codec, the `Content-Length`
 framing, and the worker's ordering, its daemon threads and its deadline
-reporting. `CompilerSelfTest` needs a compiler on the
+reporting. `CrashSelfTest` needs nothing either: it pins how a throwable's
+frames and cause chain are reported, including a cause cycle. Both run on CI.
+`ClasspathOrderSelfTest` needs the stub compiler (`npm run build:stub`) ahead
+of the jar and checks that the first classpath entry's parser is the one loaded
+and traced. `CompilerSelfTest` needs a compiler on the
 classpath and **skips with status 0** when there is none, because
 `MicroJava.jar` is gitignored and a fresh clone does not have it. It sweeps the
 message reverse map over every token-kind label, analyses the course fixtures,

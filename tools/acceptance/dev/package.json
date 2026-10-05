@@ -1,0 +1,6 @@
+{
+  "name": "mj-accept-host",
+  "publisher": "local",
+  "version": "0.0.0",
+  "engines": { "vscode": "^1.100.0" }
+}

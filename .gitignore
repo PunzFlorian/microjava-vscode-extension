@@ -8,6 +8,9 @@ lib/
 *.js
 *.js.map
 *.d.ts
+# The acceptance harness is hand-written JavaScript, not build output.
+!tools/acceptance/run.js
+!tools/acceptance/suite/*.js
 
 # Build tools
 coverage/
@@ -67,3 +70,15 @@ mjlsp/mjlsp.jar
 # The hang-test compiler, cut from MicroJava.jar by npm run build:stub
 mjlsp/stub/out/
 mjlsp/stub-compiler.jar
+
+# One class directory per course milestone, cut from MicroJava.jar by
+# npm run build:milestones
+mjlsp/milestones/
+
+# Acceptance harness output
+tools/acceptance/results/
+
+# The course skeleton and graded submissions: the institute's code (and the
+# author's coursework), kept locally as fixtures - never committed. See
+# build:skeleton (Phase 2b).
+mjlsp/skeleton/
