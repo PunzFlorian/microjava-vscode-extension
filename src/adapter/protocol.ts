@@ -9,6 +9,7 @@
  *
  * The Java mirror of this file is mjlsp/PROTOCOL.md.
  */
+import * as path from 'path';
 
 /**
  * Bumped whenever the wire format changes incompatibly.
@@ -169,10 +170,10 @@ export interface BehaviourChecks {
  * supervisor keys one process per compiler, and two different entry lists must
  * be two different processes. Use the helpers rather than splitting by hand.
  */
-export type CompilerClasspath = string;
+type CompilerClasspath = string;
 
 /** The delimiter `java -cp` uses, which is what this string is destined for. */
-const ENTRY_DELIMITER = process.platform === 'win32' ? ';' : ':';
+const ENTRY_DELIMITER = path.delimiter;
 
 /** Joins entries, primary first, dropping empty ones. */
 export function joinEntries(entries: readonly string[]): CompilerClasspath {
@@ -384,7 +385,7 @@ export interface AnalyzeResult {
  * coming back without inferring it from silence. Omitting it asks for no
  * report. Enforcement is always the client killing the process.
  */
-export interface SoftDeadline {
+interface SoftDeadline {
     deadlineMs?: number;
 }
 

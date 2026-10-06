@@ -108,17 +108,14 @@ export function milestoneOf(probe: ProbeResult): Milestone {
     return byBehaviour !== null && compareMilestones(byBehaviour, byPresence) < 0 ? byBehaviour : byPresence;
 }
 
-/**
- * The row the student's classes would put them at if every one of them worked.
- */
-function presenceRow(probe: ProbeResult): Milestone {
+/** Walks the ladder from the bottom; the first row whose check fails ends it. */
+function ladder(passes: (row: Exclude<Milestone, 'nothing'>) => boolean): Milestone {
     let row: Milestone = 'nothing';
     for (const candidate of MILESTONES) {
-        const className = MILESTONE_CLASS[candidate];
-        if (className === null) {
+        if (candidate === 'nothing') {
             continue;
         }
-        if (probe.classes[className] !== true) {
+        if (!passes(candidate)) {
             break;
         }
         row = candidate;
@@ -126,30 +123,15 @@ function presenceRow(probe: ProbeResult): Milestone {
     return row;
 }
 
-/**
- * The row the behaviour checks put the compiler at, or null without them.
- *
- * The same ladder as presence, walked the same way: the first failing check
- * ends it. A `Tab` check that passes over a parser that does not cannot happen
- * - it reads the table the parse built - and a code generator with no parser
- * to drive it buys nothing.
- */
+/** The row the student's classes would put them at if every one of them worked. */
+function presenceRow(probe: ProbeResult): Milestone {
+    return ladder(row => probe.classes[MILESTONE_CLASS[row]!] === true);
+}
+
+/** The row the behaviour checks put the compiler at, or null without them. */
 function behaviourRow(probe: ProbeResult): Milestone | null {
     const checks = probe.behaviour;
-    if (!checks) {
-        return null;
-    }
-    let row: Milestone = 'nothing';
-    for (const candidate of MILESTONES) {
-        if (candidate === 'nothing') {
-            continue;
-        }
-        if (!checks[candidate]) {
-            break;
-        }
-        row = candidate;
-    }
-    return row;
+    return checks ? ladder(row => checks[row]) : null;
 }
 
 /**
@@ -160,7 +142,7 @@ function behaviourRow(probe: ProbeResult): Milestone | null {
  * classpath and the reference behind it is never reached - and not missing.
  * The student has a file to fill in, and this names it.
  */
-export function unfinishedClasses(probe: ProbeResult): string[] {
+function unfinishedClasses(probe: ProbeResult): string[] {
     const row = milestoneOf(probe);
     const byPresence = presenceRow(probe);
     return MILESTONES
@@ -194,7 +176,7 @@ export function backfilledClasses(probe: ProbeResult): string[] {
 }
 
 /** What the editor can offer, as distinct from what it has implemented. */
-export type Feature =
+type Feature =
     /** Errors from the student's compiler rather than from the grammar. */
     | 'diagnostics'
     /** Lexical errors and a token view - the scanner's own output. */
@@ -254,7 +236,7 @@ export function milestoneLabel(row: Milestone): string {
 }
 
 /** Everything the tier needs to know about one compiler, in one shape. */
-export interface Capabilities {
+interface Capabilities {
     row: Milestone;
     /** Classes above the row that the reference jar would answer for. */
     backfilled: string[];

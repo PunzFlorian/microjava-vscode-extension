@@ -18,7 +18,7 @@ const PROJECT_MARKERS = ['pom.xml', 'target', 'build.gradle', 'build.gradle.kts'
 /** Where the course handout keeps the jars its tracing infrastructure needs. */
 const LIBRARIES = 'lib';
 
-export interface CompilerPathOptions {
+interface CompilerPathOptions {
   /** The `microjava.compilerPath` setting, if the user set one. */
   configured?: string;
   /** Open workspace folders, in order. */
@@ -235,7 +235,7 @@ function projectRootOf(output: string): string | undefined {
 }
 
 /** One thing to watch: a folder, and what inside it counts as the compiler. */
-export interface CompilerWatchTarget {
+interface CompilerWatchTarget {
   /** The folder a watcher is rooted at. */
   base: string;
   /** A glob, relative to {@link base}. */
@@ -274,3 +274,6 @@ export function compilerWatchTargets(
     ? { base: entry, pattern: '**/*.class' }
     : { base: path.dirname(entry), pattern: path.basename(entry) });
 }
+
+/** A resolved compiler, or the list of places that were looked in. */
+export type ResolvedCompiler = { classpath: string; entries: string[] } | { searched: string[] };

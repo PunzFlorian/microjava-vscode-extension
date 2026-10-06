@@ -5,7 +5,7 @@ export interface CompilerError {
   message: string;
 }
 
-export interface CompilerOutput {
+interface CompilerOutput {
   errors: CompilerError[];
   /** The count from the `N errors.` summary line, absent if it was not printed. */
   reportedCount: number | undefined;

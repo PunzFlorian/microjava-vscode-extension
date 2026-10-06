@@ -33,6 +33,7 @@ import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
 import { buildTraceTree } from '../adapter/trace';
 import { joinAnalysis, joinSymbols, JoinResult } from '../adapter/join';
 import { resolveUses, useAt, usesOf, UseBinding } from '../adapter/useResolution';
+import { KEYWORDS } from './completions';
 
 /** A name's extent: 1-based inclusive in, 0-based half-open out. */
 function rangeOf(name: string, line: number, col: number): Range {
@@ -236,31 +237,11 @@ export function hoverAt(result: AnalyzeResult, position: Position): Hover | null
 /** `IDENT : [a-zA-Z_] [a-zA-Z_0-9]*;` - the grammar's own rule. */
 const IDENT_PATTERN = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
 
-/**
- * The words the scanner will not hand back as an identifier.
- *
- * Taken from the grammar's literals. Renaming to one of these produces a file
- * that no longer lexes the way the student meant, and the compiler's
- * complaint would point at the rename's *result* rather than at the rename.
- */
-const KEYWORDS = new Set([
-    'break',
-    'class',
-    'else',
-    'final',
-    'if',
-    'new',
-    'print',
-    'program',
-    'read',
-    'return',
-    'singleton',
-    'void',
-    'while'
-]);
+/** A rename to a keyword would no longer lex as an identifier. */
+const KEYWORD_SET: ReadonlySet<string> = new Set(KEYWORDS);
 
 /** Why a rename was refused, phrased for the student rather than for a log. */
-export type RenameRefusal = string;
+type RenameRefusal = string;
 
 /**
  * Why a rename of `name` might miss an occurrence, or null when it cannot.
@@ -305,35 +286,34 @@ function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: st
         : `\`${name}\` at ${where} was never reached by the parser, so a rename could miss it.`;
 }
 
+/** The occurrence under the caret and its declaration, or why it cannot be renamed. */
+function renameTarget(result: AnalyzeResult, resolved: Resolved, position: Position) {
+    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
+    if (!found) {
+        return 'There is nothing here to rename.';
+    }
+    // Predeclared names and unresolved ones have no declaration in this file.
+    const declaration = resolved.join.bySymbol.get(found.symbol);
+    if (!declaration) {
+        return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
+    }
+    return unclaimedOccurrence(result, resolved, found.name) ?? { found, declaration };
+}
+
 /**
- * Whether the caret is on something this can rename, and what its extent is.
- *
- * A string is a refusal and is shown to the student. Refusing up front is the
- * whole point of `prepareRename`: the alternative is accepting the rename and
- * then producing an edit that silently does less than it looks like it did.
+ * Whether the caret is on something this can rename, and its extent.
+ * A string is a refusal shown to the student.
  */
 export function prepareRenameAt(
     result: AnalyzeResult,
     position: Position
 ): Range | RenameRefusal {
-    const resolved = resolve(result);
-    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
-    if (!found) {
-        return 'There is nothing here to rename.';
+    const target = renameTarget(result, resolve(result), position);
+    if (typeof target === 'string') {
+        return target;
     }
-    if (!resolved.join.bySymbol.has(found.symbol)) {
-        // Predeclared names - `int`, `len`, `ord` - and names the compiler
-        // could not resolve. Neither has a declaration in this file, so there
-        // is nothing a rename could correctly rewrite.
-        return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
-    }
-    const unclaimed = unclaimedOccurrence(result, resolved, found.name);
-    if (unclaimed) {
-        return unclaimed;
-    }
-    // The occurrence under the caret, which is what the rename box edits. The
-    // declaration's range would put the box on another line.
-    return rangeOf(found.name, found.line, found.col);
+    // The occurrence under the caret, not the declaration: that is what the rename box edits.
+    return rangeOf(target.found.name, target.found.line, target.found.col);
 }
 
 /**
@@ -359,24 +339,17 @@ export function renameAt(
     if (!IDENT_PATTERN.test(trimmed)) {
         return `\`${trimmed}\` is not a MicroJava identifier: a letter or underscore, then letters, digits or underscores.`;
     }
-    if (KEYWORDS.has(trimmed)) {
+    if (KEYWORD_SET.has(trimmed)) {
         return `\`${trimmed}\` is a MicroJava keyword.`;
     }
 
     const resolved = resolve(result);
-    const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
-    if (!found) {
-        return 'There is nothing here to rename.';
+    const target = renameTarget(result, resolved, position);
+    if (typeof target === 'string') {
+        return target;
     }
-    const symbol = found.symbol;
-    const declaration = resolved.join.bySymbol.get(symbol);
-    if (!declaration) {
-        return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
-    }
-    const unclaimed = unclaimedOccurrence(result, resolved, symbol.name);
-    if (unclaimed) {
-        return unclaimed;
-    }
+    const { declaration } = target;
+    const symbol = target.found.symbol;
     if (trimmed === symbol.name) {
         return { changes: { [uri]: [] } };
     }

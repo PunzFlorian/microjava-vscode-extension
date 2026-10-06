@@ -563,10 +563,6 @@ final class Reflect {
         }
     }
 
-    Class<?> messageClass() {
-        return messageClass;
-    }
-
     // --- Plumbing ----------------------------------------------------------
 
     private static String enumName(Object enumConstant) {
