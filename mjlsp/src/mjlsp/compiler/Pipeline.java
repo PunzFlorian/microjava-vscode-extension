@@ -89,8 +89,10 @@ public final class Pipeline {
 
     private Reflect reflect() {
         if (reflect == null) {
-            reflect = new Reflect();
-            messages = new MessageCodes(reflect);
+            // Both or neither: a half-built pair would NPE on every later analysis.
+            Reflect built = new Reflect();
+            messages = new MessageCodes(built);
+            reflect = built;
         }
         return reflect;
     }

@@ -102,11 +102,17 @@ export class AdapterConnection {
         const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mjlsp-'));
         const removeScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
 
-        const child = cp.spawn(options.javaExecutable ?? 'java', args, {
-            cwd: scratch,
-            stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
-        }) as cp.ChildProcessWithoutNullStreams;
+        let child: cp.ChildProcessWithoutNullStreams;
+        try {
+            child = cp.spawn(options.javaExecutable ?? 'java', args, {
+                cwd: scratch,
+                stdio: ['pipe', 'pipe', 'pipe'],
+                windowsHide: true,
+            }) as cp.ChildProcessWithoutNullStreams;
+        } catch (error) {
+            removeScratch();
+            throw error;
+        }
 
         const connection = createMessageConnection(
             new StreamMessageReader(child.stdout),

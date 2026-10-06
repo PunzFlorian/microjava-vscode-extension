@@ -572,6 +572,8 @@ class CompilerHost {
         this.clearTimer();
         const job = this.inFlight;
         this.inFlight = undefined;
+        // Disposes the connection; its pending request would otherwise never settle.
+        this.handle?.kill();
         this.handle = undefined;
         if (job) {
             job.reject(new AdapterExitError(job.method, detail));

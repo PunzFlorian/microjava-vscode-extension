@@ -312,7 +312,7 @@ const crashContext: CrashContext = {
     // Keyed on the class and its file rather than on the frame: every frame of
     // the same class resolves to the same `.java`, which is the whole reason
     // the repeats are worth caching.
-    const key = `${frame.className} ${frame.fileName ?? ''}`;
+    const key = `${frame.className}\0${frame.fileName ?? ''}`;
     const cached = javaSources.get(key);
     if (cached !== undefined) {
       return cached;
