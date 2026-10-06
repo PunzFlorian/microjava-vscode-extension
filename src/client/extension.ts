@@ -97,6 +97,10 @@ type ResolvedCompiler = { classpath: string; entries: string[] } | { searched: s
  * sources is a walk up from the `.mj` file they are looking at.
  */
 function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
+  // Every candidate is code from the workspace that the JVM would run.
+  if (!vscode.workspace.isTrusted) {
+    return { searched: [] };
+  }
   const configured = vscode.workspace.getConfiguration('microjava').get<string>('compilerPath');
   const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
   const active = vscode.window.activeTextEditor?.document;
@@ -375,6 +379,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await editor.document.save();
     }
 
+    if (!vscode.workspace.isTrusted) {
+      vscode.window.showErrorMessage('Running MicroJava needs a trusted workspace: it runs the compiler found in it.');
+      return;
+    }
+
     const documentUri = editor.document.uri;
     const filePath = documentUri.fsPath;
     const fileDir = path.dirname(filePath);
@@ -471,6 +480,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
       const runProcess = cp.spawn(java(), runArgs(classpath, objPath));
       activeRun = runProcess;
+      // The output channel cannot take input; EOF lets read() return instead of hanging.
+      runProcess.stdin.end();
 
       runProcess.stdout.on('data', (data) => {
         outputChannel.append(data.toString());
@@ -612,15 +623,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
    * can have exhausted its restarts. A restart answers all of them, and costs
    * one JVM start - fine for a command a student runs by hand.
    */
-  const restartServer = async () => {
-    checkJava();
-    try {
-      await client.stop();
-    } catch (error) {
-      outputChannel.appendLine(`Stopping the language server failed: ${error}`);
-    }
-    await client.start();
-    republishCompilerPath();
+  let restarting: Promise<void> = Promise.resolve();
+  const restartServer = (): Promise<void> => {
+    // Serialised: a javaPath change and a Reload can overlap, and stop/start on a
+    // client that is still starting or stopping throws.
+    restarting = restarting.then(async () => {
+      checkJava();
+      try {
+        await client.stop();
+      } catch (error) {
+        outputChannel.appendLine(`Stopping the language server failed: ${error}`);
+      }
+      await client.start();
+      republishCompilerPath();
+    }).catch(error => outputChannel.appendLine(`Restarting the language server failed: ${error}`));
+    return restarting;
   };
 
   context.subscriptions.push(
@@ -633,6 +650,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath),
+    vscode.workspace.onDidGrantWorkspaceTrust(republishCompilerPath),
     vscode.window.onDidChangeActiveTextEditor(editor => {
       // Only a MicroJava file can change the answer - `resolveCompiler` ignores
       // the active document otherwise - and a null editor is the transient

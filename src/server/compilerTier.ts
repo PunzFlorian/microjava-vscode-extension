@@ -408,32 +408,39 @@ export class CompilerTier {
         this.pending.set(document.uri, entry);
         entry.timer = this.deps.scheduler(() => {
             entry.timer = undefined;
-            void this.run(document);
+            void this.run(document, entry);
         }, this.deps.debounceMs);
     }
 
-    private async run(document: TierDocument): Promise<void> {
+    private async run(document: TierDocument, entry: Pending): Promise<void> {
         const compilerPath = this.compilerPath;
         if (!compilerPath) {
             return;
         }
+        // Identity, not version: clearWork (compiler switch, reload, rule-out)
+        // may already have re-queued the same version for another compiler.
+        const current = () => !this.disposed && this.pending.get(document.uri) === entry;
         try {
             const result = await this.deps.analyze(compilerPath, {
                 path: document.path,
                 source: document.source
             });
-            if (this.disposed || this.pending.get(document.uri)?.version !== document.version) {
-                return; // superseded, or we are gone
+            if (!current()) {
+                return;
             }
             this.pending.delete(document.uri);
             this.fresh.set(document.uri, { version: document.version, result });
             this.publish('compiler', primaryOf(compilerPath));
             this.deps.onReady(document.uri);
         } catch (error) {
-            if (this.disposed) {
+            if (!current()) {
                 return;
             }
-            if (this.pending.get(document.uri)?.version === document.version) {
+            // Retrying a timeout or a dead JVM is bounded by the supervisor's
+            // restart budget, and is how a hanging parser reaches the ANTLR
+            // fallback. Any other failure left the JVM up: retrying it loops.
+            const name = error instanceof Error ? error.name : '';
+            if (['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError'].includes(name)) {
                 this.pending.delete(document.uri);
             }
             this.onAnalysisFailed(error, document.uri);
