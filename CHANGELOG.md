@@ -5,6 +5,33 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Restricted Mode support.** In an untrusted workspace the extension now
+  declares limited support: highlighting, the outline, completion and syntax
+  errors keep working, while the compiler tier and Run are off, since both
+  execute code found in the workspace. Trusting the workspace turns them on.
+
+### Fixed
+
+- **Endless re-analysis after a failed analysis.** An analysis that failed
+  without killing the adapter (a `-32803`) was retried on every diagnostics
+  refresh, forever. Only timeouts, exits and desyncs are retried now, bounded
+  by the restart budget.
+- **Stale results after switching compiler.** A result, or a rule-out, from
+  the previous compiler could answer for the newly selected one.
+- **Reload Compiler and `microjava.javaPath` changes** could collide when
+  triggered in quick succession; restarts are now serialised and their errors
+  caught.
+- **Run left the program's stdin open**, so a `read()` waited forever; it now
+  gets end-of-file.
+
+### Changed
+
+- Internal cleanup: dead code removed, duplicated helpers shared, code comments
+  cut to the essentials, and the architecture written up in
+  `docs/ARCHITECTURE.md`.
+
 ## [0.4.0] — 2026-10-05
 
 The editor now analyses with the **student's own compiler** as they build it,
