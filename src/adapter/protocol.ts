@@ -192,7 +192,7 @@ export interface CrashFrame {
     compiler: boolean;
 }
 
-/** The student's compiler threw; the root cause is reported. See mjlsp/PROTOCOL.md "crash". */
+/** The student's compiler threw; the root cause is reported. See mjlsp/PROTOCOL.md "Crash and panic". */
 export interface CompilerCrash {
     /** The fully qualified class: `java.lang.NullPointerException`. */
     exception: string;
