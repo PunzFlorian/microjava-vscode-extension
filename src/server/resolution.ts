@@ -1,6 +1,6 @@
 // Goto-definition, references, hover and rename over the compiler's resolution.
 // Not gated here; `server.ts` applies the milestone gate. See docs/ARCHITECTURE.md
-// "Trace model & symtab join & use resolution & rename safety" and "Position conventions".
+// "Trace model" and "Position conventions".
 import { Hover, Location, Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
