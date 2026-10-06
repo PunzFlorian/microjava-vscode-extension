@@ -95,6 +95,40 @@ suite('switching tiers', () => {
   });
 
   /**
+   * The lab-machine escape hatches: `microjava.javaPath` reaches the adapter's
+   * JVM, and a restart - which a changed `javaPath` and *Reload Compiler* both
+   * are - brings the compiler tier back up on a fresh server.
+   *
+   * A `java` that does not exist is the visible way in: the adapter cannot
+   * start, so the syntax error has to come from the ANTLR tier instead. The
+   * diagnostic's source says which tier answered, so each step waits for a
+   * positive sign rather than for diagnostics to merely disappear - a restart
+   * clears them on its own.
+   */
+  test('javaPath reaches the adapter, and Reload Compiler brings the tier back', async function () {
+    this.timeout(90000);
+
+    await useCompiler(undefined);
+    const document = await openFixture('SyntaxError.mj');
+    const from = (source: string) => () => diagnosticsFrom(document.uri, source).length > 0;
+    await waitFor('the compiler tier to report the syntax error', from('microjava'));
+
+    const settings = vscode.workspace.getConfiguration('microjava');
+    try {
+      await settings.update('javaPath', path.join(os.tmpdir(), 'no-such-java'), vscode.ConfigurationTarget.Global);
+      await waitFor('the ANTLR tier to answer when java cannot start', from('antlr'));
+      assert.deepStrictEqual(diagnosticsFrom(document.uri, 'microjava'), []);
+    } finally {
+      await settings.update('javaPath', undefined, vscode.ConfigurationTarget.Global);
+    }
+    await waitFor('the compiler tier to answer again on the real java', from('microjava'));
+
+    await vscode.commands.executeCommand('microjava.reloadCompiler');
+    await waitFor('the compiler tier to answer after a reload', from('microjava'));
+    assert.deepStrictEqual(diagnosticsFrom(document.uri, 'antlr'), []);
+  });
+
+  /**
    * M6, where the student actually meets it.
    *
    * The unit tests render a crash from a recorded analysis and the JVM tests

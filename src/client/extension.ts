@@ -11,7 +11,7 @@ import {
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
-import { compileArgs, runArgs } from "./javaCommand";
+import { compileArgs, javaExecutable, javaMajorVersion, MIN_JAVA, runArgs } from "./javaCommand";
 import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
@@ -222,6 +222,44 @@ function notifyCompilerChanged(): void {
     .catch(error => outputChannel.appendLine(`Could not tell the server about the rebuild: ${error}`));
 }
 
+/** The `java` everything is started with, read fresh so a changed setting applies. */
+function java(): string {
+  return javaExecutable(vscode.workspace.getConfiguration('microjava').get<string>('javaPath'));
+}
+
+/**
+ * Warns once when the `java` in use cannot run the extension at all.
+ *
+ * A lab machine's `PATH` is whatever the image put there, and a JDK 17 fails
+ * deep inside the adapter with an `UnsupportedClassVersionError` that reads
+ * like an extension bug - or, with no `java` at all, the tier silently stays
+ * on syntax only. Asking once up front turns both into a sentence naming the
+ * setting that fixes it. Asynchronous and fire-and-forget: it must not hold up
+ * activation, and a check that fails to run is no reason to stop anything.
+ */
+function checkJava(): void {
+  const executable = java();
+  cp.execFile(executable, ['-version'], (error, stdout, stderr) => {
+    const found = javaMajorVersion(`${stderr}\n${stdout}`);
+    let problem: string | undefined;
+    if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      problem = `Java was not found (\`${executable}\`). MicroJava needs Java ${MIN_JAVA} or newer.`;
+    } else if (found !== null && found < MIN_JAVA) {
+      problem = `\`${executable}\` is Java ${found}, and MicroJava needs Java ${MIN_JAVA} or newer.`;
+    }
+    if (!problem) {
+      return;
+    }
+    outputChannel.appendLine(`${problem} Set "microjava.javaPath" to a newer java.`);
+    void vscode.window.showWarningMessage(`${problem} Set microjava.javaPath to a newer one.`, 'Open Settings')
+      .then(choice => {
+        if (choice) {
+          void vscode.commands.executeCommand('workbench.action.openSettings', 'microjava.javaPath');
+        }
+      });
+  });
+}
+
 /**
  * Shows which tier is answering and which milestone it is at, because neither
  * is interchangeable with the other.
@@ -377,7 +415,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // `javaCommand.ts`. `execFile` rather than `exec` because these are
     // arguments, not a shell command, and a project path with a space in it
     // was previously the shell's business.
-    const compile = cp.execFile('java', compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
+    const compile = cp.execFile(java(), compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
       // A newer run stopped this one, and has already cleared the output.
       if (activeRun !== compile) {
         return;
@@ -431,7 +469,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       outputChannel.appendLine('Compilation succeeded.');
       outputChannel.appendLine(`Running ${fileBase}.obj...`);
 
-      const runProcess = cp.spawn('java', runArgs(classpath, objPath));
+      const runProcess = cp.spawn(java(), runArgs(classpath, objPath));
       activeRun = runProcess;
 
       runProcess.stdout.on('data', (data) => {
@@ -498,14 +536,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Ships inside the .vsix, unlike the compiler jar - see .vscodeignore.
   const adapterJar = path.join(context.extensionPath, 'mjlsp', 'mjlsp.jar');
-  const initial = compilerPathNotification(resolveCompiler(context));
-  // Recorded here and not only in `republishCompilerPath`, because this is the
-  // first thing the server is told and the editor-change guard compares
-  // against it.
-  publishedCompilerPath = initial.compilerPath;
-  const initializationOptions: AdapterInitOptions = {
-    adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
-    ...initial
+  // A function rather than a value: it is read again on every server start,
+  // and *Reload Compiler* and a changed `microjava.javaPath` both restart the
+  // server to get a fresh JVM and a fresh resolution.
+  const initializationOptions = (): AdapterInitOptions => {
+    const initial = compilerPathNotification(resolveCompiler(context));
+    // Recorded here and not only in `republishCompilerPath`, because this is
+    // the first thing the server is told and the editor-change guard compares
+    // against it.
+    publishedCompilerPath = initial.compilerPath;
+    return {
+      adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
+      javaPath: java(),
+      ...initial
+    };
   };
 
   const clientOptions: LanguageClientOptions = {
@@ -559,9 +603,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     republishCompilerPath();
   };
 
+  /**
+   * Starts the server over: a new JVM, a fresh resolution, fresh watchers.
+   *
+   * The manual escape hatch for everything automatic that can miss. The
+   * `FileSystemWatcher` is unreliable on the SMB and NFS home directories lab
+   * machines mount, so a rebuild can go unnoticed; a hung or crashed adapter
+   * can have exhausted its restarts. A restart answers all of them, and costs
+   * one JVM start - fine for a command a student runs by hand.
+   */
+  const restartServer = async () => {
+    checkJava();
+    try {
+      await client.stop();
+    } catch (error) {
+      outputChannel.appendLine(`Stopping the language server failed: ${error}`);
+    }
+    await client.start();
+    republishCompilerPath();
+  };
+
   context.subscriptions.push(
+    vscode.commands.registerCommand('microjava.reloadCompiler', restartServer),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('microjava.compilerPath')) {
+      if (event.affectsConfiguration('microjava.javaPath')) {
+        void restartServer();
+      } else if (event.affectsConfiguration('microjava.compilerPath')) {
         republishCompilerPath();
       }
     }),
@@ -583,6 +650,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // arrives before there is a provider to serve it, and nothing asks again
   // until the student types. Waiting here also makes `extension.isActive` mean
   // what a test reading it assumes it means.
+  checkJava();
   await client.start();
 
   // The first pull for documents that were already open has, by then, been
