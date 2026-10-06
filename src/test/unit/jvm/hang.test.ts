@@ -1,7 +1,5 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
-import * as path from 'path';
 
 import { AdapterConnection } from '../../../adapter/connection';
 import { AnalyzeResult, DEADLINE_EXCEEDED, StatusNotification } from '../../../adapter/protocol';
@@ -11,11 +9,7 @@ import {
   AdapterUnavailableError,
   SupervisorEvent
 } from '../../../adapter/supervisor';
-
-// out/test/unit/hang.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
+import { ADAPTER_JAR, javaIsPresent, STUB_JAR } from '../support/jvm';
 
 /**
  * The claims this file pins were, until it existed, argued rather than
@@ -34,11 +28,6 @@ const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
  * Everything here starts real JVMs and waits for real deadlines, which is why
  * the timeouts are in seconds rather than milliseconds.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(STUB_JAR) && javaIsPresent();
 
 /** A program the stub parses and answers. */

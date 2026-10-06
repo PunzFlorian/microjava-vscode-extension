@@ -195,17 +195,21 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
     };
 }
 
+/** An identifier token a `check` node consumed. */
+export interface Ident {
+    name: string;
+    line: number;
+    col: number;
+}
+
 /**
- * The identifier a `check` node consumed, if it is a declared name.
+ * The identifier a `check` node consumed, if it consumed one.
  *
- * Two guards, both load-bearing. `expected` is the token kind's *label*, so an
- * identifier reads as `"identifier"` and filtering on `"ident"` silently finds
- * nothing. And `check(k)` is `if (sym == k) scan(); else error(...)`, so on the
- * error path it consumed nothing at all and `exit.token` is the *previous*
- * token - taking it would put a declaration at a confidently wrong position,
- * which is worse for an editor than having none.
+ * Two load-bearing guards: `expected` is the token's *label* (`"identifier"`,
+ * not `"ident"`), and on `check`'s error path nothing was consumed, so
+ * `exit.token` is the previous token - a confidently wrong position.
  */
-function declarationSite(node: TraceNode, rule: string): DeclarationSite | null {
+export function consumedIdent(node: TraceNode): Ident | null {
     const expected = node.enter?.params?.expected ?? node.exit?.params?.expected;
     if (expected !== IDENT_LABEL) {
         return null;
@@ -214,7 +218,12 @@ function declarationSite(node: TraceNode, rule: string): DeclarationSite | null 
     if (!token || token.kind !== 'ident' || !token.val) {
         return null;
     }
-    return { name: token.val, line: token.line, col: token.col, rule, node };
+    return { name: token.val, line: token.line, col: token.col };
+}
+
+function declarationSite(node: TraceNode, rule: string): DeclarationSite | null {
+    const ident = consumedIdent(node);
+    return ident && { ...ident, rule, node };
 }
 
 /**
@@ -224,7 +233,7 @@ function declarationSite(node: TraceNode, rule: string): DeclarationSite | null 
  * parameter list and its block - so a container's members are unambiguous and
  * no scope chain is needed here.
  */
-function lookup(container: SymbolInfo | null, name: string): SymbolInfo | null {
+export function lookup(container: SymbolInfo | null, name: string): SymbolInfo | null {
     return container?.members?.find((member) => member.name === name) ?? null;
 }
 

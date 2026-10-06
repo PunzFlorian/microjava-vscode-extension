@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -7,10 +6,9 @@ import { capabilitiesOf } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
 import { AnalyzeResult, joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
+import { REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, javaIsPresent } from '../support/jvm';
 
-// out/test/unit/jvm/skeleton.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
 const SKELETON_OUT = path.join(REPO_ROOT, 'mjlsp', 'skeleton', 'out');
 
 /**
@@ -30,10 +28,6 @@ const SKELETON_OUT = path.join(REPO_ROOT, 'mjlsp', 'skeleton', 'out');
  * `MicroJava.jar` behind it: that is a student's real classpath, and it means
  * nothing the reference compiler does can stand in for a stub.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
 
 /**
  * What each state's parser does with a known-good program, measured.

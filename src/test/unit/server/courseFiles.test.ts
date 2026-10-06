@@ -1,7 +1,6 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 import { analyze } from '../support/analyzeHelper';
+import { fixture as read } from '../support/files';
 
 /**
  * Real MicroJava programs from the course, used verbatim. The reference compiler
@@ -14,12 +13,6 @@ import { analyze } from '../support/analyzeHelper';
  * recursion. If the language spec changes in a later course year, these are what
  * will catch it.
  */
-
-const FIXTURES = path.join(__dirname, '..', '..', '..', '..', 'test-fixtures');
-
-function read(name: string): string {
-  return fs.readFileSync(path.join(FIXTURES, name), 'utf8');
-}
 
 suite('course files', () => {
 

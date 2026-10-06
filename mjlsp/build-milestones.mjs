@@ -22,16 +22,13 @@
 // `build-stub.mjs` and `CompilerSelfTest`: the jar is gitignored, so a fresh
 // clone must not fail here.
 
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 
-const MJLSP = dirname(fileURLToPath(import.meta.url));
-const ROOT = dirname(MJLSP);
+import { COMPILER_JAR, IMPL, MJLSP, runner, skipUnless } from './build-common.mjs';
 
-const COMPILER_JAR = join(ROOT, 'MicroJava.jar');
 const MILESTONES = join(MJLSP, 'milestones');
+const run = runner('milestones');
 
 /**
  * Which of the student's four classes each row keeps.
@@ -48,24 +45,7 @@ const ROWS = {
   code: ['Scanner', 'Parser', 'Tab', 'Code']
 };
 
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
-  if (result.error) {
-    console.error(`milestones: cannot run ${command}: ${result.error.message}`);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    console.error(`milestones: ${command} failed:`);
-    console.error(result.stdout + result.stderr);
-    process.exit(1);
-  }
-  return result.stdout;
-}
-
-if (!existsSync(COMPILER_JAR)) {
-  console.log('milestones: MicroJava.jar is absent, skipping.');
-  process.exit(0);
-}
+skipUnless(COMPILER_JAR, 'milestones');
 
 rmSync(MILESTONES, { recursive: true, force: true });
 
@@ -77,14 +57,15 @@ for (const [row, keep] of Object.entries(ROWS)) {
   mkdirSync(dir, { recursive: true });
   run('unzip', ['-q', '-o', COMPILER_JAR, 'ssw/*'], dir);
 
-  const drop = ['Scanner', 'Parser', 'Tab', 'Code'].filter(name => !keep.includes(name));
-  for (const name of drop) {
-    // The inner classes go with the outer one: `Parser$1`, `Code$OpCode` and
-    // friends are that class's own, and a leftover inner class in a row whose
-    // outer class is gone is a false lead rather than a fixture.
-    run('sh', ['-c', `rm -f ssw/mj/impl/${name}.class ssw/mj/impl/${name}\\$*.class`], dir);
+  // Inner classes (`Parser$1`, `Code$OpCode`) go with their outer class.
+  const impl = join(dir, 'ssw', 'mj', 'impl');
+  const drop = IMPL.filter(name => !keep.includes(name));
+  for (const file of readdirSync(impl)) {
+    if (drop.some(name => file === `${name}.class` || file.startsWith(`${name}$`))) {
+      rmSync(join(impl, file));
+    }
   }
-  const remaining = run('sh', ['-c', 'ls ssw/mj/impl 2>/dev/null | tr "\\n" " "'], dir).trim();
+  const remaining = readdirSync(impl).join(' ');
   console.log(`milestones: ${row.padEnd(8)} ${remaining || '(no impl classes)'}`);
 }
 

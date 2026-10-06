@@ -22,10 +22,7 @@
  */
 import { AnalyzeResult, SymbolInfo, Symtab } from './protocol';
 import { buildTraceTree, TraceNode, TraceTree } from './trace';
-import { joinSymbols, JoinResult, SCOPE_RULES, SymbolBinding } from './join';
-
-/** `check` records what it expected as a *label*, so `ident` reads as this. */
-const IDENT_LABEL = 'identifier';
+import { consumedIdent, Ident, joinSymbols, JoinResult, lookup, SCOPE_RULES, SymbolBinding } from './join';
 
 /**
  * Rules inside which an identifier is being *used*, and what kind of use it is.
@@ -78,35 +75,6 @@ export interface UseBinding extends UseSite {
     chain: SymbolInfo[];
 }
 
-interface Ident {
-    name: string;
-    line: number;
-    col: number;
-}
-
-/**
- * The identifier a `check` node consumed, if it consumed one at all.
- *
- * Two guards, the same two `join.ts`'s `declarationSite` carries and
- * load-bearing for the same reasons. `expected` is the token kind's *label*,
- * so an identifier reads as `"identifier"` and filtering on `"ident"` finds
- * nothing at all. And `check(k)` is `if (sym == k) scan(); else error(...)`,
- * so on the error path it consumed nothing and `exit.token` is the *previous*
- * token - taking it would report a use at a confidently wrong position, which
- * is worse for an editor than reporting none.
- */
-function consumedIdent(node: TraceNode): Ident | null {
-    const expected = node.enter?.params?.expected ?? node.exit?.params?.expected;
-    if (expected !== IDENT_LABEL) {
-        return null;
-    }
-    const token = node.exit?.token;
-    if (!token || token.kind !== 'ident' || !token.val) {
-        return null;
-    }
-    return { name: token.val, line: token.line, col: token.col };
-}
-
 /**
  * Maps each scope-opening trace node to the symbol it opened.
  *
@@ -147,10 +115,6 @@ function containerChain(node: TraceNode, scopes: Map<TraceNode, SymbolInfo>): Sy
     return chain;
 }
 
-function memberNamed(container: SymbolInfo | null, name: string): SymbolInfo | null {
-    return container?.members?.find((member) => member.name === name) ?? null;
-}
-
 /** `Inner[]` names the class `Inner`; the array-ness is not part of the name. */
 function elementTypeName(type: string | null): string | null {
     return type ? type.replace(/(\[\])+$/, '') : null;
@@ -161,7 +125,7 @@ function classNamed(program: SymbolInfo | null, name: string | null): SymbolInfo
     if (!name) {
         return null;
     }
-    const found = memberNamed(program, name);
+    const found = lookup(program, name);
     return found && found.kind === 'Type' ? found : null;
 }
 
@@ -227,7 +191,7 @@ export function resolveUses(
                     const chain = containerChain(node, scopes);
                     let symbol: SymbolInfo | null = null;
                     for (const container of chain) {
-                        symbol = memberNamed(container, ident.name);
+                        symbol = lookup(container, ident.name);
                         if (symbol) {
                             break;
                         }
@@ -245,7 +209,7 @@ export function resolveUses(
                 }
 
                 const owner = classNamed(program, elementTypeName(previous?.type ?? null));
-                const symbol = memberNamed(owner, ident.name);
+                const symbol = lookup(owner, ident.name);
                 previous = symbol;
                 out.push({
                     ...ident,

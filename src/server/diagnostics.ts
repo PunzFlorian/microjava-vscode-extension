@@ -30,31 +30,9 @@ import { Diagnostic, DiagnosticSeverity, Range } from 'vscode-languageserver';
 
 import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../adapter/protocol';
 import { COMPILER_SOURCE, CrashContext, crashDiagnostic } from './crashDiagnostic';
+import { compilerRange, widthOf } from './ranges';
 
 export { COMPILER_SOURCE };
-
-/**
- * The width of a token as written.
- *
- * `val` is literally the string `"none"` for punctuation and null on a lexeme
- * the scanner rejected, so it cannot be measured directly - the label is used
- * for punctuation instead, which is the operator or bracket as written.
- */
-function widthOf(token: TokenInfo): number {
-    if (token.val !== null && token.val !== 'none') {
-        return token.val.length;
-    }
-    // End of file occupies no text, and its label is prose - "end of file",
-    // eleven characters, which underlined the whole width of an empty last
-    // line. Measured: across the eight recorded analyses it is the only one of
-    // the 35 token kinds appearing in them whose label is not the token as
-    // written. Keywords and literals carry a real `val` and never reach here.
-    if (token.kind === 'eof') {
-        return 1;
-    }
-    // `label` is otherwise the kind's own text: "(" for lparen, "==" for eql.
-    return Math.max(1, token.label.length);
-}
 
 /** Tokens by line, each line in column order. */
 function tokensByLine(tokens: readonly TokenInfo[]): Map<number, TokenInfo[]> {
@@ -124,13 +102,7 @@ function offendingToken(
 }
 
 function rangeOf(error: CompilerDiagnostic, token: TokenInfo | undefined): Range {
-    const anchor = token ?? { line: error.line, col: error.col };
-    const line = Math.max(0, anchor.line - 1);
-    const character = Math.max(0, anchor.col - 1);
-    return {
-        start: { line, character },
-        end: { line, character: character + (token ? widthOf(token) : 1) }
-    };
+    return token ? compilerRange(token.line, token.col, widthOf(token)) : compilerRange(error.line, error.col, 1);
 }
 
 /**

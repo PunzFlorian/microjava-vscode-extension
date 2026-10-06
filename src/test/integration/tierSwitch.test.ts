@@ -3,9 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { closeAllEditors, diagnosticsFrom, fixture, jarIsPresent, openFixture, waitFor } from './helpers';
-
-const EXTENSION_ID = 'PunzFlorian.microjava-support';
+import { closeAllEditors, diagnosticsFrom, extensionFile, fixture, jarIsPresent, openFixture, waitFor } from './helpers';
 
 /**
  * The two ends of the tier policy, in a real editor.
@@ -26,12 +24,7 @@ const EXTENSION_ID = 'PunzFlorian.microjava-support';
  * which compiler answered.
  */
 function stubCompiler(): string | undefined {
-  const extension = vscode.extensions.getExtension(EXTENSION_ID);
-  if (!extension) {
-    return undefined;
-  }
-  const stub = path.join(extension.extensionPath, 'mjlsp', 'stub-compiler.jar');
-  return fs.existsSync(stub) ? stub : undefined;
+  return extensionFile('mjlsp', 'stub-compiler.jar');
 }
 
 /** Points the setting at a compiler, or clears it. Global, so nothing is written into the fixtures. */
@@ -47,7 +40,7 @@ suite('switching tiers', () => {
 
   suiteSetup(function () {
     // The stub is cut from MicroJava.jar, so it needs both that and a build.
-    if (!stub || !jarIsPresent(EXTENSION_ID)) {
+    if (!stub || !jarIsPresent()) {
       this.skip();
     }
   });
@@ -233,12 +226,7 @@ suite('switching tiers', () => {
  * suite skips rather than fails, the same contract as the stub above.
  */
 function milestoneRow(row: string): string | undefined {
-  const extension = vscode.extensions.getExtension(EXTENSION_ID);
-  if (!extension) {
-    return undefined;
-  }
-  const dir = path.join(extension.extensionPath, 'mjlsp', 'milestones', row);
-  return fs.existsSync(dir) ? dir : undefined;
+  return extensionFile('mjlsp', 'milestones', row);
 }
 
 suite('milestone rows in the editor', () => {
@@ -246,7 +234,7 @@ suite('milestone rows in the editor', () => {
   const scannerOnly = milestoneRow('scanner');
 
   suiteSetup(function () {
-    if (!scannerOnly || !jarIsPresent(EXTENSION_ID)) {
+    if (!scannerOnly || !jarIsPresent()) {
       this.skip();
     }
   });
@@ -335,7 +323,7 @@ suite('a rebuilt compiler in the editor', () => {
   let workspace: string | undefined;
 
   suiteSetup(function () {
-    if (!scannerOnly || !withParser || !jarIsPresent(EXTENSION_ID)) {
+    if (!scannerOnly || !withParser || !jarIsPresent()) {
       this.skip();
     }
   });
@@ -418,7 +406,7 @@ suite('running a student`s own compiler', () => {
   const fullRow = milestoneRow('code');
 
   suiteSetup(function () {
-    if (!fullRow || !jarIsPresent(EXTENSION_ID)) {
+    if (!fullRow || !jarIsPresent()) {
       this.skip();
     }
   });
@@ -468,7 +456,7 @@ suite('goto-definition in the editor', () => {
   const withTab = milestoneRow('tab');
 
   suiteSetup(function () {
-    if (!withParser || !withTab || !jarIsPresent(EXTENSION_ID)) {
+    if (!withParser || !withTab || !jarIsPresent()) {
       this.skip();
     }
   });

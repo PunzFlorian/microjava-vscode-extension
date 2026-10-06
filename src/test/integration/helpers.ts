@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+export const EXTENSION_ID = 'PunzFlorian.microjava-support';
+
 export function fixture(name: string): vscode.Uri {
   const workspace = vscode.workspace.workspaceFolders?.[0];
   if (!workspace) {
@@ -44,10 +46,16 @@ export async function closeAllEditors(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 
-/**
- * The compiler jar is not part of the source tree, so the tests that actually
- * compile something have to skip rather than fail when it is absent.
- */
+/** A file inside the installed extension's directory, if it exists. */
+export function extensionFile(...segments: string[]): string | undefined {
+  const ext = vscode.extensions.getExtension(EXTENSION_ID);
+  if (!ext) {
+    return undefined;
+  }
+  const file = path.join(ext.extensionPath, ...segments);
+  return fs.existsSync(file) ? file : undefined;
+}
+
 /**
  * Whether the adapter jar the extension spawns is actually built.
  *
@@ -58,20 +66,13 @@ export async function closeAllEditors(): Promise<void> {
  * than a missing build step, which is exactly how this suite once looked
  * regressed when it was only unbuilt.
  */
-export function adapterJarIsPresent(extensionId: string): boolean {
-  const ext = vscode.extensions.getExtension(extensionId);
-  if (!ext) {
-    return false;
-  }
-  return fs.existsSync(path.join(ext.extensionPath, 'mjlsp', 'mjlsp.jar'));
+export function adapterJarIsPresent(): boolean {
+  return extensionFile('mjlsp', 'mjlsp.jar') !== undefined;
 }
 
-export function jarIsPresent(extensionId: string): boolean {
-  const ext = vscode.extensions.getExtension(extensionId);
-  if (!ext) {
-    return false;
-  }
-  return fs.existsSync(path.join(ext.extensionPath, 'MicroJava.jar'));
+/** The compiler jar is not source, so tests that compile skip without it. */
+export function jarIsPresent(): boolean {
+  return extensionFile('MicroJava.jar') !== undefined;
 }
 
 /** Discards buffer edits so a fixture is never left modified on disk. */
