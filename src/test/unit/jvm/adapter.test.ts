@@ -20,12 +20,7 @@ import { symtabOf } from '../support/analyzeResult';
 import { fixture, REPO_ROOT } from '../support/files';
 import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
-/**
- * The rest of the unit suite is pure and needs neither a JVM nor the compiler
- * jar, which is gitignored. This one is the M0 exit criterion - the round trip
- * itself - so it needs both, and skips when they are absent rather than
- * failing a fresh clone.
- */
+/** The real adapter round trip; needs the JVM and the gitignored compiler jar, skips otherwise. */
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(COMPILER_JAR) && javaIsPresent();
 
 suite('mjlsp adapter', () => {
@@ -343,9 +338,7 @@ suite('mjlsp analyze', () => {
 
   test('a shallow probe is answered while an analysis is in flight', async function () {
     this.timeout(20000);
-    // M3 moved the compiler work onto a worker thread, so the read loop stays
-    // answerable. Both settling is the claim; which first is the scheduler's
-    // business, and asserting an order here would be a flaky test.
+    // Work runs on a worker thread, so the read loop stays answerable. Order is not asserted (flaky).
     const [analysis, probe] = await Promise.all([
       adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') }),
       adapter!.probe()

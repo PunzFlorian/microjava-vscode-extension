@@ -6,22 +6,9 @@ import * as vscode from 'vscode';
 import { closeAllEditors, diagnosticsFrom, extensionFile, fixture, jarIsPresent, openFixture, waitFor } from './helpers';
 
 /**
- * The two ends of the tier policy, in a real editor.
- *
- * `extension.test.ts` covers the compiler tier answering and the ANTLR tier
- * staying quiet behind it. What neither it nor the unit tests could reach is
- * the *switching*: that changing `microjava.compilerPath` re-points a running
- * server at a different compiler, and that a compiler which never answers is
- * eventually given up on and the ANTLR tier resumes. The second one had no way
- * in at all - `compilerJarCandidates` falls back to the extension directory,
- * which has the reference jar, so a bogus path still resolves to a working
- * compiler.
- *
- * `mjlsp/stub-compiler.jar` is that way in: a real compiler by every check the
- * probe makes, which spins forever on a program containing the identifier
- * `hang` and reports `MAIN_NOT_FOUND` on everything else. Both properties are
- * used below - the first to hang it, the second as a fingerprint that says
- * which compiler answered.
+ * Tier switching in a real editor: a setting change re-points the server, and a compiler that
+ * never answers is given up on. Uses `mjlsp/stub-compiler.jar`, which hangs on the identifier
+ * `hang` and reports `MAIN_NOT_FOUND` otherwise (a fingerprint for which compiler answered).
  */
 function stubCompiler(): string | undefined {
   return extensionFile('mjlsp', 'stub-compiler.jar');
@@ -50,12 +37,7 @@ suite('switching tiers', () => {
     await closeAllEditors();
   });
 
-  /**
-   * A student rebuilds their compiler somewhere else and points the setting at
-   * it; the editor is supposed to follow without being restarted. Nothing
-   * tested that, because until now every configured path resolved to the same
-   * reference jar and a switch was indistinguishable from no switch.
-   */
+  /** Changing the setting must re-point a running server at the new compiler without a restart. */
   test('a change of setting re-points a running server at a different compiler', async function () {
     this.timeout(60000);
 
@@ -88,15 +70,8 @@ suite('switching tiers', () => {
   });
 
   /**
-   * The lab-machine escape hatches: `microjava.javaPath` reaches the adapter's
-   * JVM, and a restart - which a changed `javaPath` and *Reload Compiler* both
-   * are - brings the compiler tier back up on a fresh server.
-   *
-   * A `java` that does not exist is the visible way in: the adapter cannot
-   * start, so the syntax error has to come from the ANTLR tier instead. The
-   * diagnostic's source says which tier answered, so each step waits for a
-   * positive sign rather than for diagnostics to merely disappear - a restart
-   * clears them on its own.
+   * `microjava.javaPath` reaches the adapter JVM, and a restart brings the compiler tier back.
+   * A nonexistent `java` forces the ANTLR tier; each step waits for a positive diagnostic source.
    */
   test('javaPath reaches the adapter, and Reload Compiler brings the tier back', async function () {
     this.timeout(90000);
@@ -122,18 +97,8 @@ suite('switching tiers', () => {
   });
 
   /**
-   * M6, where the student actually meets it.
-   *
-   * The unit tests render a crash from a recorded analysis and the JVM tests
-   * render one from a live adapter, but neither goes through the *editor*: the
-   * pull-diagnostics round trip, the LSP conversion, and the Problems panel.
-   * This is also the only place that shows a crash reaches the student at all
-   * rather than being swallowed by the tier as a failed analysis, which is
-   * exactly what happened before M6.
-   *
-   * No link is asserted, and cannot be: the stub is a jar, and a jar has no
-   * sources beside it on purpose. The resolution is measured against a real
-   * checkout in `jvm/crash.test.ts`.
+   * A compiler crash reaches the Problems panel through the real pull-diagnostics round trip.
+   * No source link is asserted: the stub jar has no sources (see `jvm/crash.test.ts`).
    */
   test('a compiler that throws reports it as a diagnostic on the .mj line', async function () {
     this.timeout(60000);
@@ -167,14 +132,8 @@ suite('switching tiers', () => {
   });
 
   /**
-   * The fallback nobody had ever seen happen. A parser stuck in a loop is
-   * killed on the hard deadline and replaced, and the same source hangs the
-   * replacement - so this walks the supervisor through its whole restart
-   * budget, one dead JVM at a time, until it gives up and the tier drops back
-   * to reporting syntax only.
-   *
-   * Slow by construction: four hard deadlines at five seconds each, plus a JVM
-   * start for every one of them.
+   * A looping parser exhausts the supervisor's restart budget and the tier drops to syntax only.
+   * Slow: four 5 s hard deadlines plus a JVM start each.
    */
   test('a compiler that never answers is given up on, and syntax errors come back', async function () {
     this.timeout(180000);
@@ -215,15 +174,8 @@ suite('switching tiers', () => {
 });
 
 /**
- * The milestone rows, where the student can actually see them.
- *
- * `capabilities.test.ts` pins the model and `jvm/milestones.test.ts` pins the
- * probe over real class directories. Neither can reach the consequence: that
- * pointing the setting at a compiler which has not got as far as a parser
- * hands the file back to the grammar instead of failing an analysis once per
- * keystroke. `mjlsp/milestones/` is built by `npm run build:milestones` and,
- * being cut from the gitignored jar, is absent on a fresh clone - so this
- * suite skips rather than fails, the same contract as the stub above.
+ * Milestone rows in the editor: a compiler without a parser hands the file back to the grammar.
+ * Needs `npm run build:milestones` (cut from the gitignored jar), so it skips on a fresh clone.
  */
 function milestoneRow(row: string): string | undefined {
   return extensionFile('mjlsp', 'milestones', row);
@@ -307,14 +259,8 @@ suite('milestone rows in the editor', () => {
 });
 
 /**
- * Recompile detection, where the student actually does it.
- *
- * Every other suite changes compilers by changing the *setting*, which is the
- * thing a student almost never does: they press build. Two questions only a
- * real editor can answer live here - whether a watcher rooted outside the
- * workspace folder reports anything at all, and whether the rule-out that
- * `scanner` earns is lifted by a rebuild rather than sticking until the
- * setting is touched.
+ * Recompile detection: a watcher outside the workspace folder notices a rebuild, and a rebuild
+ * (not a setting change) lifts the `scanner` rule-out.
  */
 suite('a rebuilt compiler in the editor', () => {
 
@@ -361,8 +307,7 @@ suite('a rebuilt compiler in the editor', () => {
       40000
     );
 
-    // The rebuild. No setting is touched from here on - which is the whole
-    // point, because until M4 nothing else lifted the rule-out.
+    // The rebuild; no setting is touched from here on.
     for (const entry of fs.readdirSync(path.join(withParser!, 'ssw', 'mj', 'impl'))) {
       fs.copyFileSync(
         path.join(withParser!, 'ssw', 'mj', 'impl', entry),
@@ -391,16 +336,7 @@ suite('a rebuilt compiler in the editor', () => {
   });
 });
 
-/**
- * The Run button, against a compiler that is a directory rather than a jar.
- *
- * `java -jar` takes exactly one jar, and since M2 the configured compiler can
- * be a *classpath* - the student's `target/classes` with the reference jar
- * behind it. The run command kept using `-jar`, so it failed with `Unable to
- * access jarfile classes:/…/MicroJava.jar` for exactly the students the
- * multi-entry classpath was built for, while every existing run test pointed
- * at a lone jar and passed.
- */
+/** The Run button with a directory compiler (classpath, so `-cp` not `-jar`). */
 suite('running a student`s own compiler', () => {
 
   const fullRow = milestoneRow('code');
@@ -436,19 +372,9 @@ suite('running a student`s own compiler', () => {
 });
 
 /**
- * Goto-definition and references, where the shadowing actually bites.
- *
- * `useResolution.test.ts` pins the resolution and `resolution.test.ts` pins
- * the LSP positions, both off recorded goldens. Neither can reach the two
- * things only a real editor answers: whether `definitionProvider` was
- * actually registered and reached the client at all, and whether the row gate
- * withholds it below `tab` - which is a runtime check against a row that does
- * not exist yet at `onInitialize`, so a static capability cannot express it.
- *
- * The two halves are one test on purpose. An empty answer at the `parser` row
- * is only evidence if the *same* caret in the *same* document answers once
- * the row moves; measured separately, "withheld" and "not ready yet" look
- * identical.
+ * Goto-definition/references in the editor: the provider reaches the client, and the row gate
+ * withholds it below `tab`. One test on purpose: an empty answer only means "withheld" if the
+ * same caret answers once the row moves.
  */
 suite('goto-definition in the editor', () => {
 

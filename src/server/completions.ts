@@ -24,13 +24,8 @@ export const KEYWORDS = [
 ];
 
 /**
- * Completion items for one document's symbols. Kept free of `vscode` and of the
- * connection so it stays unit-testable, same reason as `client/runOutput.ts`.
- *
- * Only methods get a snippet. MicroJava has no constructors, so a class or
- * singleton name is only ever written bare - as a type (`Node n;`), after `new`
- * (`n = new Node;`, no argument list) or as a singleton qualifier (`Cfg.width`).
- * Completing it as `Node()` produced text that never parses.
+ * Completion items for one document's symbols. Only methods get a snippet: MicroJava has no
+ * constructors, so class names are always written bare (`new Node;`).
  */
 export function buildCompletions(symbols: Symbols): CompletionItem[] {
   const completions: CompletionItem[] = [];

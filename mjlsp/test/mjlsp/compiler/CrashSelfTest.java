@@ -6,22 +6,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Self-test for {@link Crash}, the thing that turns a thrown compiler into
- * something the student can read.
- *
- * Lives in this package because {@code Crash} is package-private and should
- * stay that way, and is a class of its own rather than part of
- * {@link CompilerSelfTest} because it needs <b>no compiler at all</b> - a
- * throwable is a throwable. That matters: {@code CompilerSelfTest} skips
- * without {@code MicroJava.jar}, and these checks would have skipped with it
- * on every clone and every CI run, which is where they would be most useful.
- *
- * What a real crash out of a real instrumented parser looks like is measured
- * in {@code src/test/unit/jvm/crash.test.ts}; this pins the classification
- * rules that file cannot isolate - the cause unwrapping, the frame cap, and
- * what counts as compiler code.
- *
- * Run with {@code npm run test:java}.
+ * Self-test for {@link Crash}'s classification rules: cause unwrapping, frame cap,
+ * what counts as compiler code. Needs no compiler, so it never skips.
  */
 public final class CrashSelfTest {
 
@@ -47,20 +33,7 @@ public final class CrashSelfTest {
         System.exit(1);
     }
 
-    /**
-     * A cause chain that loops back on itself still answers.
-     *
-     * {@code initCause} refuses to make a throwable its own cause, so the
-     * obvious one-step guard - "stop when the cause is this" - looks
-     * sufficient and is not: {@code a.initCause(b); b.initCause(a)} is legal,
-     * and a student's compiler is exactly where that gets written by accident.
-     * Walking it with a one-step guard never returns, and the hang is in the
-     * adapter thread that was called to report the crash.
-     *
-     * Guarded by a timeout rather than by assertion alone, because the failure
-     * mode this pins is a hang: a plain call would take the whole suite with
-     * it, on every CI runner, with no output saying why.
-     */
+    /** A cause cycle still answers; run under a timeout because the failure mode is a hang. */
     private static void terminatesOnACauseCycle() {
         Throwable outer = new IllegalStateException("outer");
         Throwable inner = new IllegalStateException("inner");
@@ -94,12 +67,7 @@ public final class CrashSelfTest {
         is("nothing was omitted", 0, crash.get("omittedFrames"));
     }
 
-    /**
-     * Two things wrap on the way here - {@code Reflect.asRuntime} puts a
-     * checked exception inside a {@code CouplingException}, and a student may
-     * wrap their own - and in both cases the line number worth showing belongs
-     * to the innermost one.
-     */
+    /** The innermost cause's line is the one worth showing. */
     private static void reportsTheRootCause() {
         Throwable inner = thrownFrom("ssw.mj.impl.Parser", "Factor", 404);
         Throwable outer = new IllegalStateException("while parsing", inner);
@@ -111,11 +79,7 @@ public final class CrashSelfTest {
         is("the frames are the root cause's", 404, lineOf(crash, 0));
     }
 
-    /**
-     * The rule that decides which frames a student may be sent to. Everything
-     * under {@code ssw} is the compiler and the institute's template; the
-     * adapter, the reflective call between them and the JDK are not.
-     */
+    /** Frames under {@code ssw} are the compiler's; the adapter, reflection and JDK are not. */
     private static void classifiesFrames() {
         Throwable thrown = new RuntimeException("mixed");
         thrown.setStackTrace(new StackTraceElement[] {

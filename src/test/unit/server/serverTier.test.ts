@@ -5,15 +5,8 @@ import { createMessageConnection, MessageConnection, StreamMessageReader, Stream
 import { COMPILER_PATH_NOTIFICATION, TIER_NOTIFICATION, TierState } from '../../../shared/tier';
 
 /**
- * The language server as its own process, spoken to the way the client does.
- *
- * `compilerTier.test.ts` pins what the tier publishes; this pins that the
- * publication reaches anyone. Found by the acceptance run: with no compiler,
- * the only `microjava/tier` the server ever sent went out *during*
- * `initialize`, before the client could receive it, and the client's own
- * `compilerPath` notification right after carried the same answer, so
- * `publish` dropped it as unchanged. The status bar item never appeared - for
- * exactly the student with no compiler, the one it exists for.
+ * The server as its own process: the `microjava/tier` notification must actually reach the client,
+ * including when there is no compiler (a publish during `initialize` is lost).
  */
 suite('the language server process', () => {
 

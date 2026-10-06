@@ -56,16 +56,7 @@ export function extensionFile(...segments: string[]): string | undefined {
   return fs.existsSync(file) ? file : undefined;
 }
 
-/**
- * Whether the adapter jar the extension spawns is actually built.
- *
- * `mjlsp.jar` is a build artefact, not source, and a missing one is invisible
- * at run time by design: the extension falls back to the ANTLR tier and keeps
- * working. In a test that silence is the wrong answer - every compiler-tier
- * expectation then dies on a timeout that reads like a broken adapter rather
- * than a missing build step, which is exactly how this suite once looked
- * regressed when it was only unbuilt.
- */
+/** Whether `mjlsp.jar` is built; without it compiler-tier tests would time out looking like adapter bugs. */
 export function adapterJarIsPresent(): boolean {
   return extensionFile('mjlsp', 'mjlsp.jar') !== undefined;
 }

@@ -233,12 +233,8 @@ suite('compiler tier, who answers', () => {
   });
 
   test('ruling a compiler out asks the client to pull again', async () => {
-    // The one route a late answer has with pull diagnostics. The refresh that
-    // the compiler-path notification triggers happens *before* the probe
-    // answers, while the tier is still optimistically on the compiler and
-    // returning `pending` - so without a second ask the client keeps the empty
-    // answer it already has and the file has no diagnostics from either tier
-    // until the student types into it.
+    // The path-change refresh fires before the probe answers (tier still returns `pending`),
+    // so without a second refresh the file shows no diagnostics until the student types.
     const test = harness({ probe: () => Promise.resolve(probeResult({}, false)) });
     test.tier.setCompiler('/broken.jar');
     assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
@@ -785,9 +781,7 @@ suite('compiler tier, a rebuilt compiler', () => {
   });
 
   test('a rebuild lifts a rule-out that only the setting could lift before', async () => {
-    // The reason M4 is not cosmetic. A student at the Scanner row is ruled out
-    // because there is no parser to run, then writes one - and until now the
-    // editor stayed on the ANTLR tier until they touched a setting.
+    // A Scanner-row student writes a parser and rebuilds; the rule-out must lift without a setting change.
     const test = harness({
       probe: changingProbe([probeResult(AT_SCANNER), probeResult(AT_PARSER)])
     });

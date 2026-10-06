@@ -9,12 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * JSON-RPC 2.0 over stdio with LSP-style {@code Content-Length} framing.
- *
- * The framing is LSP's only because the client side is vscode-jsonrpc, which
- * already speaks it - that buys bidirectional notifications and request
- * cancellation for free. Nothing else about LSP is present here: no documents,
- * no URIs, no ranges. See PROTOCOL.md.
+ * JSON-RPC 2.0 over stdio with LSP-style {@code Content-Length} framing (because
+ * the client is vscode-jsonrpc); nothing else of LSP. See PROTOCOL.md.
  */
 final class Rpc {
 
@@ -55,8 +51,7 @@ final class Rpc {
         Map<String, Object> map = Json.asMap(parsed);
         String method = Json.asString(map.get("method"));
         if (method == null) {
-            // A response to something we sent. The adapter issues no requests
-            // of its own yet, so there is nothing to correlate this with.
+            // A response; the adapter sends no requests, so ignore it.
             return null;
         }
         return new Incoming(map.get("id"), method, Json.asMap(map.get("params")));
@@ -92,13 +87,7 @@ final class Rpc {
         return Json.write(envelope);
     }
 
-    /**
-     * Reads and writes framed messages on a byte stream.
-     *
-     * {@link #send} is synchronised because notifications will be emitted from
-     * a worker thread once analysis runs off the read loop - provisioned now
-     * rather than retrofitted.
-     */
+    /** Reads and writes framed messages. {@link #send} is synchronised: worker threads send too. */
     static final class Channel {
         private final InputStream in;
         private final OutputStream out;

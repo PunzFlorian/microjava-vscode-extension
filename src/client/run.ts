@@ -15,19 +15,12 @@ interface RunDeps {
 }
 
 let diagnostics: vscode.DiagnosticCollection;
-/**
- * Which tier the server says is answering. While it is the compiler, the server
- * already underlines every error in the buffer, so Run must not add a second set.
- */
+/** Current tier; in the compiler tier the server already reports errors, so Run must not duplicate them. */
 let tier: Tier = 'antlr';
 
 /**
- * The compile or the program the Run button started last, while it is alive.
- *
- * One at a time: two runs compile to the same `.obj`, so a second click while
- * the first program is still reading it would run whatever half-written file
- * it finds. A new run stops the old one, and deactivating stops it too - a
- * MicroJava program stuck in a loop would otherwise outlive the window.
+ * The live compile/program process. One at a time (runs share the `.obj`); a new run or
+ * deactivation stops it so a looping program can't outlive the window.
  */
 let activeRun: cp.ChildProcess | undefined;
 
@@ -90,8 +83,6 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
     const fileBase = path.basename(filePath, '.mj');
     const objPath = path.join(fileDir, `${fileBase}.obj`);
 
-    // The file on disk is MicroJava.jar. A lower-case spelling anywhere here
-    // works on case-insensitive file systems (macOS, Windows) and fails on Linux.
     const resolved = deps.resolveCompiler();
 
     if ('searched' in resolved) {
@@ -118,12 +109,7 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
     diagnostics.delete(documentUri);
     const compileStart = Date.now();
 
-    // `-cp` and the main class rather than `-jar`: the configured compiler can
-    // be a *classpath* since M2 - a student's `target/classes` with the
-    // reference jar behind it - and `java -jar` takes exactly one jar. See
-    // `javaCommand.ts`. `execFile` rather than `exec` because these are
-    // arguments, not a shell command, and a project path with a space in it
-    // was previously the shell's business.
+    // execFile, not exec: argv needs no quoting for paths with spaces.
     const compile = cp.execFile(deps.java(), compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
       // A newer run stopped this one, and has already cleared the output.
       if (activeRun !== compile) {
@@ -132,9 +118,7 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
       activeRun = undefined;
       deps.output.appendLine(compileStdout.trimEnd());
 
-      // A nonzero exit code means the JVM itself failed (no java on PATH, a
-      // classpath with no compiler on it). Compilation errors never reach this
-      // branch - `ssw.mj.Compiler` exits 0 on them.
+      // Nonzero exit = the JVM failed; `ssw.mj.Compiler` exits 0 on compile errors.
       if (compileErr) {
         deps.output.appendLine(`Could not run the compiler:\n${compileStderr}`);
         vscode.window.showErrorMessage('Could not run the MicroJava compiler. See output for details.');
@@ -142,9 +126,7 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
       }
 
       const output = parseCompilerOutput(compileStdout);
-      // Only when nothing else is reporting them. With the compiler tier live
-      // the language server has already underlined these, from the buffer
-      // rather than from disk, so publishing here would duplicate every one.
+      // The compiler tier already reports these from the buffer.
       if (tier !== 'compiler') {
         publishCompilerErrors(documentUri, output.errors);
       }
@@ -156,9 +138,7 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
         return;
       }
 
-      // No .obj is written when compilation fails, so an .obj left over from an
-      // earlier successful compile would otherwise be run silently. Require the
-      // file to exist and to have been written by this compile.
+      // Don't silently run a stale .obj from an earlier compile.
       let objStat: fs.Stats | undefined;
       try {
         objStat = fs.statSync(objPath);
@@ -209,10 +189,7 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
 
   const closed = vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri));
 
-  // Compiler diagnostics describe one particular compile of one particular file
-  // on disk, and VS Code does not move diagnostic ranges when the buffer is
-  // edited. So the first edit both invalidates them and starts pointing them at
-  // the wrong lines - drop them instead of leaving them until the next run.
+  // VS Code doesn't shift these ranges on edit, so the first edit makes them wrong; drop them.
   const edited = vscode.workspace.onDidChangeTextDocument(event => {
     if (event.contentChanges.length > 0) {
       diagnostics.delete(event.document.uri);

@@ -28,33 +28,14 @@ import {
 let client: LanguageClient;
 let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
-/**
- * The watchers on the compiler that is configured right now.
- *
- * Replaced wholesale whenever resolution runs again, because the entries they
- * watch are exactly what resolution decides - a setting pointing somewhere else
- * makes every one of them watch the wrong folder.
- */
+/** Watchers on the currently resolved compiler; replaced on every resolution. */
 let compilerWatchers: vscode.Disposable[] = [];
-/**
- * The compiler path the server was last told about.
- *
- * Kept so that re-resolving on an editor change can be compared against the
- * answer already in force: the resolution is cheap, telling the server is not
- * - it drops the class loader and re-probes.
- */
+/** Last compiler path sent to the server; republishing is costly (class loader drop + re-probe). */
 let publishedCompilerPath: string | null = null;
 
 /**
- * Where the compiler is, right now.
- *
- * The jar is deliberately not shipped inside the `.vsix`, so it has to be
- * located at run time: the first candidate that exists wins, and when none
- * does the list that was searched comes back so the error message can name it.
- *
- * Reads the active editor, which is why it is called again when that changes:
- * a student's project need not be a workspace folder, so one of the candidate
- * sources is a walk up from the `.mj` file they are looking at.
+ * Locates the compiler; first existing candidate wins, else returns what was searched.
+ * Depends on the active editor (projects need not be workspace folders), so it reruns on editor change.
  */
 function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
   // Every candidate is code from the workspace that the JVM would run.
@@ -109,15 +90,7 @@ function entriesOf(directory: string, want: 'file' | 'directory'): string[] {
   }
 }
 
-/**
- * Where the compiler is, in the shape the server expects - and watched.
- *
- * Resolution stays on this side of the wire because the setting and the
- * workspace folders are the client's to read; the server is told the answer.
- * The watchers are re-armed here rather than anywhere else because they watch
- * precisely what resolution just decided, and one call site means the two
- * cannot drift into watching a compiler that is no longer configured.
- */
+/** Turns a resolution into the server notification and re-arms the watchers on it (single call site keeps them in sync). */
 function compilerPathNotification(resolved: ResolvedCompiler): CompilerPathNotification {
   watchCompiler('classpath' in resolved ? resolved.entries : []);
   return 'classpath' in resolved
@@ -126,18 +99,8 @@ function compilerPathNotification(resolved: ResolvedCompiler): CompilerPathNotif
 }
 
 /**
- * Watches the resolved compiler, so a rebuild reaches the server.
- *
- * `onDidChangeConfiguration` was the only thing that invalidated anything, and
- * a student rebuilding in IntelliJ changes no configuration at all - so the
- * editor kept underlining what the compiler they had ten minutes ago thought,
- * and the milestone row went with it. Create, change *and* delete all count:
- * a build that removes `Tab.class` moves the student back a row, and saying so
- * is more use than pretending the class is still there.
- *
- * The notification is deliberately thin - "something changed" - and the
- * coalescing, the recycle and the re-probe all live server-side in
- * `CompilerTier`, where they can be unit-tested without a file system.
+ * Watches the resolved compiler so a rebuild (e.g. in IntelliJ) reaches the server.
+ * Deletes count too: removing `Tab.class` moves the milestone back. Coalescing and recycle live in `CompilerTier`.
  */
 function watchCompiler(entries: readonly string[]): void {
   disposeCompilerWatchers();
@@ -165,8 +128,7 @@ function notifyCompilerChanged(): void {
   if (!client) {
     return;
   }
-  // Rejects only when the client is stopped, and a `.class` file written after
-  // that is nothing to report to the user.
+  // Rejects only when the client is stopped; nothing to tell the user then.
   client.sendNotification(COMPILER_CHANGED_NOTIFICATION)
     .catch(error => outputChannel.appendLine(`Could not tell the server about the rebuild: ${error}`));
 }
@@ -177,14 +139,8 @@ function java(): string {
 }
 
 /**
- * Warns once when the `java` in use cannot run the extension at all.
- *
- * A lab machine's `PATH` is whatever the image put there, and a JDK 17 fails
- * deep inside the adapter with an `UnsupportedClassVersionError` that reads
- * like an extension bug - or, with no `java` at all, the tier silently stays
- * on syntax only. Asking once up front turns both into a sentence naming the
- * setting that fixes it. Asynchronous and fire-and-forget: it must not hold up
- * activation, and a check that fails to run is no reason to stop anything.
+ * Warns when `java` is missing or too old (an old JDK otherwise fails deep in the adapter
+ * with UnsupportedClassVersionError). Fire-and-forget: must not hold up activation.
  */
 function checkJava(): void {
   const executable = java();
@@ -210,35 +166,21 @@ function checkJava(): void {
 }
 
 /**
- * Shows which tier is answering and which milestone it is at, because neither
- * is interchangeable with the other.
- *
- * With a compiler configured the diagnostics are the ones the student's work is
- * graded by; without one they are a year-old grammar's best effort at
- * *structure*, which never reports a semantic error. A student who cannot tell
- * those apart will read "no problems" as "correct".
- *
- * The milestone is the second half of the same honesty. `+ Parser` in the
- * status bar is how a student knows that the goto-definition they cannot find
- * is waiting on the `Tab` they have not written, rather than broken.
+ * Status bar: which tier answers and which milestone the compiler is at, so a student
+ * doesn't read syntax-only "no problems" as "correct" or a missing feature as broken.
  */
 function showTier(state: TierState): void {
   runTierChanged(state.tier);
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
-    // A reload that changes nothing is otherwise invisible, and a student who
-    // cannot see their rebuild being picked up has no way to tell it apart from
-    // the extension not noticing. It lasts about as long as a probe.
+    // Spinner makes a reload visible even when it changes nothing.
     const icon = state.reloading ? '$(sync~spin)' : '$(check)';
     tierStatus.text = row ? `${icon} MicroJava: ${row}` : `${icon} MicroJava: compiler`;
     const tooltip = [
       `Diagnostics come from the configured MicroJava compiler.\n\n\`${state.detail}\``
     ];
     if (state.backfilled && state.backfilled.length > 0) {
-      // The one thing the row cannot say for itself, and the reason this
-      // field crosses the wire: the answers on screen are partly the
-      // reference compiler's, and a student reading them as their own would
-      // conclude their half-written compiler does more than it does.
+      // Some answers come from the reference compiler, not the student's.
       tooltip.push(
         '**Some answers are not yours.** Your build output has no ' +
         state.backfilled.map(name => `\`${name}\``).join(', ') +
@@ -273,10 +215,7 @@ function showTier(state: TierState): void {
   tierStatus.show();
 }
 
-/**
- * The handout's stubs, named. Not a warning: a stub is where every student
- * starts, and the row already says how far the editor goes with what is done.
- */
+/** Names the classes still at the handout's stubs (informational, not a warning). */
 function unfinishedNote(unfinished: readonly string[]): string {
   return 'Not started yet: ' + unfinished.map(name => `\`${name.replace('ssw.mj.impl.', '')}\``).join(', ') +
     ' - still the course skeleton\'s stubs, so the editor uses your compiler only up to the row shown.';
@@ -288,8 +227,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   tierStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   tierStatus.command = 'workbench.action.openSettings';
   context.subscriptions.push(outputChannel, tierStatus);
-  // The watchers are replaced on every resolution, so what is registered here
-  // is the *current* set rather than any one watcher.
+  // Disposes whatever watcher set is current at shutdown.
   context.subscriptions.push({ dispose: disposeCompilerWatchers });
 
   context.subscriptions.push(...registerRun({
@@ -314,14 +252,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Ships inside the .vsix, unlike the compiler jar - see .vscodeignore.
   const adapterJar = path.join(context.extensionPath, 'mjlsp', 'mjlsp.jar');
-  // A function rather than a value: it is read again on every server start,
-  // and *Reload Compiler* and a changed `microjava.javaPath` both restart the
-  // server to get a fresh JVM and a fresh resolution.
+  // A function: re-read on every server (re)start so it picks up a fresh resolution.
   const initializationOptions = (): AdapterInitOptions => {
     const initial = compilerPathNotification(resolveCompiler(context));
-    // Recorded here and not only in `republishCompilerPath`, because this is
-    // the first thing the server is told and the editor-change guard compares
-    // against it.
     publishedCompilerPath = initial.compilerPath;
     return {
       adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
@@ -344,32 +277,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(client.onNotification(TIER_NOTIFICATION, (state: TierState) => showTier(state)));
 
-  // The compiler can move without the extension restarting: the setting
-  // changes, or a folder carrying the jar is added to the workspace. Re-resolve
-  // and tell the server, which re-probes and re-pulls diagnostics.
+  // Re-resolve and tell the server (which re-probes and re-pulls diagnostics).
   const republishCompilerPath = (resolved = resolveCompiler(context)) => {
     const notification = compilerPathNotification(resolved);
     publishedCompilerPath = notification.compilerPath;
-    // Rejects only when the client is stopped or failed to start, and a setting
-    // changed after that is nothing to report to the user.
+    // Rejects only when the client is stopped or failed to start.
     client.sendNotification(COMPILER_PATH_NOTIFICATION, notification)
       .catch(error => outputChannel.appendLine(`Could not tell the server about the compiler: ${error}`));
   };
 
   /**
-   * The editor moved to another file, which can mean another compiler.
-   *
-   * A student's project need not be a workspace folder, so resolution walks up
-   * from the file being edited - and until now nothing re-ran it when that
-   * file changed. Activation is `onLanguage:microjava`, so the *first* `.mj`
-   * file resolved correctly and a second project opened in the same window
-   * never did: their own `target/classes` was never found and they were
-   * silently analysed with the reference jar, which is the exact failure the
-   * candidate list exists to prevent.
-   *
-   * Guarded on the answer rather than on the event. Switching between two
-   * files of one project resolves to the same compiler, and republishing that
-   * would drop the class loader and re-probe the JVM on every tab change.
+   * Another active file can mean another project's compiler (resolution walks up from it).
+   * Only republish when the answer changes; otherwise every tab switch would re-probe the JVM.
    */
   const republishIfCompilerMoved = () => {
     const resolved = resolveCompiler(context);
@@ -380,18 +299,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   };
 
   /**
-   * Starts the server over: a new JVM, a fresh resolution, fresh watchers.
-   *
-   * The manual escape hatch for everything automatic that can miss. The
-   * `FileSystemWatcher` is unreliable on the SMB and NFS home directories lab
-   * machines mount, so a rebuild can go unnoticed; a hung or crashed adapter
-   * can have exhausted its restarts. A restart answers all of them, and costs
-   * one JVM start - fine for a command a student runs by hand.
+   * Restarts the server (new JVM, fresh resolution and watchers). Manual escape hatch for
+   * watchers missing rebuilds on SMB/NFS homes, or an adapter that exhausted its restarts.
    */
   let restarting: Promise<void> = Promise.resolve();
   const restartServer = (): Promise<void> => {
-    // Serialised: a javaPath change and a Reload can overlap, and stop/start on a
-    // client that is still starting or stopping throws.
+    // Serialised: stop/start on a client that is still starting or stopping throws.
     restarting = restarting.then(async () => {
       checkJava();
       try {
@@ -417,29 +330,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.onDidChangeWorkspaceFolders(() => republishCompilerPath()),
     vscode.workspace.onDidGrantWorkspaceTrust(() => republishCompilerPath()),
     vscode.window.onDidChangeActiveTextEditor(editor => {
-      // Only a MicroJava file can change the answer - `resolveCompiler` ignores
-      // the active document otherwise - and a null editor is the transient
-      // state between two tabs.
+      // Only a MicroJava file can change the answer; null is the transient state between tabs.
       if (editor?.document.languageId === 'microjava') {
         republishIfCompilerMoved();
       }
     })
   );
 
-  // Awaited, so activation is only reported complete once the server can
-  // actually answer. Started fire-and-forget, `activate` returns while the
-  // client is still coming up, and a `.mj` file that was already open when the
-  // window did gets no diagnostics at all: the pull that VS Code makes on open
-  // arrives before there is a provider to serve it, and nothing asks again
-  // until the student types. Waiting here also makes `extension.isActive` mean
-  // what a test reading it assumes it means.
+  // Awaited so activation completes only once the server can answer (tests rely on isActive).
   checkJava();
   await client.start();
 
-  // The first pull for documents that were already open has, by then, been
-  // answered by nobody. The server's handler for this notification asks the
-  // client to pull again, which is the only way a late answer reaches a
-  // pull-based client.
+  // Diagnostics pulls for already-open files went unanswered before start; this makes the server ask for a re-pull.
   republishCompilerPath();
 }
 

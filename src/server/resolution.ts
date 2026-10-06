@@ -1,32 +1,6 @@
-/**
- * Goto-definition, references, hover and rename, over the compiler's own
- * resolution.
- *
- * All four are one file because all four are one question - which declaration
- * does the name under the caret mean - asked four ways. Rename is the one
- * that cannot be approximately right: a jump to the wrong line is noticed
- * immediately, a rename that misses one occurrence leaves a program that
- * still compiles and means something else.
- *
- * Three conversions, and getting any of them wrong is silent:
- *
- * - **The compiler counts from 1 and LSP counts from 0**, in both axes. Same
- *   trap `diagnostics.ts` carries.
- * - **A caret is not a name.** A request arrives as a position, so it has to
- *   be turned back into the use or declaration it sits inside. `col` is
- *   inclusive, so a name at column 9 occupies 9 through `9 + length - 1`.
- * - **The caret can be on either end.** Goto-definition is asked from a use,
- *   but find-references is asked from the *declaration* at least as often, so
- *   both entry points resolve to the same symbol before anything else.
- *
- * `vscode`-free and connection-free, so it is unit-testable; `server.ts`
- * cannot be imported by a test because it opens a connection on load.
- *
- * This file does not gate itself. Whether the student's compiler is far
- * enough along for any of this to be trustworthy is the milestone row's
- * answer - `supports(row, 'resolution')` - and it is applied in `server.ts`,
- * where the row lives.
- */
+// Goto-definition, references, hover and rename over the compiler's resolution.
+// Not gated here; `server.ts` applies the milestone gate. See docs/ARCHITECTURE.md
+// "Trace model & symtab join & use resolution & rename safety" and "Position conventions".
 import { Hover, Location, Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
@@ -51,22 +25,11 @@ interface Resolved {
     uses: UseBinding[];
 }
 
-/**
- * One trace tree, one join, both directions off them.
- *
- * The obvious spelling - `joinAnalysis(result)` beside `resolveAnalysis(result)`
- * - builds the trace tree twice and joins twice, because each of those entry
- * points is self-contained by design. Every request here needs both directions,
- * and `test.mj`'s trace is 2066 entries, so the obvious spelling costs four
- * walks to answer one hover. The symbols are the same objects either way, which
- * is what `usesOf`'s identity comparison rests on; sharing the join makes that
- * structural rather than incidental.
- */
+/** One trace tree and one join for both directions; `usesOf` compares symbols by identity, so they must be shared. */
 function resolve(result: AnalyzeResult): Resolved {
     const symtab = result.symtab;
     if (!symtab) {
-        // The parse crashed before the table could be read. `joinAnalysis`
-        // answers the empty join without building a tree at all.
+        // The parse crashed before the table could be read; `joinAnalysis` returns the empty join.
         return { join: joinAnalysis(result), uses: [] };
     }
     const tree = buildTraceTree(result.trace);
@@ -74,20 +37,7 @@ function resolve(result: AnalyzeResult): Resolved {
     return { join, uses: resolveUses(tree, symtab, join) };
 }
 
-/**
- * The identifier the caret is inside, and the symbol it means.
- *
- * The *occurrence* is carried alongside the symbol, not just the symbol,
- * because two features need the extent of the name under the caret rather
- * than the extent of its declaration: hover highlights what it is describing,
- * and `prepareRename` tells the editor which characters the rename box is
- * editing. Answering either with the declaration's position puts the
- * highlight on the wrong line as soon as the caret is on a use.
- *
- * Declarations are checked first because they are the smaller set, and a
- * position cannot be both - `join` and `resolveUses` partition the identifier
- * tokens between them, measured on every clean fixture.
- */
+/** The identifier under the caret and its symbol; hover and prepareRename need the occurrence's extent, not the declaration's. */
 interface Occurrence {
     symbol: SymbolInfo;
     name: string;
@@ -108,15 +58,7 @@ function occurrenceAt(resolved: Resolved, line: number, col: number): Occurrence
     return { symbol: use.symbol, name: use.name, line: use.line, col: use.col };
 }
 
-/**
- * Where the symbol under the caret was declared.
- *
- * Null rather than a guess in three cases, all of them real: the caret is not
- * on an identifier at all; the name resolved to nothing, which is what the
- * compiler also reports for an undeclared name; or the name is predeclared -
- * `int`, `len`, `ord` exist with no declaration site anywhere, so there is
- * nowhere to jump and saying so beats jumping somewhere plausible.
- */
+/** Where the symbol under the caret was declared; null off an identifier, for unresolved or predeclared names. */
 export function definitionAt(result: AnalyzeResult, uri: string, position: Position): Location | null {
     const resolved = resolve(result);
     const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
@@ -127,15 +69,7 @@ export function definitionAt(result: AnalyzeResult, uri: string, position: Posit
     return declaration ? locationOf(uri, declaration.name, declaration.line, declaration.col) : null;
 }
 
-/**
- * Every use of the symbol under the caret, and optionally its declaration.
- *
- * Complete rather than best-effort, which is the only reason this is offered
- * at all: every identifier token in a fixture is either a declaration or a
- * use, measured at 108/108, 30/30 and 14/14 in the use-resolution spike. A
- * partial list is worse than none here, because rename is built on it and a
- * dropped occurrence is a silent miscompile of the student's program.
- */
+/** Every use of the symbol under the caret, optionally with its declaration. Must be complete: rename builds on it. */
 export function referencesAt(
     result: AnalyzeResult,
     uri: string,
@@ -160,24 +94,12 @@ export function referencesAt(
     return out;
 }
 
-// ------------------------------------------------------------------- hover
-
-/**
- * How a symbol reads back to the student, in their own language's syntax.
- *
- * Deliberately the declaration as they would have written it - `int[] arr`,
- * `void Math()` - rather than a description of it. A student learning the
- * language is better served by the form they are being taught than by prose
- * about it, and it is also the form that makes a wrong type obvious.
- */
+/** A symbol as MicroJava source, e.g. `int[] arr` or `void Math()`. */
 function signatureOf(symbol: SymbolInfo, container: SymbolInfo | null): string {
     const type = symbol.type ?? '?';
     switch (symbol.kind) {
         case 'Meth': {
-            // The first `parameterCount` members are the parameters, in order;
-            // everything after them is a local and belongs to nobody's
-            // signature. `parameterCount` is the compiler's own count, so a
-            // method whose body declares locals cannot confuse it.
+            // The first `parameterCount` members are the parameters; the rest are locals.
             const parameters = (symbol.members ?? [])
                 .slice(0, symbol.parameterCount ?? 0)
                 .map((parameter) => `${parameter.type ?? '?'} ${parameter.name}`)
@@ -185,31 +107,19 @@ function signatureOf(symbol: SymbolInfo, container: SymbolInfo | null): string {
             return `${type} ${symbol.name}(${parameters})`;
         }
         case 'Con':
-            // `value` is the constant's own, and showing it is the point: a
-            // student reading `const1` wants the 3, not the `int`.
             return `final ${type} ${symbol.name} = ${symbol.value ?? '?'}`;
         case 'Type':
             return `class ${symbol.name}`;
         case 'Prog':
             return `program ${symbol.name}`;
         default:
-            // A field reads better qualified by the class that holds it,
-            // because that is the thing the student had to resolve to get here.
             return container && container.kind === 'Type'
                 ? `${type} ${container.name}.${symbol.name}`
                 : `${type} ${symbol.name}`;
     }
 }
 
-/**
- * The declaration under the caret, rendered.
- *
- * Null in exactly the cases goto-definition gives no jump, and for the same
- * reasons: nothing under the caret, a name the compiler could not resolve
- * either, or a predeclared name that exists nowhere in the file. Showing
- * `int` on hover over `int` would be a tooltip that says the word it is
- * covering.
- */
+/** The declaration under the caret, rendered; null exactly where `definitionAt` is. */
 export function hoverAt(result: AnalyzeResult, position: Position): Hover | null {
     const resolved = resolve(result);
     const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
@@ -225,39 +135,23 @@ export function hoverAt(result: AnalyzeResult, position: Position): Hover | null
             kind: 'markdown',
             value: ['```microjava', signatureOf(found.symbol, declaration.container), '```'].join('\n')
         },
-        // The name under the caret, not the declaration's: hover highlights
-        // what it is describing, and the two are on different lines whenever
-        // the caret is on a use.
+        // The name under the caret, not the declaration.
         range: rangeOf(found.name, found.line, found.col)
     };
 }
 
-// ------------------------------------------------------------------ rename
-
 /** `IDENT : [a-zA-Z_] [a-zA-Z_0-9]*;` - the grammar's own rule. */
 const IDENT_PATTERN = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
 
-/** A rename to a keyword would no longer lex as an identifier. */
 const KEYWORD_SET: ReadonlySet<string> = new Set(KEYWORDS);
 
 /** Why a rename was refused, phrased for the student rather than for a log. */
 type RenameRefusal = string;
 
 /**
- * Why a rename of `name` might miss an occurrence, or null when it cannot.
- *
- * Rename is only as complete as the join and the use list, and both key on
- * the reference parser's rule names (`DECLARATION_RULES`, `USE_RULES`). A
- * student whose `Designator` is called `designator`, or a construct a later
- * year's spec adds, consumes identifiers no rule claims - and the rename
- * would then skip them silently. The scanner's own token list is independent
- * of the parser, so every `ident` token there with this name has to be either
- * a declaration or a use; one that is neither is an occurrence the rename
- * cannot see, and the honest answer is to refuse.
- *
- * Checked by name, not by symbol: an unclaimed `x` might be any `x`, so it
- * blocks renaming every `x`, while an unclaimed `y` cannot be an occurrence of
- * `x` and blocks nothing.
+ * Refuses when an `ident` token named `name` is neither a declaration nor a use (e.g. read by
+ * a parser method with an unrecognised rule name), since the rename would silently skip it.
+ * Checked by name, not symbol: an unclaimed `x` could be any `x`.
  */
 function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: string): RenameRefusal | null {
     const claimed = new Set<string>();
@@ -271,8 +165,7 @@ function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: st
         return null;
     }
     const where = `line ${missed.line}, column ${missed.col}`;
-    // The rule that consumed it, if any did: `in` is the enclosing rule's
-    // uniquified name, `Designator$12`.
+    // `in` is the consuming rule's uniquified name, e.g. `Designator$12`.
     const consumer = result.trace.find(
         (entry) =>
             entry.type === 'check' &&
@@ -292,7 +185,6 @@ function renameTarget(result: AnalyzeResult, resolved: Resolved, position: Posit
     if (!found) {
         return 'There is nothing here to rename.';
     }
-    // Predeclared names and unresolved ones have no declaration in this file.
     const declaration = resolved.join.bySymbol.get(found.symbol);
     if (!declaration) {
         return `\`${found.name}\` is not declared in this file, so it cannot be renamed here.`;
@@ -312,22 +204,12 @@ export function prepareRenameAt(
     if (typeof target === 'string') {
         return target;
     }
-    // The occurrence under the caret, not the declaration: that is what the rename box edits.
     return rangeOf(target.found.name, target.found.line, target.found.col);
 }
 
 /**
- * Every edit one rename needs: the declaration, and every use that binds to it.
- *
- * This is the feature that cashes in the completeness measurement. Goto-
- * definition being wrong sends the student to the wrong line and they notice
- * immediately; a rename that misses one occurrence leaves a program that
- * still compiles and means something else, and they notice much later. So
- * this is built on the same use list that was measured to account for every
- * identifier token, and it refuses rather than guesses in every case where
- * that list might not be the whole story.
- *
- * Returns a string when the rename is refused.
+ * Edits for the declaration and every use bound to it, or a refusal string. Refuses rather
+ * than guesses: a missed occurrence still compiles and silently means something else.
  */
 export function renameAt(
     result: AnalyzeResult,
@@ -354,11 +236,7 @@ export function renameAt(
         return { changes: { [uri]: [] } };
     }
 
-    // A name already taken in the same container is a collision the compiler
-    // would report as DECL_NAME, and the rename would have produced it. The
-    // predeclared names are checked too: they are not in any container's
-    // members, but shadowing `len` or `int` is not something to do by
-    // accident during a rename.
+    // Same-container collisions would be DECL_NAME; predeclared names are refused too (no accidental shadowing).
     const container = declaration.container;
     if (container?.members?.some((member) => member.name === trimmed)) {
         return `\`${container.name}\` already declares \`${trimmed}\`.`;

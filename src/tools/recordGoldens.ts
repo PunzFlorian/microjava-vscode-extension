@@ -1,43 +1,6 @@
 /**
- * Records real `mj/analyze` responses into `goldens/`.
- *
- * The join and the trace rebuild are pure data transforms, so their tests
- * should not need a JVM or the gitignored compiler jar - but they must still be
- * tested against what the compiler actually produces, not against a shape
- * somebody imagined. Recording the real answers once and committing them gets
- * both: the goldens are evidence, and the suite stays runnable on a fresh
- * clone.
- *
- * Run with `npm run record:goldens`. It needs `MicroJava.jar` in the repository
- * root and a JDK on PATH, and it rewrites every golden - so re-record
- * deliberately, and read the diff.
- *
- * Three things about how it is written, all so that a re-record diff means
- * something and stays small enough to read:
- *
- * - **`timings` is zeroed.** It changes on every run, and leaving it real would
- *   bury a genuine change in wall-clock noise.
- * - **Object keys are sorted.** The `params` map of an `error` trace entry
- *   crosses the wire in whatever order the compiler's own map iterated, so
- *   `{type, message}` and `{message, type}` both occur - for the same parse of
- *   the same file. JSON key order carries no meaning, but it made every
- *   re-record produce a hundred-line diff with no change in it.
- * - **One array element per line.** A trace is thousands of small uniform
- *   records; giving each field its own line spent 88k lines on 1.3 MB and made
- *   a single changed entry read as a change buried in a 24-line block. One
- *   entry per line is 18x fewer lines and a one-line diff per changed entry.
- * - **A crash's non-compiler frame lines are zeroed**, for exactly the reason
- *   `timings` is. Those frames are the adapter's own - `Pipeline.analyze`,
- *   `Worker.submit` - so editing any file in `mjlsp/` would otherwise rewrite
- *   the golden and bury a real change. The frames themselves stay, because
- *   which ones are the compiler's is the thing under test; only their line
- *   numbers go, and those are the adapter's business rather than the
- *   student's.
- *
- * **The crash fixtures are recorded against `mjlsp/stub-compiler.jar`**, not
- * the reference compiler, because the reference parser cannot be made to
- * throw. That is the only reason a second compiler appears here, and it is
- * still a real recording: a real parser, really instrumented, really throwing.
+ * Records real `mj/analyze` responses into `goldens/` (`npm run record:goldens`; needs MicroJava.jar
+ * in the repo root and a JDK). Output is normalised and one-element-per-line so re-record diffs stay small.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -53,13 +16,7 @@ const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test-fixtures');
 const GOLDEN_DIR = path.join(REPO_ROOT, 'goldens');
 
-/**
- * The five course and hand-written fixtures, plus three damaged ones.
- *
- * The damaged three are the point rather than a bonus: goto-definition has to
- * work while the file is being typed, so a join measured only on a clean parse
- * would prove nothing about the case it is actually used in.
- */
+/** Course and hand-written fixtures; the damaged ones matter because navigation must work mid-typing. */
 export const GOLDEN_FIXTURES = [
     'prims.mj',
     'test.mj',
@@ -71,29 +28,16 @@ export const GOLDEN_FIXTURES = [
     'Panic.mj',
 ];
 
-/**
- * Fixtures recorded against the stub compiler, which throws on `crash`.
- *
- * Separate from the list above because they need a different compiler, and a
- * different one because the reference parser recovers from everything rather
- * than throwing - so there is no way to record a crash from it.
- */
+/** Recorded against the stub compiler, which throws on `crash` (the reference parser never throws). */
 export const CRASH_FIXTURES = [
     'Crashes.mj',
 ];
 
-/** The golden for a fixture, by fixture file name. */
 export function goldenPath(fixture: string): string {
     return path.join(GOLDEN_DIR, `${fixture.replace(/\.mj$/, '')}.json`);
 }
 
-/**
- * Pretty-prints, but keeps each array element on a single line.
- *
- * The goldens are mostly long arrays of small uniform records - trace entries
- * and tokens - so this is the format that makes a diff legible: one changed
- * entry is one changed line.
- */
+/** Pretty-prints with each array element on one line, so one changed entry is one diff line. */
 function format(value: unknown, indent = 0): string {
     const pad = '  '.repeat(indent);
     if (Array.isArray(value)) {
@@ -116,7 +60,7 @@ function format(value: unknown, indent = 0): string {
     return `{\n${fields.join(',\n')}\n${pad}}`;
 }
 
-/** Rebuilds a value with every object's keys in sorted order. */
+/** Sorts object keys: the compiler's `params` maps iterate in no stable order. */
 function canonical(value: unknown): unknown {
     if (Array.isArray(value)) {
         return value.map(canonical);
@@ -132,11 +76,7 @@ function canonical(value: unknown): unknown {
     return out;
 }
 
-/**
- * Removes what changes between runs without the compiler having said anything
- * different: wall-clock timings, and the line numbers of the adapter's own
- * stack frames.
- */
+/** Zeroes run-to-run noise: timings and line numbers of the adapter's own (non-compiler) frames. */
 function normalise(result: AnalyzeResult): void {
     result.timings = { parseMs: 0, totalMs: 0 };
     for (const frame of result.crash?.frames ?? []) {
@@ -180,9 +120,7 @@ async function main(): Promise<void> {
     fs.mkdirSync(GOLDEN_DIR, { recursive: true });
 
     await record(COMPILER_JAR, GOLDEN_FIXTURES);
-    // A second process, because one JVM serves exactly one compiler: javassist's
-    // ClassPool is a static singleton and the second `ssw.mj.impl.Parser` loaded
-    // into a JVM silently inherits the first one's instrumented bytecode.
+    // Separate adapter process: one JVM per compiler, see docs/ARCHITECTURE.md "Adapter process model".
     await record(STUB_JAR, CRASH_FIXTURES);
 }
 

@@ -6,30 +6,9 @@ import { toDiagnostics } from '../../../server/diagnostics';
 import { golden } from '../support/files';
 
 /**
- * These run on a **recorded** crash - `goldens/Crashes.json`, the answer the
- * adapter really gave when a really-instrumented parser really threw - so they
- * need neither a JVM nor either jar, and they are still not testing a shape
- * somebody imagined. That distinction matters more here than anywhere else in
- * the suite: which rules the trace leaves unclosed is the whole basis for
- * naming the rule the parser died in, and a hand-written trace would have been
- * invented in exactly the place the test is supposed to be checking.
- *
- * Re-record with `npm run record:goldens`, which needs `MicroJava.jar` and
- * `mjlsp/stub-compiler.jar`. The non-compiler frames' line numbers are zeroed
- * in the recording, so editing the adapter does not rewrite this golden - see
- * `recordGoldens.ts`.
- *
- * `test-fixtures/Crashes.mj` is what produced it:
- *
- * ```
- * 1 program Crashes
- * ...
- * 6     i = 1;
- * 7     crash i;
- * ```
- *
- * The stub throws one rule deep on seeing `crash`, so `Statement` is entered
- * at 7:5 and never left.
+ * Runs on the recorded crash `goldens/Crashes.json` (from `test-fixtures/Crashes.mj`; re-record with
+ * `npm run record:goldens`). The stub throws one rule deep on `crash` at line 7, so `Statement` is
+ * entered at 7:5 and never left.
  */
 function crashGolden(): AnalyzeResult {
   return golden('Crashes');

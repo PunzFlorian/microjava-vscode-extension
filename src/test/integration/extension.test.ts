@@ -51,13 +51,8 @@ suite('MicroJava extension', () => {
   });
 
   test('the language server reports a syntax error, and says which tier found it', async function () {
-    // This is the test that proves the server process actually came up: without
-    // its antlr4ts runtime it crashes on load, highlighting still works, and no
-    // diagnostic ever arrives.
-    //
-    // Which tier answers depends on whether a compiler was found. Both are
-    // asserted rather than one being assumed, because getting this wrong is
-    // invisible - a syntax error is the one thing both tiers report.
+    // Proves the server process came up (without its antlr4ts runtime it crashes on load).
+    // Either tier may answer, so the source is asserted per case.
     const document = await openFixture('SyntaxError.mj');
     const compilerAvailable = jarIsPresent();
     const source = compilerAvailable ? 'microjava' : 'antlr';
@@ -230,9 +225,7 @@ suite('MicroJava extension', () => {
       return this.skip();
     }
 
-    // The whole point of Phase 1, end to end and with nothing run: opening the
-    // file is enough. `undefinedVar not found` is a *resolution* failure, so no
-    // grammar can produce it - the ANTLR tier parses this file cleanly.
+    // `undefinedVar not found` is a resolution error no grammar can produce; opening the file suffices.
     const document = await openFixture('SemanticError.mj');
 
     const diagnostics = await waitFor(
@@ -324,9 +317,7 @@ suite('MicroJava extension', () => {
       return this.skip();
     }
 
-    // The run command used to publish its own diagnostics from the compiled
-    // file. With the tier live those are the same errors, so both together
-    // squiggled every one twice.
+    // With the tier live, Run must not publish the same errors a second time.
     const document = await openFixture('SemanticError.mj');
     await waitFor('a compiler diagnostic', () =>
       diagnosticsFrom(document.uri, 'microjava').length > 0

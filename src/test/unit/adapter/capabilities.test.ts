@@ -111,7 +111,6 @@ suite('milestone capabilities', () => {
   });
 
   test('a Tab-less compiler reports + Parser and no more', () => {
-    // M3's exit criterion, in the words the milestone was written in.
     const probe = probeOf(ROW_CLASSES.parser);
     assert.strictEqual(milestoneLabel(milestoneOf(probe)), '+ Parser');
 
