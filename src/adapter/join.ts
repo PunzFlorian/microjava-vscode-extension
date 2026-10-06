@@ -35,7 +35,7 @@ import { buildTraceTree, TraceNode, TraceTree } from './trace';
  * method loses the join for that rule, which is the same coupling the tracing
  * probe already reports on.
  */
-export const DECLARATION_RULES = new Set([
+const DECLARATION_RULES = new Set([
     'Program',
     'ConstDecl',
     'GlobalVarDecl',

@@ -10,9 +10,9 @@ import {
   TransportKind,
 } from "vscode-languageclient/node";
 import { MicroJavaCodeLensProvider } from "./codeLens";
-import { CompilerError, errorCount, parseCompilerOutput } from "./runOutput";
-import { compileArgs, javaExecutable, javaMajorVersion, MIN_JAVA, runArgs } from "./javaCommand";
-import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from "./compilerPath";
+import { registerRun, runTierChanged, stopActiveRun } from "./run";
+import { javaExecutable, javaMajorVersion, MIN_JAVA } from "./javaCommand";
+import { compilerCandidates, compilerClasspath, compilerWatchTargets, ResolvedCompiler } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import {
@@ -26,7 +26,6 @@ import {
 } from "../shared/tier";
 
 let client: LanguageClient;
-let compilerDiagnostics: vscode.DiagnosticCollection;
 let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
 /**
@@ -45,45 +44,6 @@ let compilerWatchers: vscode.Disposable[] = [];
  * - it drops the class loader and re-probes.
  */
 let publishedCompilerPath: string | null = null;
-/**
- * Which tier the server says is answering.
- *
- * The run command reads it to decide whether to publish diagnostics of its own:
- * while the compiler tier is live, the language server has already reported
- * every error in the buffer, and a second set from the file on disk would
- * underline each one twice.
- */
-let currentTier: Tier = 'antlr';
-
-/**
- * The compile or the program the Run button started last, while it is alive.
- *
- * One at a time: two runs compile to the same `.obj`, so a second click while
- * the first program is still reading it would run whatever half-written file
- * it finds. A new run stops the old one, and deactivating stops it too - a
- * MicroJava program stuck in a loop would otherwise outlive the window.
- */
-let activeRun: cp.ChildProcess | undefined;
-
-/** Stops the current run, if there is one; says whether there was. */
-function stopActiveRun(): boolean {
-  const run = activeRun;
-  activeRun = undefined;
-  if (!run || run.exitCode !== null || run.signalCode !== null) {
-    return false;
-  }
-  run.kill();
-  return true;
-}
-
-/**
- * A resolved compiler, or the list of places that were looked in.
- *
- * `classpath` rather than `jarPath`: since M2 a compiler is a student's class
- * directory with the reference jar behind it, joined for the JVM, and only
- * sometimes a lone jar.
- */
-type ResolvedCompiler = { classpath: string; entries: string[] } | { searched: string[] };
 
 /**
  * Where the compiler is, right now.
@@ -278,14 +238,9 @@ function checkJava(): void {
  * is waiting on the `Tab` they have not written, rather than broken.
  */
 function showTier(state: TierState): void {
-  currentTier = state.tier;
+  runTierChanged(state.tier);
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
-    // The language server now underlines every error in the *buffer*,
-    // continuously and with the message's enum code. The run command's own
-    // diagnostics were the same errors from the file on disk, so keeping both
-    // draws every squiggle twice - see the guard in the run command.
-    compilerDiagnostics.clear();
     // A reload that changes nothing is otherwise invisible, and a student who
     // cannot see their rebuild being picked up has no way to tell it apart from
     // the extension not noticing. It lasts about as long as a probe.
@@ -342,194 +297,21 @@ function unfinishedNote(unfinished: readonly string[]): string {
     ' - still the course skeleton\'s stubs, so the editor uses your compiler only up to the row shown.';
 }
 
-function publishCompilerErrors(uri: vscode.Uri, errors: CompilerError[]) {
-  compilerDiagnostics.set(uri, errors.map(error => {
-    // Compiler positions are 1-based in both axes, VS Code is 0-based.
-    const start = new vscode.Position(Math.max(0, error.line - 1), Math.max(0, error.col - 1));
-    return {
-      severity: vscode.DiagnosticSeverity.Error,
-      range: new vscode.Range(start, start.translate(0, 1)),
-      message: error.message,
-      source: 'microjava'
-    } satisfies vscode.Diagnostic;
-  }));
-}
-
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
 
   outputChannel = vscode.window.createOutputChannel('MicroJava');
-  compilerDiagnostics = vscode.languages.createDiagnosticCollection('microjava-compiler');
   tierStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   tierStatus.command = 'workbench.action.openSettings';
-  context.subscriptions.push(outputChannel, compilerDiagnostics, tierStatus);
+  context.subscriptions.push(outputChannel, tierStatus);
   // The watchers are replaced on every resolution, so what is registered here
   // is the *current* set rather than any one watcher.
   context.subscriptions.push({ dispose: disposeCompilerWatchers });
 
-  const runCommand = vscode.commands.registerCommand('microjava.runFile', async () => {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'microjava') {
-      vscode.window.showErrorMessage('No MicroJava file selected.');
-      return;
-    }
-
-    // The compiler reads the file from disk, so an unsaved buffer would compile
-    // and run the previous contents.
-    if (editor.document.isDirty) {
-      await editor.document.save();
-    }
-
-    if (!vscode.workspace.isTrusted) {
-      vscode.window.showErrorMessage('Running MicroJava needs a trusted workspace: it runs the compiler found in it.');
-      return;
-    }
-
-    const documentUri = editor.document.uri;
-    const filePath = documentUri.fsPath;
-    const fileDir = path.dirname(filePath);
-    const fileBase = path.basename(filePath, '.mj');
-    const objPath = path.join(fileDir, `${fileBase}.obj`);
-
-    // The file on disk is MicroJava.jar. A lower-case spelling anywhere here
-    // works on case-insensitive file systems (macOS, Windows) and fails on Linux.
-    const resolved = resolveCompiler(context);
-
-    if ('searched' in resolved) {
-      outputChannel.show(true);
-      outputChannel.appendLine(`Could not find ${JAR_NAME}. Looked in:`);
-      resolved.searched.forEach(candidate => outputChannel.appendLine(`  ${candidate}`));
-      outputChannel.appendLine(`Put ${JAR_NAME} in the workspace folder, or set "microjava.compilerPath".`);
-      vscode.window.showErrorMessage(
-        `Could not find ${JAR_NAME}. Put it in the workspace folder or set "microjava.compilerPath". See output for the paths searched.`
-      );
-      return;
-    }
-
-    const { classpath } = resolved;
-
-    const stopped = stopActiveRun();
-    outputChannel.clear();
-    outputChannel.show(true);
-    if (stopped) {
-      outputChannel.appendLine('Stopped the previous run.');
-    }
-    outputChannel.appendLine(`Compiling ${fileBase}.mj...`);
-
-    compilerDiagnostics.delete(documentUri);
-    const compileStart = Date.now();
-
-    // `-cp` and the main class rather than `-jar`: the configured compiler can
-    // be a *classpath* since M2 - a student's `target/classes` with the
-    // reference jar behind it - and `java -jar` takes exactly one jar. See
-    // `javaCommand.ts`. `execFile` rather than `exec` because these are
-    // arguments, not a shell command, and a project path with a space in it
-    // was previously the shell's business.
-    const compile = cp.execFile(java(), compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
-      // A newer run stopped this one, and has already cleared the output.
-      if (activeRun !== compile) {
-        return;
-      }
-      activeRun = undefined;
-      outputChannel.appendLine(compileStdout.trimEnd());
-
-      // A nonzero exit code means the JVM itself failed (no java on PATH, a
-      // classpath with no compiler on it). Compilation errors never reach this
-      // branch - `ssw.mj.Compiler` exits 0 on them.
-      if (compileErr) {
-        outputChannel.appendLine(`Could not run the compiler:\n${compileStderr}`);
-        vscode.window.showErrorMessage('Could not run the MicroJava compiler. See output for details.');
-        return;
-      }
-
-      const output = parseCompilerOutput(compileStdout);
-      // Only when nothing else is reporting them. With the compiler tier live
-      // the language server has already underlined these, from the buffer
-      // rather than from disk, so publishing here would duplicate every one.
-      if (currentTier !== 'compiler') {
-        publishCompilerErrors(documentUri, output.errors);
-      }
-
-      const errors = errorCount(output);
-      if (errors > 0) {
-        outputChannel.appendLine(`Compilation failed with ${errors} error(s). Not running.`);
-        vscode.window.showErrorMessage(`MicroJava compilation failed with ${errors} error(s).`);
-        return;
-      }
-
-      // No .obj is written when compilation fails, so an .obj left over from an
-      // earlier successful compile would otherwise be run silently. Require the
-      // file to exist and to have been written by this compile.
-      let objStat: fs.Stats | undefined;
-      try {
-        objStat = fs.statSync(objPath);
-      } catch {
-        objStat = undefined;
-      }
-
-      // Allow a second of slack for coarse file-system timestamps.
-      if (!objStat || objStat.mtimeMs < compileStart - 1000) {
-        outputChannel.appendLine(
-          `Compiler reported no errors but did not write ${fileBase}.obj. Not running.`
-        );
-        vscode.window.showErrorMessage(`MicroJava produced no ${fileBase}.obj. See output for details.`);
-        return;
-      }
-
-      outputChannel.appendLine('Compilation succeeded.');
-      outputChannel.appendLine(`Running ${fileBase}.obj...`);
-
-      const runProcess = cp.spawn(java(), runArgs(classpath, objPath));
-      activeRun = runProcess;
-      // The output channel cannot take input; EOF lets read() return instead of hanging.
-      runProcess.stdin.end();
-
-      runProcess.stdout.on('data', (data) => {
-        outputChannel.append(data.toString());
-      });
-
-      runProcess.stderr.on('data', (data) => {
-        outputChannel.appendLine(`Runtime Error: ${data.toString()}`);
-      });
-
-      runProcess.on('error', (err) => {
-        outputChannel.appendLine(`Could not start the MicroJava VM: ${err.message}`);
-      });
-
-      runProcess.on('close', (code) => {
-        if (activeRun !== runProcess) {
-          return;
-        }
-        activeRun = undefined;
-        outputChannel.appendLine('');
-        outputChannel.appendLine(`Execution finished with exit code ${code}`);
-      });
-    });
-    activeRun = compile;
-  });
-
-
-  context.subscriptions.push(runCommand);
-
-  context.subscriptions.push(
-    vscode.workspace.onDidCloseTextDocument(document => {
-      compilerDiagnostics.delete(document.uri);
-    })
-  );
-
-  // Compiler diagnostics describe one particular compile of one particular file
-  // on disk, and VS Code does not move diagnostic ranges when the buffer is
-  // edited. So the first edit both invalidates them and starts pointing them at
-  // the wrong lines - drop them instead of leaving them until the next run.
-  context.subscriptions.push(
-    vscode.workspace.onDidChangeTextDocument(event => {
-      if (event.contentChanges.length === 0) {
-        return;
-      }
-      if (compilerDiagnostics.has(event.document.uri)) {
-        compilerDiagnostics.delete(event.document.uri);
-      }
-    })
-  );
+  context.subscriptions.push(...registerRun({
+    output: outputChannel,
+    java,
+    resolveCompiler: () => resolveCompiler(context)
+  }));
 
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(

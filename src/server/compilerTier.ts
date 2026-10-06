@@ -46,7 +46,7 @@ export interface TierDocument {
     source: string;
 }
 
-export type DiagnosticsAnswer =
+type DiagnosticsAnswer =
     /** The compiler analysed this exact version. */
     | { kind: 'fresh'; result: AnalyzeResult; resultId: string }
     /** An analysis is coming; hold whatever is on screen until it does. */
@@ -54,7 +54,7 @@ export type DiagnosticsAnswer =
     /** No compiler is available, so the ANTLR tier answers. */
     | { kind: 'antlr' };
 
-export interface CompilerTierDeps {
+interface CompilerTierDeps {
     /**
      * A shallow probe of the given compiler.
      *

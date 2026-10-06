@@ -49,7 +49,7 @@ export interface AdapterHandle {
 export type StartAdapter = (options: StartAdapterOptions) => AdapterHandle;
 
 /** Why a process was ended and replaced. */
-export type RestartCause =
+type RestartCause =
     /** It blew the hard deadline and was killed. */
     | 'timeout'
     /** It exited on its own, crash or otherwise. */
@@ -71,11 +71,10 @@ export interface SupervisorEvent {
     detail: string;
 }
 
-export interface SupervisorOptions {
+interface SupervisorOptions {
     /** Path to `mjlsp.jar`. */
     adapterJar: string;
     javaExecutable?: string;
-    jvmArgs?: string[];
     /**
      * How long a request may take before the process is killed. The only
      * enforcement that exists - see the note about hung parses above.
@@ -104,17 +103,7 @@ const DEFAULTS = {
 };
 
 /** The options with every default filled in, which is what a host is given. */
-interface HostOptions {
-    adapterJar: string;
-    javaExecutable?: string;
-    jvmArgs?: string[];
-    requestTimeoutMs: number;
-    softDeadlineMs: number;
-    maxRestarts: number;
-    restartWindowMs: number;
-    onEvent?: (event: SupervisorEvent) => void;
-    startAdapter: StartAdapter;
-}
+type HostOptions = SupervisorOptions & typeof DEFAULTS & { startAdapter: StartAdapter };
 
 /** The request outlived the hard deadline and its process was killed. */
 export class AdapterTimeoutError extends Error {
@@ -420,7 +409,6 @@ class CompilerHost {
                 adapterJar: this.options.adapterJar,
                 compilerPath: this.compilerPath,
                 javaExecutable: this.options.javaExecutable,
-                jvmArgs: this.options.jvmArgs,
                 onLog: (notification: LogNotification) => {
                     if (generation === this.generation) {
                         this.emit('log', `${notification.level}: ${notification.message}`);
@@ -708,6 +696,5 @@ class CompilerHost {
 }
 
 function describePid(handle: AdapterHandle): string {
-    const pid = (handle as { pid?: number }).pid;
-    return pid === undefined ? 'unknown' : String(pid);
+    return String(handle.pid ?? 'unknown');
 }

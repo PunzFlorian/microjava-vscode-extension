@@ -1,10 +1,9 @@
 package mjlsp;
 
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -62,14 +61,13 @@ final class Worker {
         void exceeded(String method, long elapsedMs, long deadlineMs);
     }
 
-    private final ThreadPoolExecutor tasks;
+    private final ExecutorService tasks;
     private final ScheduledExecutorService deadlines;
     private final DeadlineListener listener;
 
     Worker(DeadlineListener listener) {
         this.listener = listener;
-        this.tasks = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-                new LinkedBlockingQueue<>(), daemonThreads("mjlsp-worker"));
+        this.tasks = Executors.newSingleThreadExecutor(daemonThreads("mjlsp-worker"));
         this.deadlines = Executors.newSingleThreadScheduledExecutor(
                 daemonThreads("mjlsp-deadline"));
     }

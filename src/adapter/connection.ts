@@ -14,9 +14,11 @@ import {
     AdapterNotification,
     AnalyzeParams,
     AnalyzeResult,
+    joinEntries,
     LogNotification,
     ProbeParams,
     ProbeResult,
+    splitEntries,
     StatusNotification,
 } from './protocol';
 
@@ -40,8 +42,6 @@ export interface StartAdapterOptions {
     compilerPath: string;
     /** Defaults to `java` on PATH. */
     javaExecutable?: string;
-    /** Extra JVM arguments, before the classpath. */
-    jvmArgs?: string[];
     onLog?: (notification: LogNotification) => void;
     onStatus?: (notification: StatusNotification) => void;
     /**
@@ -81,12 +81,9 @@ export class AdapterConnection {
         //
         // Every entry is made absolute here because the JVM does not run where
         // this process does - see `scratch` below.
-        const compilerPath = options.compilerPath.split(path.delimiter)
-            .map(entry => entry === '' ? entry : path.resolve(entry))
-            .join(path.delimiter);
-        const classpath = [path.resolve(options.adapterJar), compilerPath].join(path.delimiter);
+        const compilerPath = joinEntries(splitEntries(options.compilerPath).map(entry => path.resolve(entry)));
+        const classpath = joinEntries([path.resolve(options.adapterJar), compilerPath]);
         const args = [
-            ...(options.jvmArgs ?? []),
             '-cp',
             classpath,
             'mjlsp.Main',

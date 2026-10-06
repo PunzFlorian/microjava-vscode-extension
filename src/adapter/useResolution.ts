@@ -43,13 +43,13 @@ const IDENT_LABEL = 'identifier';
  * resolution for it, and the tracing probe already reports that class of
  * divergence.
  */
-export const USE_RULES: ReadonlyMap<string, 'value' | 'type'> = new Map([
+const USE_RULES: ReadonlyMap<string, 'value' | 'type'> = new Map([
     ['Designator', 'value' as const],
     ['Type', 'type' as const],
     ['Factor', 'type' as const],
 ]);
 
-export type UseKind = 'base' | 'field' | 'type';
+type UseKind = 'base' | 'field' | 'type';
 
 /**
  * How a use resolved.
@@ -60,7 +60,7 @@ export type UseKind = 'base' | 'field' | 'type';
  */
 export type UseResolution = 'scope-chain' | 'field' | 'program-type' | 'predeclared' | 'unresolved';
 
-export interface UseSite {
+interface UseSite {
     name: string;
     /** 1-based, as the compiler counts. */
     line: number;

@@ -84,12 +84,6 @@ public final class Probe {
             { "gson", "com/google/gson/Gson.class" },
     };
 
-    public static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
-            Pipeline deepProbe) {
-        return run(compilerPath == null ? List.of() : List.of(compilerPath), adapterVersion,
-                protocolVersion, deepProbe);
-    }
-
     /**
      * Probes a whole classpath, the student's own compiler first.
      *
