@@ -7,31 +7,11 @@ clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
 Protocol version: **4**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
-`src/adapter/protocol.ts`, and returned by `mj/probe`. Bump it on any
-incompatible change to the shapes here.
+`src/adapter/protocol.ts` (`PROTOCOL_VERSION`), and returned by `mj/probe` as
+`adapter.protocol`. See [Version history](#version-history).
 
-- **4** — `mj/analyze`: a parser that throws `Errors.PanicMode` - the course
-  handout's own way of stopping at an error until the error-recovery exercise -
-  is answered with `panicked: true` instead of a `crash`; and `mj/probe --deep`
-  answers `behaviour`, one check per exercise. A stale adapter would report
-  every syntax error of a student without recovery as a compiler crash, and
-  leave every student on the course handout at the `code` row, so the mismatch
-  is refused.
-- **3** — `mj/analyze`: a parser that throws is **answered** rather than
-  rejected, carrying a new `crash` object; `symtab` became nullable as a
-  consequence. A stale adapter still turns a crash into a `-32803`, which a new
-  client survives - it reports the failure in the status bar as before - so the
-  shape is not *misread* the way version 2's was. Bumped anyway, because the one
-  case the change exists for is a student actively debugging a compiler that
-  crashes, and degrading silently in exactly that case is worse than refusing
-  and saying `npm run build:java`.
-- **2** — `mj/probe`: `classes` narrowed to the four classes a student writes,
-  and the institute's template classes moved to a new `infrastructure` map that
-  is looked for across the whole classpath. A stale adapter would answer the
-  old shape and a new client would read the absent `infrastructure` as "the
-  template is missing", ruling the compiler out with a wrong reason - so the
-  mismatch has to be refused rather than tolerated.
-- **1** — the original.
+For how the extension uses this contract, see
+[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
 
 ## Transport
 
@@ -94,8 +74,8 @@ thread; everything else is answered on the read loop. So responses can arrive
 out of order, which JSON-RPC allows and `vscode-jsonrpc` correlates by id.
 
 This is not about throughput. `parse()` runs a *student's* parser, which can
-loop forever, and until it ran off the read loop one non-terminating program
-froze the whole adapter: no further request could even be read, so a client had
+loop forever; on the read loop, one non-terminating program would freeze the
+whole adapter, so no further request could even be read and a client would have
 nothing to tell "slow" from "hung" and no way to stop it politely.
 
 The worker is **single-threaded**, so requests stay serialised — one class
@@ -148,7 +128,7 @@ is the default.
 
 ```jsonc
 {
-  "adapter":        { "version": "0.1.0", "protocol": 3 },
+  "adapter":        { "version": "0.1.0", "protocol": 4 },
   "java":           { "version": "26.0.1", "vendor": "Homebrew" },
   "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
                       "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
@@ -186,22 +166,22 @@ template lands in a student's `target/classes` or stays a dependency is not
 known and varies, so scoping it to the primary entry would rule out every
 student in the second case.
 
-Presence in the primary entry is the **only** usable milestone signal, and that
-was measured rather than assumed (2026-09-08):
+Presence in the primary entry is the only signal for a class that is
+**missing**; behaviour cannot see one:
 
 - **With the reference jar behind the student's entry** — which is what the
-  adapter needs anyway, for javassist and gson — all five milestone rows parse
-  a fixture identically (trace 50, one symbol, no errors), *including an empty
-  directory*. `TracingClassLoader` loads from the whole classpath, so the jar
-  backfills `ssw.mj.impl` and behaviour says nothing about the student.
-- **With `ssw/mj/impl/*` stripped out of the jar**, discrimination is perfect
-  and almost nothing runs: javassist resolves `Parser`'s references to `Tab`
-  and `Code` while instrumenting it, so the `parser` and `tab` rows fail to
-  load their own parser at all. Only the top row runs.
+  adapter needs anyway, for javassist and gson — every milestone row parses a
+  fixture identically, *including an empty directory*. `TracingClassLoader`
+  loads from the whole classpath, so the jar backfills a missing `ssw.mj.impl`
+  class.
+- **With `ssw/mj/impl/*` stripped out of the jar**, almost nothing runs:
+  javassist resolves `Parser`'s references to `Tab` and `Code` while
+  instrumenting it, so the lower rows fail to load their own parser at all.
 
-So a client cannot check what a compiler *does* to find out what it *is*. It
-reads `classes`. `src/adapter/capabilities.ts` is the client-side model, and
-`mjlsp/milestones/` holds one class directory per row to test it against.
+A class that is present but still a handout stub is the opposite case, which
+`behaviour` (below) covers. `src/adapter/capabilities.ts` is the client-side
+model combining both, and `mjlsp/milestones/` holds one class directory per row
+to test it against.
 
 The probe is **inspection-only**: it reads class entries out of the jar or off
 disk and never loads a class. A probe that loaded `ssw.mj.impl.Parser` eagerly
@@ -248,7 +228,9 @@ once, a half-written class is the one its author is debugging:
 | `recovery` | two syntax errors are both reported - a flag, not a milestone | panics on the first |
 
 `details` holds the reason for each failing check, a throwable as `threw
-<root cause>`. Each check is isolated, so one that throws costs only itself.
+<root cause>`. Each check is isolated, so one that throws costs only itself;
+`tab` and `code` reuse the `parser` check's parse and fail with "needs the
+parser check to pass" when it did not.
 The client takes the row as the lower of presence and the first failing check;
 see `src/adapter/capabilities.ts`.
 
@@ -290,6 +272,11 @@ advisory — see the threading section.
   "timings": { "parseMs": 3.1, "totalMs": 5.4 }
 }
 ```
+
+`errorCount` is the compiler's own count, sent alongside `errors` so a mismatch
+is visible; it is authoritative over the classified lines.
+
+#### Crash and panic
 
 **A parser that throws is an answer, not a failure.** A student's compiler
 crashing is the most common way it fails, so it is reported as something the
@@ -360,22 +347,47 @@ cleanly is an adapter defect and has to surface as one, rather than be swallowed
 into an empty field. So `symtab` is `null`, and `trace` `[]`, only when reading
 the wreckage failed in turn.
 
+In short:
+
+| Outcome | `crash` | `panicked` | `errors` | `trace` | `symtab` | Client recycles |
+|---|---|---|---|---|---|---|
+| ordinary parse | absent | absent | all reported | balanced | set | no |
+| `Errors.PanicMode` | absent | `true` | includes the one it stopped on | unbalanced | may be null | no |
+| any other throwable | set | absent | those reported before dying | unbalanced (the signal, not damage) | may be null | yes, before the next request |
+
+`tokens` is unaffected in every case.
+
+#### Error codes
+
 **`errors` comes from `Errors.getErrors()` alone.** The trace is not a
 diagnostic source: only `ssw.mj.impl.Parser` is instrumented, so `Scanner.error`
-is invisible to it and every lexical error would be lost, while it *also*
-carries errors that `errDist` suppressed and the compiler never printed.
+is invisible to it and every lexical error (`BIG_NUM`, `INVALID_CHAR`, ...)
+would be lost, while it *also* carries errors that `errDist` suppressed and the
+compiler never printed.
 
 **`code` is recovered from the formatted text**, because `Errors` retains only
 pre-formatted strings - `"-- line {l} col {c}: " + msg.format(params)` - with no
-structured accessor and no enum. Each `Message` is rendered once with a sentinel
-argument to derive a literal skeleton, which becomes an anchored regex; letting
-`MessageFormat` render handles its `''` escaping for free. When several patterns
-match, **fewest captured characters wins** - load-bearing, not a tiebreak:
-`INVALID_FACT` and `INVALID_STAT` are literal strings ending in "expected", so
-`TOKEN_EXPECTED`'s `^(.+?) expected$` matches them too, capturing 48 characters
-against 0. The map is rebuilt by reflection at startup, so a message reworded
-next year needs no code change. `code` is null when nothing matched - the error
-is still real and still shown, only unclassified.
+structured accessor and no enum. A stable code (the `Errors.Message` enum name)
+is still worth having: it survives rewording and is what an "explain this
+error" feature keys on.
+
+- **Reverse map.** At startup each `Message` is rendered once, by reflection,
+  with a sentinel argument; arity is found by trying one argument, then zero
+  (`format()` throws on the wrong one). The rendered skeleton becomes an
+  anchored regex, the first `{0}` a lazy capture and repeats a back-reference.
+  Letting `MessageFormat` render handles its `''` escaping for free, and a
+  message added or reworded next year needs no code change.
+- **Fewest captured characters wins** when several patterns match -
+  load-bearing, not a tiebreak: `INVALID_FACT` and `INVALID_STAT` are literal
+  strings ending in "expected", so `TOKEN_EXPECTED`'s `^(.+?) expected$`
+  matches them too, capturing 48 characters against 0. A literal-only pattern
+  therefore always beats a placeholder one. A remaining tie adds a
+  `messageWarnings` entry.
+- `code` (and `argument`) is null when nothing matched - the error is still
+  real and still shown, only unclassified. A line not in
+  `-- line L col C: text` form is reported at 1:1 rather than dropped.
+
+#### Tokens, trace and symtab
 
 **`tokens` is a second scanner pass, not a reading of the trace.** The trace
 holds only what the *parser* consumed, so it has gaps after a panic-mode
@@ -476,7 +488,7 @@ Both directions are provisioned from the first version even though nothing yet
 needs them, because a debugger is stateful and bidirectional and retrofitting
 notifications onto a request/response core is the expensive kind of rework.
 
-## Errors
+## RPC errors
 
 Standard JSON-RPC codes, plus LSP's `-32803` (`REQUEST_FAILED`) for "this
 failed and the user should be told":
@@ -486,14 +498,13 @@ failed and the user should be told":
 | `-32700` | the frame was not JSON |
 | `-32601` | no such method |
 | `-32602` | the parameters were not usable |
-| `-32803` | the request failed — including a `Throwable` out of the compiler |
+| `-32803` | the request failed — a probe or recycle that threw, or a defect in the adapter's own post-parse code |
 
 `-32600` and `-32603` are defined in `Rpc.java` for completeness but never sent.
 
-**Since protocol 3 a `Throwable` out of `parse()` is not among these**: it is
-answered as `mj/analyze`'s `crash` field, above. `-32803` covers what is left -
-a probe or a recycle that threw, and a defect in the adapter's own post-parse
-code - which is to say the cases where there is nothing but a stack to report.
+A `Throwable` out of `parse()` is **not** among these: it is answered as
+`mj/analyze`'s `crash` field (see [Crash and panic](#crash-and-panic)).
+`-32803` covers the cases where there is nothing but a stack to report.
 
 The adapter catches `Throwable`, not `Exception`, and answers with `-32803`
 carrying the exception name and the top of its stack. Recovering from an
@@ -553,3 +564,17 @@ and pins the self-referential class and the lexical-error path.
 `mjlsp/out/` and `mjlsp/mjlsp.jar` are build artifacts and are gitignored;
 `vscode:prepublish` builds the jar, and `.vscodeignore` keeps the Java sources
 out of the `.vsix` while letting the jar in.
+
+## Version history
+
+`PROTOCOL_VERSION` is bumped on any incompatible change to the shapes above.
+Client and adapter must match exactly: the supervisor refuses a mismatched
+adapter outright and tells the user to run `npm run build:java`, because a
+stale jar would say the same thing on every restart.
+
+| Version | Change | Why a stale adapter is refused |
+|---|---|---|
+| **4** | `mj/analyze`: a parser throwing `Errors.PanicMode` is answered with `panicked: true` instead of `crash`. A deep `mj/probe` answers `behaviour`. | It would report every syntax error of a student without error recovery as a crash, and leave every student on the course handout at the `code` row. |
+| **3** | `mj/analyze`: a parser that throws is answered, with `crash`, instead of rejected with `-32803`; `symtab` became nullable. | Not misread, but it would degrade silently in exactly the case the change targets: a student debugging a crashing compiler. |
+| **2** | `mj/probe`: `classes` narrowed to the four student classes `ssw.mj.impl.{Scanner,Parser,Tab,Code}`; the template classes moved to `infrastructure`, searched across the whole classpath. | The client would read the absent `infrastructure` as "template missing" and rule the compiler out for the wrong reason. |
+| **1** | The original. | |

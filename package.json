@@ -61,7 +61,7 @@
         "microjava.compilerPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to the MicroJava compiler: `MicroJava.jar` itself, the directory containing it, or your own class output directory (e.g. `target/classes`). A relative path resolves against the first workspace folder. When empty, the extension looks for your build output (`target/classes`, `out/production/*`) in the workspace folders and in the project above the open file, then for `MicroJava.jar` in the workspace folders and next to the extension. Your own classes always win, with `MicroJava.jar` behind them on the classpath."
+          "markdownDescription": "Path to the MicroJava compiler: `MicroJava.jar` itself, the directory containing it, or your own class output directory (e.g. `target/classes`). A relative path resolves against the first workspace folder. When empty, the extension looks for your build output (`target/classes`, `out/production/*`) in the project above the open file, then in the workspace folders, then for `MicroJava.jar` in the workspace folders and next to the extension. Your own classes always win, with `MicroJava.jar` behind them on the classpath."
         },
         "microjava.javaPath": {
           "type": "string",
