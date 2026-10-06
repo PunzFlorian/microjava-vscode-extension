@@ -1,13 +1,9 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 
 import { AnalyzeResult, CrashFrame } from '../../../adapter/protocol';
 import { CRASH_CODE, crashDiagnostic } from '../../../server/crashDiagnostic';
 import { toDiagnostics } from '../../../server/diagnostics';
-
-// out/test/unit/server/crashDiagnostic.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+import { golden } from '../support/files';
 
 /**
  * These run on a **recorded** crash - `goldens/Crashes.json`, the answer the
@@ -36,13 +32,11 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
  * at 7:5 and never left.
  */
 function crashGolden(): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'goldens', 'Crashes.json');
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
+  return golden('Crashes');
 }
 
 function cleanGolden(): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'goldens', 'Valid.json');
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
+  return golden('Valid');
 }
 
 /**

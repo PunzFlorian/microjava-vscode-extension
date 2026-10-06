@@ -85,7 +85,7 @@
     "vscode:prepublish": "npm run compile && npm run build:java",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:stub && npm run build:milestones && npm run build:skeleton",
+    "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:fixtures",
     "lint": "eslint src",
     "test": "mocha",
     "test:jvm": "mocha --no-config --ui tdd 'out/test/unit/jvm/**/*.test.js'",
@@ -99,6 +99,7 @@
     "record:goldens": "npm run compile && node out/tools/recordGoldens.js",
     "build:milestones": "node mjlsp/build-milestones.mjs",
     "build:skeleton": "node mjlsp/build-skeleton.mjs",
+    "build:fixtures": "npm run build:stub && npm run build:milestones && npm run build:skeleton",
     "test:acceptance": "node tools/acceptance/run.js"
   },
   "dependencies": {

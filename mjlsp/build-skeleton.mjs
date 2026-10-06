@@ -26,33 +26,17 @@
 // `build-milestones.mjs`: a fresh clone must not fail here. Submissions are
 // optional; whichever are present get built.
 
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, delimiter, join } from 'node:path';
 
-const MJLSP = dirname(fileURLToPath(import.meta.url));
+import { IMPL, MJLSP, runner, skipUnless } from './build-common.mjs';
+
 const SKELETON = join(MJLSP, 'skeleton');
 const SKELETON_ZIP = join(SKELETON, 'MicroJavaSkeleton.zip');
 const SUBMISSIONS = join(SKELETON, 'submissions');
 const OUT = join(SKELETON, 'out');
 const WORK = join(OUT, '.work');
-
-const IMPL = ['Scanner', 'Parser', 'Tab', 'Code'];
-
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
-  if (result.error) {
-    console.error(`skeleton: cannot run ${command}: ${result.error.message}`);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    console.error(`skeleton: ${command} failed:`);
-    console.error(result.stdout + result.stderr);
-    process.exit(1);
-  }
-  return result.stdout;
-}
+const run = runner('skeleton');
 
 function javaSources(dir) {
   return readdirSync(dir, { recursive: true })
@@ -60,10 +44,7 @@ function javaSources(dir) {
     .map(entry => join(dir, entry));
 }
 
-if (!existsSync(SKELETON_ZIP)) {
-  console.log('skeleton: MicroJavaSkeleton.zip is absent, skipping.');
-  process.exit(0);
-}
+skipUnless(SKELETON_ZIP, 'skeleton');
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(WORK, { recursive: true });
@@ -84,7 +65,7 @@ const handoutLib = join(handout, 'lib');
 
 cpSync(handoutLib, join(OUT, 'lib'), { recursive: true });
 const classpath = readdirSync(handoutLib).filter(name => name.endsWith('.jar'))
-  .map(name => join(handoutLib, name)).join(process.platform === 'win32' ? ';' : ':');
+  .map(name => join(handoutLib, name)).join(delimiter);
 
 const states = [{ name: 'week0', zip: null }];
 if (existsSync(SUBMISSIONS)) {

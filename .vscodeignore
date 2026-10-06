@@ -12,17 +12,15 @@ mjlsp/out/**
 mjlsp/test/**
 mjlsp/PROTOCOL.md
 mjlsp/stub/**
-mjlsp/build-stub.mjs
-mjlsp/build-milestones.mjs
+mjlsp/*.mjs
 out/test/**
-# Developer scripts (golden recording, the M5 spike), never loaded at run time.
+# Developer scripts (golden recording), never loaded at run time.
 out/tools/**
 # The acceptance harness drives a packaged build from outside; it is not part of one.
 tools/**
 out/**/*.map
 **/*.ts
 .vscode-test.mjs
-.vscode-test/**
 test-fixtures/**
 goldens/**
 

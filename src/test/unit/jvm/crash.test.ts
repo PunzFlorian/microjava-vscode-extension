@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,11 +10,7 @@ import { buildTraceTree } from '../../../adapter/trace';
 import { AdapterSupervisor } from '../../../adapter/supervisor';
 import { crashDiagnostic } from '../../../server/crashDiagnostic';
 import { classDirectoriesOf, findJavaSource } from '../../../server/javaSource';
-
-// out/test/unit/jvm/crash.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
+import { ADAPTER_JAR, javaIsPresent, STUB_JAR } from '../support/jvm';
 
 /**
  * M6's claim, measured against a parser that really throws.
@@ -39,11 +34,6 @@ const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
  * The stub is gitignored and cut from `MicroJava.jar`, so this suite skips
  * rather than fails on a fresh clone - the same contract as `hang.test.ts`.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(STUB_JAR) && javaIsPresent();
 
 /** The stub throws one rule deep on seeing `crash`. Line 3, column 15. */

@@ -71,7 +71,7 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
     extensionPath: context.extensionPath,
     activeFile: active?.languageId === 'microjava' ? active.uri.fsPath : undefined,
     exists: candidate => fs.existsSync(candidate),
-    readDirectory
+    readDirectory: directory => entriesOf(directory, 'directory')
   });
 
   const found = searched.find((candidate: string) => fs.existsSync(candidate));
@@ -84,7 +84,7 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
     candidates: searched,
     isDirectory,
     exists: candidate => fs.existsSync(candidate),
-    listFiles
+    listFiles: directory => entriesOf(directory, 'file')
   });
 
   return { classpath: joinEntries(entries), entries };
@@ -98,26 +98,11 @@ function isDirectory(candidate: string): boolean {
   }
 }
 
-/**
- * The entries of a directory, or none when it is absent or unreadable.
- *
- * Resolution runs on every configuration change and on activation, so a
- * missing `out/production` is the common case rather than an error.
- */
-function listFiles(directory: string): string[] {
+/** The files or subdirectories of a directory; none when it is absent or unreadable. */
+function entriesOf(directory: string, want: 'file' | 'directory'): string[] {
   try {
     return fs.readdirSync(directory, { withFileTypes: true })
-      .filter(entry => entry.isFile())
-      .map(entry => entry.name);
-  } catch {
-    return [];
-  }
-}
-
-function readDirectory(directory: string): string[] {
-  try {
-    return fs.readdirSync(directory, { withFileTypes: true })
-      .filter(entry => entry.isDirectory())
+      .filter(entry => want === 'file' ? entry.isFile() : entry.isDirectory())
       .map(entry => entry.name);
   } catch {
     return [];
@@ -362,8 +347,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // The compiler can move without the extension restarting: the setting
   // changes, or a folder carrying the jar is added to the workspace. Re-resolve
   // and tell the server, which re-probes and re-pulls diagnostics.
-  const republishCompilerPath = () => {
-    const resolved = resolveCompiler(context);
+  const republishCompilerPath = (resolved = resolveCompiler(context)) => {
     const notification = compilerPathNotification(resolved);
     publishedCompilerPath = notification.compilerPath;
     // Rejects only when the client is stopped or failed to start, and a setting
@@ -390,10 +374,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const republishIfCompilerMoved = () => {
     const resolved = resolveCompiler(context);
     const compilerPath = 'classpath' in resolved ? resolved.classpath : null;
-    if (compilerPath === publishedCompilerPath) {
-      return;
+    if (compilerPath !== publishedCompilerPath) {
+      republishCompilerPath(resolved);
     }
-    republishCompilerPath();
   };
 
   /**
@@ -431,8 +414,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         republishCompilerPath();
       }
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(republishCompilerPath),
-    vscode.workspace.onDidGrantWorkspaceTrust(republishCompilerPath),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => republishCompilerPath()),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => republishCompilerPath()),
     vscode.window.onDidChangeActiveTextEditor(editor => {
       // Only a MicroJava file can change the answer - `resolveCompiler` ignores
       // the active document otherwise - and a null editor is the transient

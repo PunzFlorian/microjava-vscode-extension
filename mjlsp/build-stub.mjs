@@ -15,37 +15,17 @@
 // `CompilerSelfTest`: the jar is gitignored, so a fresh clone must not fail
 // here.
 
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 
-const MJLSP = dirname(fileURLToPath(import.meta.url));
-const ROOT = dirname(MJLSP);
+import { COMPILER_JAR, MJLSP, runner, skipUnless } from './build-common.mjs';
 
-const COMPILER_JAR = join(ROOT, 'MicroJava.jar');
 const STUB_SRC = join(MJLSP, 'stub', 'src', 'ssw', 'mj', 'impl', 'Parser.java');
 const STUB_OUT = join(MJLSP, 'stub', 'out');
 const STUB_JAR = join(MJLSP, 'stub-compiler.jar');
+const run = runner('stub compiler');
 
-/** Runs a build tool, and fails loudly with its own output rather than a code. */
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8' });
-  if (result.error) {
-    console.error(`stub compiler: cannot run ${command}: ${result.error.message}`);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    console.error(`stub compiler: ${command} failed:`);
-    console.error(result.stdout + result.stderr);
-    process.exit(1);
-  }
-}
-
-if (!existsSync(COMPILER_JAR)) {
-  console.log('stub compiler: MicroJava.jar is absent, skipping.');
-  process.exit(0);
-}
+skipUnless(COMPILER_JAR, 'stub compiler');
 
 rmSync(STUB_OUT, { recursive: true, force: true });
 mkdirSync(STUB_OUT, { recursive: true });

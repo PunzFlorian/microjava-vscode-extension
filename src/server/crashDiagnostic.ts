@@ -33,6 +33,7 @@ import {
 
 import { AnalyzeResult, CompilerCrash, CrashFrame } from '../adapter/protocol';
 import { buildTraceTree, isRuleNode, TraceNode, TraceTree } from '../adapter/trace';
+import { compilerRange, widthOf } from './ranges';
 
 /** Marks the diagnostic as the compiler's, alongside the errors it reported. */
 export const COMPILER_SOURCE = 'microjava';
@@ -126,27 +127,10 @@ function crashedRule(tree: TraceTree): TraceNode | null {
     return deepest;
 }
 
-/**
- * The width of the token the crash is placed on, from the analysis's own token
- * stream.
- *
- * The trace's own token carries `val`, which is the string `"none"` for
- * punctuation and therefore no width at all - so the position is looked up in
- * the token stream instead, which has the label to measure. A position with no
- * token behind it gets one character rather than an invented span.
- */
+/** The crash's token, measured from the token stream (the trace's own token has no width). */
 function rangeOf(result: AnalyzeResult, line: number, col: number): Range {
     const token = result.tokens.find((candidate) => candidate.line === line && candidate.col === col);
-    const start = { line: Math.max(0, line - 1), character: Math.max(0, col - 1) };
-    let width = 1;
-    if (token) {
-        if (token.val !== null && token.val !== 'none') {
-            width = token.val.length;
-        } else if (token.kind !== 'eof') {
-            width = Math.max(1, token.label.length);
-        }
-    }
-    return { start, end: { line: start.line, character: start.character + width } };
+    return compilerRange(line, col, token ? widthOf(token) : 1);
 }
 
 /**

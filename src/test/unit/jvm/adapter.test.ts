@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -18,11 +17,8 @@ import {
 } from '../../../adapter/protocol';
 import { AdapterSupervisor, SupervisorEvent } from '../../../adapter/supervisor';
 import { symtabOf } from '../support/analyzeResult';
-
-// out/test/unit/adapter.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
+import { fixture, REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
 /**
  * The rest of the unit suite is pure and needs neither a JVM nor the compiler
@@ -30,11 +26,6 @@ const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
  * itself - so it needs both, and skips when they are absent rather than
  * failing a fresh clone.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(COMPILER_JAR) && javaIsPresent();
 
 suite('mjlsp adapter', () => {
@@ -190,10 +181,6 @@ suite('mjlsp adapter, misconfigured', () => {
 suite('mjlsp analyze', () => {
 
   let adapter: AdapterConnection | undefined;
-
-  function fixture(name: string): string {
-    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
-  }
 
   suiteSetup(function () {
     if (!canRun) {
@@ -406,10 +393,6 @@ suite('adapter supervision, against a real JVM', () => {
 
   let supervisor: AdapterSupervisor | undefined;
   const events: SupervisorEvent[] = [];
-
-  function fixture(name: string): string {
-    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
-  }
 
   suiteSetup(function () {
     if (!canRun) {

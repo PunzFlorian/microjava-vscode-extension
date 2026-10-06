@@ -1,17 +1,9 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 
-import { AnalyzeResult } from '../../../adapter/protocol';
 import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from '../../../server/resolution';
+import { golden } from '../support/files';
 
-// out/test/unit/server/resolution.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const URI = 'file:///test.mj';
-
-function golden(fixture: string): AnalyzeResult {
-  return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'goldens', `${fixture}.json`), 'utf8')) as AnalyzeResult;
-}
 
 /** LSP counts from 0; every position in the fixture comments is 1-based. */
 function at(line: number, col: number) {

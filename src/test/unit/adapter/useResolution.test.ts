@@ -1,25 +1,12 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 
 import { joinAnalysis } from '../../../adapter/join';
-import { AnalyzeResult, SymbolInfo } from '../../../adapter/protocol';
+import { SymbolInfo } from '../../../adapter/protocol';
 import { resolveAnalysis, useAt, usesOf, UseBinding } from '../../../adapter/useResolution';
 import { symtabOf } from '../support/analyzeResult';
+import { golden } from '../support/files';
 
-// out/test/unit/adapter/useResolution.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-
-/**
- * Recorded `mj/analyze` responses, so these need neither a JVM nor the
- * gitignored compiler jar - and they are still measured against what the
- * reference compiler actually produced. Re-record with `npm run
- * record:goldens`.
- */
-function golden(fixture: string): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'goldens', `${fixture}.json`);
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
-}
+// Recorded `mj/analyze` responses: no JVM or compiler jar needed. Re-record with `npm run record:goldens`.
 
 /** The fixtures the reference compiler accepted with no errors at all. */
 const CLEAN = ['prims', 'test', 'Valid'];

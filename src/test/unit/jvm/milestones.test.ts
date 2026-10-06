@@ -1,20 +1,17 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { capabilitiesOf, milestoneLabel, milestoneOf, supports } from '../../../adapter/capabilities';
+import { capabilitiesOf, milestoneLabel, milestoneOf, MILESTONES, supports } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
 import { joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
 import { symtabOf } from '../support/analyzeResult';
+import { REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
-// out/test/unit/jvm/milestones.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
-const MILESTONES = path.join(REPO_ROOT, 'mjlsp', 'milestones');
+const ROW_DIRS = path.join(REPO_ROOT, 'mjlsp', 'milestones');
 
 /**
  * The capability model against real class directories rather than a hand-built
@@ -37,16 +34,9 @@ const MILESTONES = path.join(REPO_ROOT, 'mjlsp', 'milestones');
  * happening, a behavioural signal becomes possible and this file is where that
  * shows up.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
-const ROWS: readonly Milestone[] = ['nothing', 'scanner', 'parser', 'tab', 'code'];
-
 const canRun = fs.existsSync(ADAPTER_JAR)
   && fs.existsSync(COMPILER_JAR)
-  && ROWS.every(row => fs.existsSync(path.join(MILESTONES, row)))
+  && MILESTONES.every(row => fs.existsSync(path.join(ROW_DIRS, row)))
   && javaIsPresent();
 
 /** The smallest program the reference grammar accepts, which declares a name. */
@@ -97,7 +87,7 @@ async function measure(entries: readonly string[]): Promise<Measured> {
 }
 
 function rowDir(row: Milestone): string {
-  return path.join(MILESTONES, row);
+  return path.join(ROW_DIRS, row);
 }
 
 suite('milestone rows, against real class directories', () => {
@@ -110,7 +100,7 @@ suite('milestone rows, against real class directories', () => {
 
   test('a probe over each fixture reports the row that fixture is', async function () {
     this.timeout(60000);
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       const { probe } = await measure([rowDir(row), COMPILER_JAR]);
       assert.strictEqual(probe.compiler.kind, 'directory', `${row} is a class directory`);
       assert.strictEqual(milestoneOf(probe), row, `${row} should probe as ${row}`);
@@ -123,7 +113,7 @@ suite('milestone rows, against real class directories', () => {
     // behaviour only ever lowers the row: on the real handout a stub shadows
     // the jar and fails its check; here nothing does.
     this.timeout(60000);
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       const adapter = AdapterConnection.start({
         adapterJar: ADAPTER_JAR,
         compilerPath: joinEntries([rowDir(row), COMPILER_JAR]),
@@ -252,7 +242,7 @@ suite('milestone rows, against real class directories', () => {
     // whole classpath and backfills `ssw.mj.impl` from the jar.
     this.timeout(60000);
     const measurements = [];
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       measurements.push(await measure([rowDir(row), COMPILER_JAR]));
     }
 
@@ -260,9 +250,9 @@ suite('milestone rows, against real class directories', () => {
     assert.ok(first.traceEntries !== null && first.traceEntries > 0,
       'even the empty directory analyses, which is the finding');
     for (const [index, measured] of measurements.entries()) {
-      assert.strictEqual(measured.failure, undefined, `${ROWS[index]} analysed`);
-      assert.strictEqual(measured.traceEntries, first.traceEntries, `${ROWS[index]} trace`);
-      assert.strictEqual(measured.symbols, first.symbols, `${ROWS[index]} symbols`);
+      assert.strictEqual(measured.failure, undefined, `${MILESTONES[index]} analysed`);
+      assert.strictEqual(measured.traceEntries, first.traceEntries, `${MILESTONES[index]} trace`);
+      assert.strictEqual(measured.symbols, first.symbols, `${MILESTONES[index]} symbols`);
     }
   });
 });

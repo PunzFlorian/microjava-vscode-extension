@@ -34,11 +34,11 @@ import { buildTraceTree } from '../adapter/trace';
 import { joinAnalysis, joinSymbols, JoinResult } from '../adapter/join';
 import { resolveUses, useAt, usesOf, UseBinding } from '../adapter/useResolution';
 import { KEYWORDS } from './completions';
+import { compilerRange } from './ranges';
 
 /** A name's extent: 1-based inclusive in, 0-based half-open out. */
 function rangeOf(name: string, line: number, col: number): Range {
-    const start = { line: Math.max(0, line - 1), character: Math.max(0, col - 1) };
-    return { start, end: { line: start.line, character: start.character + name.length } };
+    return compilerRange(line, col, name.length);
 }
 
 function locationOf(uri: string, name: string, line: number, col: number): Location {
