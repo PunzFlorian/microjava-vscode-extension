@@ -18,36 +18,24 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # What a runner without MicroJava.jar is expected to see. These are
-      # asserted, not just observed: the jar is gitignored and both
-      # `build:stub` and CompilerSelfTest exit 0 when it is missing, so a
-      # suite that silently stops running would otherwise still be green.
-      # Change these numbers deliberately, in the same commit as the tests.
-      #
-      # `build:milestones` exits 0 without the jar too, so the twelve tests in
-      # `jvm/milestones.test.ts` are part of the pending count rather than a
-      # suite that quietly disappeared. Likewise `build:skeleton` without the
-      # course handout, and the eight tests in `jvm/skeleton.test.ts`.
+      # Expected counts on a runner without MicroJava.jar. Jar-dependent suites skip with exit 0,
+      # so asserting the counts catches a suite that silently stopped running. Update with the tests.
       EXPECTED_PASSING: 286
       EXPECTED_PENDING: 60
       EXPECTED_JAVA_CHECKS: 72
-      # `CrashSelfTest` needs no compiler at all - a throwable is a throwable -
-      # so unlike the two suites below it must *run* on a bare runner. Asserted
-      # separately for that reason: if it ever skipped, it would do so silently.
+      # CrashSelfTest needs no compiler, so it must actually run here.
       EXPECTED_CRASH_CHECKS: 16
 
     steps:
       - uses: actions/checkout@v5
 
-      # Node 24 is what the extension host runs and what @types/node targets.
+      # Matches the extension host and @types/node.
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
 
-      # Current LTS. The runner's JDK is a build-time tool only: `build:java`
-      # passes --release 21, which pins source, target and the visible API, so
-      # what CI produces still runs on the JDK 21 the course compiler targets.
+      # Build-time only: `build:java` uses --release 21, so output still runs on JDK 21.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -62,9 +50,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # `pretest` re-runs compile + lint and then builds the Java side and the
-      # stub compiler. The stub build is a no-op without MicroJava.jar, the
-      # skeleton build without the gitignored course handout.
+      # `pretest` also builds the Java side and fixtures (no-ops without the gitignored inputs).
       - name: Unit tests
         run: |
           set -o pipefail
@@ -80,8 +66,7 @@ jobs:
         run: |
           fail=0
 
-          # `|| true`: the step runs even when a suite failed, and a missing
-          # line is a mismatch to report, not a shell error.
+          # `|| true`: a missing line is a mismatch to report, not a shell error.
           passing=$(grep -oE '[0-9]+ passing' unit.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
           pending=$(grep -oE '[0-9]+ pending' unit.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
           java_checks=$(grep -oE 'mjlsp self-test: [0-9]+ checks passed' java.log 2>/dev/null \
@@ -116,9 +101,7 @@ jobs:
           check 'mjlsp.SelfTest checks' "$EXPECTED_JAVA_CHECKS" "$java_checks"
           check 'CrashSelfTest checks' "$EXPECTED_CRASH_CHECKS" "$crash_checks"
 
-          # The compiler self-test must report that it skipped. If it ever
-          # reports checks instead, a jar reached the runner and these
-          # expectations no longer describe what is being run.
+          # If these didn't skip, a jar reached the runner and the expectations above are wrong.
           for suite in 'mjlsp compiler self-test' 'mjlsp classpath-order self-test'; do
             if ! grep -q "$suite: SKIPPED" java.log 2>/dev/null; then
               echo "::error::$suite did not skip - is MicroJava.jar on the runner?"

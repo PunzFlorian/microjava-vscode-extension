@@ -1,57 +1,14 @@
-/**
- * Where a compiler class's `.java` file is, so a crash can be clicked through.
- *
- * A stack frame names a class and a file (`ssw.mj.impl.Parser`,
- * `Parser.java`), which is enough to jump to only if the source is findable.
- * The one thing known about where it might be is where the *classes* are - the
- * configured compiler - and a class directory sits at a fixed offset from a
- * source root in every layout a student is likely to have: `target/classes`
- * next to `src/main/java` under Maven, `out/production/<module>` next to `src`
- * under IntelliJ.
- *
- * So this walks up from each class directory and tries the usual source roots
- * at each level, exactly as `compilerPath.ts` walks up looking for a project
- * marker. Same reason, too: which layout a student has is not the author's
- * decision, and asking them is worse than trying the four that exist.
- *
- * **A jar contributes nothing**, deliberately. The reference compiler's
- * classes are in one, and their source is not on the student's disk at all -
- * offering a jump that lands nowhere is worse than offering none.
- *
- * Pure: the filesystem is injected, so the candidate order is unit-tested
- * rather than inspected. `vscode`-free and LSP-free for the same reason
- * `diagnostics.ts` is.
- */
+// Finds a crashed frame's `.java` by walking up from each class directory and trying the usual
+// source roots (Maven `target/classes`, IntelliJ `out/production/<module>`). Jars are skipped.
 import { CrashFrame, splitEntries } from '../adapter/protocol';
 
-/**
- * The source roots tried at each level, in order.
- *
- * Maven's `src/main/java` first because `target/classes` is the layout the
- * course handout most likely ships; a bare `src` covers IntelliJ and a
- * hand-rolled `javac -d`. `''` is last and covers the case where the classes
- * were compiled in place, so the package tree is its own source root.
- */
+/** Tried at each level, in order; `''` covers classes compiled in place. */
 const SOURCE_ROOTS = ['src/main/java', 'src', 'src/java', ''];
 
-/**
- * How far up from a class directory to look.
- *
- * `target/classes` needs two, `out/production/<module>` needs three. Four is
- * one more than any layout seen, and it bounds a walk that would otherwise
- * climb out of the project and start guessing at the filesystem root.
- */
+/** `out/production/<module>` needs three; four keeps the walk inside the project. */
 const MAX_ANCESTORS = 4;
 
-/**
- * The entries of a compiler's classpath that could have sources beside them.
- *
- * A jar is dropped, and that is the point rather than a simplification: the
- * reference compiler is a jar and its source is not on the student's disk, so
- * every frame inside it would otherwise start a search that can only fail -
- * and, worse, could succeed against a coincidentally-named file somewhere up
- * the tree.
- */
+/** Classpath directories only: a jar's source is not on disk, and a search could hit a same-named file. */
 export function classDirectoriesOf(
     compilerPath: string | null,
     isDirectory: (path: string) => boolean
@@ -60,20 +17,12 @@ export function classDirectoriesOf(
 }
 
 export interface JavaSourceDeps {
-    /** Whether a file exists and is readable. */
     exists(path: string): boolean;
-    /** Path separator and joining, so tests are not platform-dependent. */
     join(...segments: string[]): string;
     dirname(path: string): string;
 }
 
-/**
- * The path within a source root that a frame's file would have.
- *
- * Built from the class's *package* plus the frame's own file name rather than
- * from the class name: a nested or anonymous class (`Parser$1`) lives in its
- * outer class's file, and the frame already says which that is.
- */
+/** Package path + the frame's file name (not the class name: `Parser$1` lives in `Parser.java`). */
 export function sourcePathOf(frame: CrashFrame, join: JavaSourceDeps['join']): string | null {
     if (!frame.fileName) {
         return null;
@@ -86,12 +35,7 @@ export function sourcePathOf(frame: CrashFrame, join: JavaSourceDeps['join']): s
     return join(...segments, frame.fileName);
 }
 
-/**
- * Finds a frame's `.java` file under one of the compiler's class directories.
- *
- * Returns the first hit, or null when nothing matched - which is the ordinary
- * outcome for the reference jar and for a template that ships compiled.
- */
+/** The first matching `.java` under the class directories' ancestors, or null. */
 export function findJavaSource(
     frame: CrashFrame,
     classDirectories: readonly string[],

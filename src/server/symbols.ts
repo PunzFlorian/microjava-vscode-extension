@@ -33,15 +33,11 @@ export interface SymbolRange {
 
 export type SymbolNodeKind = 'class' | 'singleton' | 'method' | 'field' | 'constant' | 'variable';
 
-/**
- * A declaration with its source range. Deliberately free of any LSP types so
- * this stays unit-testable without the vscode module; `server.ts` maps `kind`
- * onto `SymbolKind`.
- */
+/** A declaration with its source range; `server.ts` maps `kind` onto `SymbolKind`. */
 export interface SymbolNode {
     name: string;
     kind: SymbolNodeKind;
-    /** The type as written, or `void` for a procedure. Shown beside the name. */
+    /** The type as written, or `void` for a procedure. */
     detail?: string;
     /** The whole declaration. */
     range: SymbolRange;
@@ -63,8 +59,7 @@ function positionOfEnd(token: Token): SymbolPosition {
 }
 
 function rangeOfContext(ctx: ParserRuleContext): SymbolRange {
-    // `stop` is undefined while the rule is still unterminated, which is the
-    // normal state of a file being typed.
+    // `stop` is undefined while the rule is unterminated (a file being typed).
     const stop = ctx.stop ?? ctx.start;
     return { start: positionOfStart(ctx.start), end: positionOfEnd(stop) };
 }
@@ -74,27 +69,8 @@ function rangeOfToken(node: TerminalNode): SymbolRange {
 }
 
 /**
- * The single identifier a rule declares, or nothing usable.
- *
- * Two traps, both of which only appear while a file is being typed and both of
- * which reached a real editor:
- *
- * - The generated `ctx.IDENT()` for a rule with **one** IDENT is `getToken`,
- *   which **throws** `The specified token does not exist` rather than
- *   returning undefined. `if (ctx.IDENT())` therefore does not guard anything:
- *   the throw escapes the visitor, `textDocument/documentSymbol` fails, and
- *   the outline is empty for as long as the declaration is unfinished -
- *   measured on 97 prefixes of `test.mj` alone. `tryGetToken` is the accessor
- *   that answers instead of throwing.
- * - When the parser can *recover*, it synthesizes the token it wanted instead,
- *   and that token is not in the file: `tokenIndex`, `startIndex` and
- *   `stopIndex` are all -1 and its `text` is the literal `"<missing IDENT>"`.
- *   Taking it at face value put `<missing IDENT>` in the outline and in
- *   completion, and - because `positionOfEnd` measures a token by the length
- *   of its text - gave it a 15-character extent at a position it does not
- *   occupy, which is what made a `selectionRange` escape its declaration and
- *   the whole request fail with `selectionRange must be contained in
- *   fullRange`.
+ * The single identifier a rule declares, or undefined. Uses `tryGetToken` because the generated
+ * `ctx.IDENT()` throws when absent, and drops `<missing IDENT>` tokens the parser invents to recover.
  */
 function identOf(ctx: ParserRuleContext): TerminalNode | undefined {
     const ident = ctx.tryGetToken(MicroJavaParser.IDENT, 0);
@@ -106,14 +82,7 @@ function isInTheFile(node: TerminalNode): boolean {
     return node.symbol.tokenIndex >= 0;
 }
 
-/**
- * A range covering both, in source order.
- *
- * Belt and braces over `range` containing `selectionRange`: VS Code validates
- * that per symbol and throws on the whole *request*, so one node the grammar
- * places oddly costs the entire outline rather than one entry. A declaration
- * always at least spans its own name, so widening is the honest repair.
- */
+/** Widens `range` to contain `selectionRange`; VS Code otherwise fails the whole outline request. */
 function spanning(declaration: SymbolRange, identifier: SymbolRange): SymbolRange {
     return {
         start: earlier(declaration.start, identifier.start),
@@ -134,13 +103,7 @@ function isBefore(left: SymbolPosition, right: SymbolPosition): boolean {
         || (left.line === right.line && left.character < right.character);
 }
 
-/**
- * The identifiers a repeated-IDENT rule actually declares.
- *
- * `int a, b, c;` gives every one of them, but a rule the parser recovered
- * inside can also carry a token it invented - see `identOf` - and a name that
- * is not in the file belongs in neither the outline nor completion.
- */
+/** The identifiers a repeated-IDENT rule declares, minus recovery-invented ones (see `identOf`). */
 function declaredIdents(idNodes: TerminalNode[] | undefined): TerminalNode[] {
     return (idNodes ?? []).filter(isInTheFile);
 }
@@ -150,8 +113,7 @@ function typeText(type: TypeContext | undefined): string {
 }
 
 export class SymbolCollector implements MicroJavaVisitor<void> {
-    // Sets, because the same name legitimately appears in several scopes and
-    // completion is still flat and non-scoped.
+    // Sets: completion is flat, and one name can appear in several scopes.
     private readonly classNames = new Set<string>();
     private readonly methodNames = new Set<string>();
     private readonly variableNames = new Set<string>();
@@ -173,12 +135,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         return [...this.variableNames];
     }
 
-    /**
-     * Positioned declarations for the outline: classes and singletons with their
-     * fields, plus methods, globals and constants. Method locals and parameters
-     * are intentionally left out - they are noise in an outline, and the tier
-     * that can resolve them correctly is the compiler, not this one.
-     */
+    /** Outline declarations; method locals and parameters are left out. */
     public get documentSymbols(): SymbolNode[] {
         return this.tree;
     }
@@ -232,20 +189,16 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
             });
         }
 
-        // Not inside a container: a method's own varDecls are locals, and locals
-        // stay out of the outline.
+        // Not inside a container: a method's varDecls are locals.
         this.visitChildren(ctx);
     }
 
-    // `varDecl : type IDENT (',' IDENT)* ';'` — the type's own IDENT sits inside
-    // the nested `type` rule, so every direct IDENT child is a declared name.
-    // Taking only IDENT()[0] dropped `b` and `c` from `int a, b, c;`.
+    // `varDecl : type IDENT (',' IDENT)* ';'` — every direct IDENT child is a declared name.
     visitVarDecl(ctx: VarDeclContext): void {
         const idNodes = declaredIdents(ctx.IDENT());
         this.addAll(idNodes);
 
-        // Only a varDecl directly inside a class or singleton is a field; the
-        // rest are method locals.
+        // Only a varDecl directly inside a class or singleton is a field.
         if (this.containers.length === 0) {
             return;
         }
@@ -299,7 +252,6 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         return {
             name: ident.text,
             kind,
-            // Widened to the identifier when the two disagree - see `spanning`.
             range: spanning(rangeOfContext(ctx), rangeOfToken(ident)),
             selectionRange: rangeOfToken(ident),
             children: []

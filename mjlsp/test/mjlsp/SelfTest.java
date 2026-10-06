@@ -17,14 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-/**
- * Self-test for the two hand-written pieces of the transport: the JSON codec
- * and the Content-Length framing.
- *
- * These exist because the adapter cannot use Gson (see {@link Json}), and a
- * hand-rolled codec with no test is exactly the thing that gets blamed for a
- * bug in the compiler bridge later. Run with {@code npm run test:java}.
- */
+/** Self-test for the hand-written JSON codec and Content-Length framing. Run with {@code npm run test:java}. */
 public final class SelfTest {
 
     private static int checks;
@@ -167,14 +160,7 @@ public final class SelfTest {
         }
     }
 
-    /**
-     * The worker answers in order, off the caller's thread, on a daemon.
-     *
-     * The daemon check is the load-bearing one: it is what makes
-     * {@code mj/shutdown} work while a parse is hung, because the JVM then
-     * exits once the read loop returns instead of waiting for a task that
-     * never finishes.
-     */
+    /** The worker answers in order, off the caller's thread, on a daemon (so mj/shutdown works during a hang). */
     private static void workerOrdersAndReports() {
         List<String> events = Collections.synchronizedList(new ArrayList<>());
         Worker worker = new Worker((method, elapsedMs, deadlineMs) -> events.add("deadline:" + method));
@@ -221,13 +207,7 @@ public final class SelfTest {
         }
     }
 
-    /**
-     * The deadline is a report, not a cancellation.
-     *
-     * A task past its deadline is announced once and then keeps running to its
-     * result, because Java cannot abort a thread that is not cooperating - the
-     * whole reason the client owns the kill.
-     */
+    /** The deadline is a report, not a cancellation: announced once, the task still runs to its result. */
     private static void workerDeadlines() {
         List<String> reports = Collections.synchronizedList(new ArrayList<>());
         Worker worker = new Worker((method, elapsedMs, deadlineMs) ->
@@ -290,22 +270,8 @@ public final class SelfTest {
     }
 
     /**
-     * The claim {@code Reflect}'s own documentation makes, checked.
-     *
-     * "No other class in the adapter calls getField or getMethod. That is the
-     * point: the reflection surface is wide - a dozen class names, field names
-     * and method names, several of them on code that students write themselves
-     * - so it is kept where it can be read in one sitting and where a failure
-     * says which coupling broke."
-     *
-     * Splitting the adapter into packages put most of that out of reach behind
-     * package-private, but not all: anything in {@code mjlsp.compiler} could
-     * still reach for {@code java.lang.reflect} directly and quietly add a
-     * fourteenth coupling somewhere nobody thinks to look. This is the part the
-     * compiler cannot express, so it is a check instead of a modifier.
-     *
-     * Reads the sources rather than the classes on purpose: an import is what a
-     * person adds, and it is what shows up in a diff.
+     * Only {@code Reflect} may use java.lang.reflect in the adapter. Reads the sources,
+     * since an import is what shows up in a diff.
      */
     private static void reflectionStaysInOnePlace() {
         Path sources = Path.of("mjlsp", "src");
@@ -342,19 +308,8 @@ public final class SelfTest {
     }
 
     /**
-     * Every compiler class {@code Reflect} names is one {@code Probe} looks
-     * for, and the two lists it looks in do not overlap.
-     *
-     * The capability model reads {@code classes} as "what the student built"
-     * and {@code infrastructure} as "what the classpath supplies", and it can
-     * only do that while those two are disjoint and between them cover
-     * everything the adapter is going to reach for. Add a class to
-     * {@code Reflect} and forget {@code Probe} and the probe reports a
-     * compiler as complete that will fail on the first analysis - a silent
-     * failure, and the kind this whole file exists to make loud.
-     *
-     * Reads the sources for the same reason the check above does: the constant
-     * is what a person adds, and it is what shows up in a diff.
+     * Every compiler class {@code Reflect} names is one {@code Probe} looks for, and
+     * Probe's student and infrastructure lists do not overlap.
      */
     private static void probeCoversEveryCoupling() {
         Path sources = Path.of("mjlsp", "src", "mjlsp", "compiler");

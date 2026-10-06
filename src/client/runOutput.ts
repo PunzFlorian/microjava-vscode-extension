@@ -14,11 +14,7 @@ interface CompilerOutput {
 const ERROR_LINE = /^-- line (\d+) col (\d+): (.*)$/;
 const SUMMARY_LINE = /^(\d+) errors?\.$/;
 
-/**
- * `ssw.mj.Compiler` exits 0 even when compilation fails and writes its errors to
- * stdout, so the exit code carries no information about success. The error lines
- * and the final summary line have to be parsed out of stdout instead.
- */
+/** `ssw.mj.Compiler` exits 0 even on failure, so errors are parsed from stdout. */
 export function parseCompilerOutput(stdout: string): CompilerOutput {
   const errors: CompilerError[] = [];
   let reportedCount: number | undefined;

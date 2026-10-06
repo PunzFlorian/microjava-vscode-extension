@@ -11,30 +11,9 @@ import java.util.Map;
 import java.util.Map;
 
 /**
- * Phase 2 M0: with two compiler entries on the classpath, which parser does
- * {@code TracingClassLoader} actually load - and is it still traceable?
- *
- * Phase 2 lets a student point the extension at their own {@code target/classes},
- * which holds their {@code ssw.mj.impl.*} and nothing else: no javassist, no
- * gson, no template. The reference jar has to supply those, so the adapter ends
- * up running two entries with the student's first. That only works if the
- * student's {@code Parser} wins over the jar's, and the institute's class loader
- * defines every {@code ssw*} name itself rather than delegating - so ordinary
- * classpath precedence is an assumption, not a guarantee.
- *
- * <p>It is also not enough for the class to merely load. javassist finds
- * bytecode through its own {@code ClassPool}, and a directory entry is not a
- * jar; a parser that loads but cannot be instrumented produces an empty trace
- * <em>silently</em>, which is the failure this whole probe design exists to
- * catch.
- *
- * <p>Run by {@code npm run test:java} with the stub's class directory ahead of
- * the jar. The control is the rest of the suite: {@link CompilerSelfTest} runs
- * the same fixture with the jar alone and gets a clean parse, so if this test's
- * assertions ever pass in both configurations they have stopped discriminating.
- *
- * <p>Skips - loudly, and with exit status 0 - when either half is missing, the
- * same contract as the other self-tests: both are gitignored.
+ * With the stub's class dir ahead of the reference jar, the student's parser must
+ * win and still be traceable (TracingClassLoader defines ssw* itself, so classpath
+ * precedence is not guaranteed). Skips with exit 0 when either half is missing.
  */
 public final class ClasspathOrderSelfTest {
 
@@ -65,10 +44,7 @@ public final class ClasspathOrderSelfTest {
                     + " classpath");
             return;
         }
-        // A skip here would be the very failure this test exists to catch: if
-        // the stub is on disk, the harness put it first, so a reference parser
-        // winning anyway means the ordering assumption is dead and M2 has to
-        // merge a jar per student instead. Only an absent stub is a skip.
+        // A skip here would hide the failure under test: only an absent stub is a skip.
         if (!Files.isRegularFile(STUB_CLASS)) {
             System.out.println("mjlsp classpath-order self-test: SKIPPED - " + STUB_CLASS
                     + " is not present (run `npm run build:stub`, which needs MicroJava.jar)");
@@ -116,19 +92,9 @@ public final class ClasspathOrderSelfTest {
     }
 
     /**
-     * A probe over two entries must read capabilities from the student's and
+     * A probe over two entries reads milestone classes from the student's entry only
+     * ({@code Tab} is in the jar, not the stub dir, so it must be missing) and
      * infrastructure from both.
-     *
-     * This is the assertion M3 stands on. The reference jar carries a complete
-     * {@code ssw.mj.impl}, so a probe that counted its classes would report a
-     * milestone the student has not reached - offering them goto-def and type
-     * errors backed by a solution they did not write, under their own
-     * filename. The stub directory holds exactly one class, which makes the
-     * distinction measurable: {@code Tab} is in the jar and not in the
-     * directory, so it must come back missing.
-     *
-     * javassist and gson go the other way. They are what the jar is behind the
-     * student *for*, so finding them there is success, not noise.
      */
     @SuppressWarnings("unchecked")
     private static void probeSplitsCapabilityFromInfrastructure() {

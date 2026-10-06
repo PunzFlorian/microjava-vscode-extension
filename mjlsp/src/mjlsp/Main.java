@@ -12,21 +12,7 @@ import java.util.Map;
 
 /**
  * The MicroJava language adapter: one JVM, one MicroJava compiler, JSON-RPC on
- * stdio.
- *
- * One process serves exactly one compiler, by design rather than by
- * simplification. javassist's {@code ClassPool.getDefault()} is a static
- * singleton and the institute's TracingClassLoader instruments a class only
- * while it is unfrozen, so a second, different {@code ssw.mj.impl.Parser}
- * loaded into the same JVM silently gets the first one's instrumented
- * bytecode. Comparing two compilers therefore means two of these processes,
- * with the comparison done by the client.
- *
- * Nothing here is compiled against the MicroJava compiler: it is reached
- * reflectively at run time, because TracingClassLoader intercepts every
- * {@code ssw*} name and defines it itself instead of delegating, which puts
- * those classes in a namespace that is not assignment-compatible with ours.
- * A bare JDK is the whole build dependency.
+ * stdio. See docs/ARCHITECTURE.md "Adapter process model" and "Reflection boundary".
  */
 public final class Main {
 
@@ -38,10 +24,7 @@ public final class Main {
     /** The compiler's classpath, the student's own entry first. */
     private final List<String> compilerEntries;
     private final Pipeline pipeline = new Pipeline();
-    /**
-     * Everything that touches the compiler runs here, so a parse that never
-     * returns cannot stop the adapter reading. See {@link Worker}.
-     */
+    /** Runs everything that touches the compiler, so a hung parse cannot block the read loop. */
     private final Worker worker = new Worker(this::reportDeadline);
     private volatile boolean running = true;
 
@@ -59,9 +42,7 @@ public final class Main {
                         System.err.println("--compiler needs a path");
                         System.exit(2);
                     }
-                    // One classpath, delimited the way `java -cp` delimits
-                    // one: a student's own compiler is a directory of class
-                    // files that only runs with the reference jar behind it.
+                    // A classpath: the student's class dir only runs with the reference jar behind it.
                     for (String entry : args[++i].split(java.io.File.pathSeparator, -1)) {
                         if (!entry.isEmpty()) {
                             compilerEntries.add(entry);
@@ -84,12 +65,8 @@ public final class Main {
             }
         }
 
-        // stdout is the transport from here on. Anything that writes to it
-        // outside the channel corrupts the stream, so diagnostics go to stderr
-        // and to mj/log notifications. That includes the student's compiler,
-        // which runs in this JVM and may well have a debugging println left
-        // in it: the channel keeps the real stdout, and System.out becomes
-        // stderr for everyone else.
+        // stdout is the transport now; a stray println (e.g. in the student's
+        // compiler) would corrupt it, so System.out becomes stderr for everyone else.
         PrintStream transport = System.out;
         System.setOut(System.err);
         Main adapter = new Main(new Rpc.Channel(System.in, transport), compilerEntries);
@@ -114,8 +91,7 @@ public final class Main {
                 try {
                     body = channel.receive();
                 } catch (IOException e) {
-                    // A framing error means the stream is no longer trustworthy;
-                    // there is no position to resynchronise from.
+                    // No position to resynchronise from after a framing error.
                     System.err.println("mjlsp: framing error, stopping: " + e.getMessage());
                     return;
                 }
@@ -125,9 +101,7 @@ public final class Main {
                 handle(body);
             }
         } finally {
-            // Discards queued work without waiting for the running task, which
-            // may be a parse that never returns. Both worker threads are
-            // daemons, so the JVM exits from here regardless.
+            // Does not wait for the running task (it may never return); worker threads are daemons.
             worker.stop();
         }
     }
@@ -154,11 +128,7 @@ public final class Main {
             reply(message, () -> Rpc.error(message.id, Rpc.INVALID_PARAMS, e.getMessage(), null));
             return;
         } catch (Throwable t) {
-            // Deliberately Throwable: a StackOverflowError out of the compiler
-            // must not take the adapter down with it. Recovering from an Error
-            // is not generally safe, but the alternative is a dead daemon on
-            // every student program that trips one, and the process is
-            // recycled by the client on the next protocol anomaly anyway.
+            // Throwable: a StackOverflowError from the compiler must not kill the adapter.
             reply(message, () -> Rpc.error(message.id, Rpc.REQUEST_FAILED,
                     t.getClass().getName() + ": " + t.getMessage(), describe(t)));
             return;
@@ -184,18 +154,12 @@ public final class Main {
         String get();
     }
 
-    /**
-     * Returned by {@link #dispatch} for work handed to the {@link Worker}: the
-     * response is sent from the worker thread, once there is one.
-     */
+    /** Returned by {@link #dispatch} when the worker thread will send the response. */
     private static final Object DEFERRED = new Object();
 
     /**
-     * Hands one request to the worker and answers it from there.
-     *
-     * Parameters are read before this is called, on the read loop, so that
-     * unusable ones are still refused synchronously with {@code -32602} rather
-     * than queueing behind a parse.
+     * Hands one request to the worker and answers it from there. Callers read
+     * params first, so bad ones get -32602 at once instead of queueing behind a parse.
      */
     private Object defer(Rpc.Incoming message, long deadlineMs, Worker.Task task) {
         worker.submit(message.method, deadlineMs, task, new Worker.Completion() {
@@ -218,14 +182,7 @@ public final class Main {
         return DEFERRED;
     }
 
-    /**
-     * A soft deadline passed: the task is still running and cannot be stopped
-     * from in here, so this is a report and nothing more.
-     *
-     * The client is the one that can act - it kills the process. Saying so on
-     * the wire is what lets it distinguish a slow compile from a parser that
-     * will never come back, without guessing from silence.
-     */
+    /** A soft deadline passed; report it so the client can decide to kill the process. */
     private void reportDeadline(String method, long elapsedMs, long deadlineMs) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("state", "deadline-exceeded");
@@ -238,13 +195,7 @@ public final class Main {
         trySend(Rpc.notification("mj/status", params));
     }
 
-    /**
-     * Writes from the worker and the deadline thread, where an
-     * {@code IOException} has nobody to propagate to.
-     *
-     * A broken stdout means the client is gone, so the read loop is stopped
-     * rather than the failure being logged and forgotten.
-     */
+    /** Send from a background thread; a broken stdout means the client is gone, so stop. */
     private void trySend(String body) {
         try {
             channel.send(body);
@@ -266,14 +217,10 @@ public final class Main {
     private Object dispatch(Rpc.Incoming message) {
         switch (message.method) {
             case "mj/probe": {
-                // A deep probe loads the parser and parses a fixture, so it is
-                // not side-effect free: the parser ends up instrumented and
-                // frozen in the shared ClassPool. That is what this process is
-                // for, but it is why shallow is the default.
+                // Deep parses a fixture, freezing the instrumented parser in the ClassPool.
                 boolean deep = Boolean.TRUE.equals(message.params.get("deep"));
                 if (!deep) {
-                    // Inspection only, and it takes no lock - so it is answered
-                    // on the read loop and stays answerable while a parse runs.
+                    // Lock-free, so answered on the read loop even while a parse runs.
                     return Probe.run(compilerEntries, VERSION, PROTOCOL_VERSION, null);
                 }
                 return defer(message, deadlineOf(message),
@@ -292,25 +239,15 @@ public final class Main {
             }
 
             case "mj/recycle":
-                // Drops the class loader so the next request picks up a
-                // recompiled compiler. The supervisor calls this when it sees
-                // the student's classes change on disk, and after a parse that
-                // left the trace unbalanced.
-                //
-                // Deferred, not run here: Pipeline is synchronised, so calling
-                // it from the read loop would block on a running parse and
-                // reintroduce the freeze the worker exists to remove. Queueing
-                // behind that parse is also the correct order - recycling
-                // before it finished would drop the loader mid-analysis.
+                // Drops the class loader so the next request sees a recompiled compiler.
+                // Deferred: Pipeline is synchronised, and recycling must queue behind a running parse.
                 return defer(message, deadlineOf(message), () -> {
                     pipeline.recycle();
                     return null;
                 });
 
             case "mj/shutdown":
-                // Answered here rather than on the worker, so it still works
-                // while a parse is hung. The JVM exits once serve() returns,
-                // because the worker threads are daemons.
+                // Not on the worker, so it works while a parse is hung.
                 running = false;
                 return null;
 
@@ -326,13 +263,7 @@ public final class Main {
         }
     }
 
-    /**
-     * The soft deadline a request asked for, in milliseconds, or none.
-     *
-     * Absent means the client does its own timing and wants no report - which
-     * is the honest default, since the adapter cannot enforce a deadline
-     * anyway.
-     */
+    /** The requested soft deadline in ms; 0 (absent) means no deadline report. */
     private static long deadlineOf(Rpc.Incoming message) {
         return Json.asLong(message.params.get("deadlineMs"), 0L);
     }

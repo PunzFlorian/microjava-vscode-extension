@@ -184,8 +184,7 @@ suite('document symbols, while the file is unfinished', () => {
   });
 
   test('every prefix of the course file has an outline VS Code would accept', () => {
-    // Typing the file one character at a time, which is the only way a student
-    // ever arrives at it. 97 of these prefixes used to throw.
+    // Typing the file one character at a time, as a student does.
     const source = fixture('test.mj');
     const failures: string[] = [];
 

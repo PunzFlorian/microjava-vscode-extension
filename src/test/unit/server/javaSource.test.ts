@@ -5,13 +5,7 @@ import { posix as posixPath } from 'path';
 import { CrashFrame } from '../../../adapter/protocol';
 import { classDirectoriesOf, findJavaSource, JavaSourceDeps, sourcePathOf } from '../../../server/javaSource';
 
-/**
- * Pure: the filesystem is a set of paths, so the candidate *order* is what is
- * measured rather than whatever happens to be on the machine running this.
- * Posix joining throughout for the same reason - the search has no
- * platform-dependent logic in it, and pinning it to one separator keeps the
- * expectations readable.
- */
+/** A fake filesystem (posix paths) so the candidate order is what is tested. */
 function filesystem(...present: string[]): JavaSourceDeps {
   const files = new Set(present);
   return {

@@ -38,10 +38,7 @@ suite('compilerCandidates', () => {
   });
 
   test('a configured directory is offered as a jar folder and as class output', () => {
-    // Before Phase 2 a directory could only mean "the folder the jar is in".
-    // It can now also be the student's own `target/classes`, so both readings
-    // are offered rather than one being guessed - jar first, so an existing
-    // setting keeps meaning what it did.
+    // A directory may be the jar's folder or the class output; both offered, jar first.
     const dir = path.join(path.sep, 'elsewhere', 'build');
     const candidates = compilerCandidates({ configured: dir });
 
@@ -106,11 +103,10 @@ suite('compilerCandidates', () => {
     assert.deepStrictEqual(candidates, [path.join(EXTENSION, JAR_NAME)]);
   });
 
-  // --- Phase 2: a student's own compiler is a directory of class files -----
+  // --- a student's own compiler is a directory of class files -----
 
   test("the student's own class output is preferred over the reference jar", () => {
-    // Analysing with the reference while the student believes they are looking
-    // at their own work is the failure this ordering exists to prevent.
+    // Analysing the reference while the student thinks it's their work is what this prevents.
     const candidates = compilerCandidates({
       workspaceRoots: [WORKSPACE],
       extensionPath: EXTENSION
@@ -270,8 +266,7 @@ suite('compilerClasspath', () => {
   });
 
   test("the student's entry comes first, always", () => {
-    // Reversed, their parser loses to the reference one and the extension
-    // analyses a solution they did not write - see the M0 self-test.
+    // Reversed, the reference parser would shadow the student's.
     const entries = compilerClasspath({
       found: CLASSES,
       candidates: [JAR, CLASSES],

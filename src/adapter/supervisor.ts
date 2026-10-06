@@ -1,26 +1,6 @@
 /**
  * Keeps one `mjlsp` process per compiler alive, serialises requests to it, and
- * ends it when it stops behaving.
- *
- * `AdapterConnection` deliberately owns one process and nothing else. This is
- * the layer above it, and it exists because of three facts that are not
- * negotiable:
- *
- * - **One process per compiler.** javassist's `ClassPool.getDefault()` is a
- *   static singleton, so a second, different `ssw.mj.impl.Parser` in the same
- *   JVM silently inherits the first one's instrumented bytecode. Hosts are
- *   therefore keyed by compiler path, and reference-diff (Phase 4 D) gets two
- *   processes rather than one shared one.
- * - **A hung parse can only be ended from outside.** A student's parser can
- *   loop forever inside `parse()`, and Java cannot abort a thread that is not
- *   cooperating. The adapter's deadline is a *report*; the kill lives here.
- * - **Requests are serialised.** The adapter has one worker thread for the same
- *   reason: one class loader, one injected recorder, and a trace that can only
- *   be attributed to the parse that produced it.
- *
- * Deliberately free of `vscode` and of LSP vocabulary, like the rest of
- * `src/adapter/`, so the language server, a stdio server and an MCP skin can
- * all sit on it.
+ * kills it on a hard deadline. See docs/ARCHITECTURE.md "Adapter process model".
  */
 import {
     AnalyzeParams,
@@ -75,17 +55,9 @@ interface SupervisorOptions {
     /** Path to `mjlsp.jar`. */
     adapterJar: string;
     javaExecutable?: string;
-    /**
-     * How long a request may take before the process is killed. The only
-     * enforcement that exists - see the note about hung parses above.
-     */
+    /** Hard deadline: the process is killed after this. */
     requestTimeoutMs?: number;
-    /**
-     * The advisory deadline handed to the adapter, which reports rather than
-     * enforces. Shorter than the hard one on purpose: the report is meant to
-     * arrive while the request is still alive, so a caller can say "still
-     * compiling" instead of waiting in silence.
-     */
+    /** Advisory deadline the adapter reports on; must be shorter so "still compiling" arrives before the kill. */
     softDeadlineMs?: number;
     /** Restarts allowed inside `restartWindowMs` before a host gives up. */
     maxRestarts?: number;
@@ -102,7 +74,6 @@ const DEFAULTS = {
     restartWindowMs: 60_000,
 };
 
-/** The options with every default filled in, which is what a host is given. */
 type HostOptions = SupervisorOptions & typeof DEFAULTS & { startAdapter: StartAdapter };
 
 /** The request outlived the hard deadline and its process was killed. */
@@ -124,12 +95,7 @@ export class AdapterDesyncError extends Error {
     }
 }
 
-/**
- * This compiler is not usable, and retrying will not change that.
- *
- * Either it failed too often too quickly, or it speaks a protocol version this
- * client does not - which no number of restarts fixes.
- */
+/** This compiler is not usable (restart budget spent, or protocol mismatch) and retrying will not help. */
 export class AdapterUnavailableError extends Error {
     constructor(readonly compilerPath: string, readonly reason: string) {
         super(`the adapter for ${compilerPath} is unavailable: ${reason}`);
@@ -162,8 +128,6 @@ export class AdapterSupervisor {
     constructor(options: SupervisorOptions) {
         this.options = { ...DEFAULTS, startAdapter: AdapterConnection.start, ...options };
         if (this.options.softDeadlineMs >= this.options.requestTimeoutMs) {
-            // Otherwise the report never arrives before the kill, which is the
-            // one thing it is for.
             throw new Error(
                 `softDeadlineMs (${this.options.softDeadlineMs}) must be below` +
                 ` requestTimeoutMs (${this.options.requestTimeoutMs}), or the adapter's` +
@@ -181,11 +145,7 @@ export class AdapterSupervisor {
         return this.host(compilerPath).analyze(params);
     }
 
-    /**
-     * Drops the compiler's class loader, so the next analysis picks up a
-     * recompile - the student rebuilding their compiler while the editor stays
-     * open.
-     */
+    /** Drops the compiler's class loader, so the next analysis picks up a recompile. */
     recycle(compilerPath: string, reason = 'requested'): Promise<void> {
         return this.host(compilerPath).recycle(reason);
     }
@@ -195,12 +155,7 @@ export class AdapterSupervisor {
         return this.hosts.get(compilerPath)?.unavailable ?? null;
     }
 
-    /**
-     * Forgets a host's failure history so it will be started again.
-     *
-     * For the case where the reason it kept failing has been addressed - the
-     * student fixed their parser, or pointed the setting somewhere else.
-     */
+    /** Forgets a host's failure history so it will be started again. */
     clearFailures(compilerPath: string): void {
         this.hosts.get(compilerPath)?.clearFailures();
     }
@@ -233,12 +188,8 @@ export class AdapterSupervisor {
 }
 
 /**
- * One compiler, one process, one queue.
- *
- * The queue is plain FIFO. Coalescing superseded edits is not done here: the
- * language server already debounces and cancels on its side (Phase 0 adopted
- * pull diagnostics), and a queue that silently drops requests is the wrong
- * thing to hand an MCP client.
+ * One compiler, one process, one plain FIFO queue.
+ * No coalescing here: the language server debounces, and a queue that drops requests is wrong for other clients.
  */
 class CompilerHost {
     private handle: AdapterHandle | undefined;
@@ -247,17 +198,7 @@ class CompilerHost {
     private timer: NodeJS.Timeout | undefined;
     /** Set while we are the ones ending the process, so its exit is expected. */
     private ending = false;
-    /**
-     * Which process the callbacks below are allowed to speak for.
-     *
-     * A killed JVM's `exit` arrives a tick or more after the kill, and by then
-     * the replacement has already been started - so `ending` alone cannot tell
-     * the two apart, and the late exit was read as a fresh crash: it charged a
-     * second failure, dropped the *replacement* from `handle` without killing
-     * it, and started a third process. Every hard deadline therefore cost two
-     * of the restart budget and leaked one JVM. Stamping each process and
-     * ignoring anything a superseded one says is what actually separates them.
-     */
+    /** Stamps each process; callbacks from a superseded one (e.g. a killed JVM's late `exit`) are ignored. */
     private generation = 0;
     /** Queued ahead of the next request, after a parse that left damage. */
     private recycleBeforeNext: string | undefined;
@@ -334,9 +275,7 @@ class CompilerHost {
                 resolve: (value) => resolve(value as T),
                 reject,
             });
-            // pumpNext, not pump: a recycle owed from the previous parse has to
-            // go in front of this request, and the previous parse finished with
-            // an empty queue - so this is where the debt is settled.
+            // pumpNext, not pump: a recycle owed from the previous parse must go in front of this request.
             this.pumpNext();
         });
     }
@@ -387,12 +326,8 @@ class CompilerHost {
     }
 
     /**
-     * The process, started if needed, with a version handshake ahead of the
-     * first request on it.
-     *
-     * The handshake is a queued job rather than an awaited call in here so that
-     * starting stays synchronous and the queue keeps its order: it is put in
-     * front of whatever is waiting, and everything else runs behind it.
+     * The process, started if needed. The version handshake is queued in front
+     * (not awaited) so starting stays synchronous and the queue keeps its order.
      */
     private ensureHandle(): AdapterHandle | undefined {
         if (this.handle && !this.handle.hasExited) {
@@ -428,8 +363,7 @@ class CompilerHost {
                 onSpawnError: (error) => this.onSpawnError(generation, error),
             });
         } catch (error) {
-            // A `java` that cannot be spawned arrives here rather than as a
-            // failed request, and no restart will conjure a JVM.
+            // No restart will conjure a JVM that cannot be spawned.
             const detail = error instanceof Error ? error.message : String(error);
             this.giveUp(`the adapter process could not be started: ${detail}`);
             return undefined;
@@ -437,19 +371,12 @@ class CompilerHost {
 
         this.emit('started', `pid ${describePid(this.handle)}`);
         this.queue.unshift(this.handshakeJob());
-        // The class loader is per process, so anything owed from the previous
-        // one is void.
+        // The class loader is per process, so a recycle owed by the previous one is void.
         this.recycleBeforeNext = undefined;
         return this.handle;
     }
 
-    /**
-     * Refuses a compiler whose adapter speaks a different wire format.
-     *
-     * Deliberately fatal for this host rather than a restart: a version
-     * mismatch is a stale `mjlsp.jar` or a stale extension, and restarting
-     * reproduces it exactly. Restarts are for the transient failures.
-     */
+    /** Refuses a different wire format. Fatal, not a restart: a stale jar reproduces it exactly. */
     private handshakeJob(): Job {
         return {
             kind: 'handshake',
@@ -466,8 +393,7 @@ class CompilerHost {
                 }
             },
             reject: () => {
-                // Whatever went wrong is reported by the failure path that
-                // rejected it; the handshake itself has no caller waiting.
+                // No caller waits on the handshake; the failure path reports it.
             },
         };
     }
@@ -494,19 +420,12 @@ class CompilerHost {
         this.clearTimer();
         this.inFlight = undefined;
 
-        // A `-32803` out of the compiler is an answer, not a broken process:
-        // the adapter caught a Throwable and stayed up on purpose.
+        // A `-32803` is an answer, not a broken process: the adapter caught a Throwable and stayed up.
         job.reject(error instanceof Error ? error : new Error(String(error)));
         this.pumpNext();
     }
 
-    /**
-     * The hard deadline: kill the process and replace it.
-     *
-     * The request is not retried. If the source is what sent the parser into a
-     * loop, retrying hangs again - and this is the path a student's broken
-     * parser takes, so it has to be cheap and quiet rather than clever.
-     */
+    /** The hard deadline: kill and replace the process. Not retried - the same source would hang again. */
     private onTimeout(job: Job): void {
         this.inFlight = undefined;
         this.emit('deadline-exceeded', `${job.method} passed ${this.options.requestTimeoutMs} ms; killing`);
@@ -514,13 +433,7 @@ class CompilerHost {
         this.restart('timeout', `${job.method} did not answer in ${this.options.requestTimeoutMs} ms`);
     }
 
-    /**
-     * A soft deadline report from the adapter.
-     *
-     * Passed on and nothing more. The adapter cannot stop the task, and the
-     * hard timer above is already running - acting on this too would kill twice
-     * on two different clocks.
-     */
+    /** A soft deadline report: passed on only, the hard timer already owns the kill. */
     private onStatus(notification: StatusNotification): void {
         if (notification.state !== DEADLINE_EXCEEDED) {
             return;
@@ -531,11 +444,7 @@ class CompilerHost {
         );
     }
 
-    /**
-     * `java` could not be started at all. Not a restart: the next spawn finds
-     * the same missing executable, and spending the restart budget on it only
-     * delays the fallback by a hard deadline per attempt.
-     */
+    /** `java` could not be started at all. Not a restart: the next spawn would fail the same way. */
     private onSpawnError(generation: number, error: Error): void {
         if (generation !== this.generation) {
             return;
@@ -566,30 +475,16 @@ class CompilerHost {
         if (job) {
             job.reject(new AdapterExitError(job.method, detail));
         }
-        // Code 0 is counted too: an adapter nobody asked to stop should not
-        // have stopped, and a clean exit at the wrong moment is still a
-        // process that has to be replaced.
+        // Code 0 counts too: nobody asked it to stop.
         this.restart('exit', detail);
     }
 
     /**
-     * An unbalanced trace means a rule method threw on the way out.
-     *
-     * javassist's `insertAfter` is not `asFinally`, so an escaping exception
-     * skips the rule's `exit` entry. The reference parser recovers rather than
-     * throwing and has never produced one, but a student's parser can - and
-     * whatever threw left the compiler's own state mid-flight, with `Tab`
-     * parked inside a scope it never closed. So the *result in hand is kept*
-     * (it is the evidence, and the join tolerates the gaps), and the class
-     * loader is dropped before the next parse, which is the one that would
-     * otherwise inherit the mess.
+     * An unbalanced trace means a rule threw and may have left compiler state
+     * (e.g. `Tab` scopes) mid-flight: keep this result, recycle before the next parse.
      */
     private noteTraceHealth(result: AnalyzeResult): void {
-        // A parser that panicked unwound through its rules too, but by design:
-        // the handout keeps `Tab` and `Code` per `Parser` instance and its
-        // statics are constants, so the next parse starts clean. Recycling
-        // here would reload and re-instrument the compiler on every keystroke
-        // of every student before the error-recovery exercise.
+        // PanicMode unwinds by design and leaves no stale state; recycling would reload on every keystroke.
         if (result.panicked) {
             return;
         }
@@ -634,9 +529,7 @@ class CompilerHost {
                 run: (handle) => handle.recycle(),
                 resolve: () => { /* nobody asked; this is hygiene */ },
                 reject: () => {
-                    // A recycle that fails is not worth failing a caller's
-                    // request over - the next real answer will show whether
-                    // the process is still usable.
+                    // Not worth failing a caller over; the next real answer shows if the process is usable.
                 },
             });
         }
@@ -658,8 +551,7 @@ class CompilerHost {
         }
 
         this.emit('restarted', `${cause}: ${detail}`);
-        // The next request starts a fresh process. Nothing is started eagerly:
-        // a compiler nobody is asking about does not need a JVM.
+        // Lazy: the next request starts a fresh process.
         this.pump();
     }
 
