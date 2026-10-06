@@ -43,6 +43,10 @@
       {
         "command": "microjava.runFile",
         "title": "Run MicroJava File"
+      },
+      {
+        "command": "microjava.reloadCompiler",
+        "title": "MicroJava: Reload Compiler"
       }
     ],
     "configuration": {
@@ -52,6 +56,12 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Path to the MicroJava compiler: `MicroJava.jar` itself, the directory containing it, or your own class output directory (e.g. `target/classes`). A relative path resolves against the first workspace folder. When empty, the extension looks for your build output (`target/classes`, `out/production/*`) in the workspace folders and in the project above the open file, then for `MicroJava.jar` in the workspace folders and next to the extension. Your own classes always win, with `MicroJava.jar` behind them on the classpath."
+        },
+        "microjava.javaPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `java` executable used to run the compiler and the language server, e.g. `/usr/lib/jvm/java-21/bin/java`. Must be Java 21 or newer. When empty, `java` is taken from `PATH`. Changing it restarts the language server."
         }
       }
     },

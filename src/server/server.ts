@@ -52,6 +52,17 @@ import {
 
 
 const connection = createConnection(ProposedFeatures.all);
+
+// vscode-jsonrpc's `sendRequest` rethrows a failed write from inside an async
+// Promise executor (`connection.js`, "Sending request failed"), after already
+// rejecting the request itself. The caller sees the rejection; the rethrown
+// copy is unreachable and, under Node's default, kills this process - which a
+// `java` that cannot start triggers on the adapter's first handshake. Logged
+// instead, so one dead JVM cannot take the language server down with it.
+process.on('unhandledRejection', (reason) => {
+  connection.console.error(`unhandled rejection: ${reason instanceof Error ? reason.stack : String(reason)}`);
+});
+
 const documents = new TextDocuments(TextDocument);
 
 /**
@@ -212,6 +223,7 @@ function startCompilerTier(options: AdapterInitOptions): void {
   const adapterJar = options.adapterJar;
   supervisor = new AdapterSupervisor({
     adapterJar,
+    javaExecutable: options.javaPath,
     onEvent: (event) => {
       // The adapter's own log, and every restart, recycle and kill. Worth
       // having in the trace when a student reports "it stopped underlining".
@@ -321,7 +333,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   startCompilerTier({
     adapterJar: options.adapterJar ?? null,
     compilerPath: options.compilerPath ?? null,
-    searched: options.searched
+    searched: options.searched,
+    javaPath: options.javaPath
   });
   useCompiler({ compilerPath: options.compilerPath ?? null, searched: options.searched });
 

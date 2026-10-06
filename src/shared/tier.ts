@@ -129,4 +129,10 @@ export interface CompilerPathNotification {
 export interface AdapterInitOptions extends CompilerPathNotification {
     /** `mjlsp.jar`, which ships inside the extension. */
     adapterJar: string | null;
+    /**
+     * The `java` the adapter's JVM is started with - `microjava.javaPath`, or
+     * plain `java` for whatever `PATH` finds. Fixed for the server's lifetime:
+     * changing the setting restarts the server.
+     */
+    javaPath?: string;
 }

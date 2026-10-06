@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as path from 'path';
 
-import { compileArgs, COMPILER_MAIN, runArgs, RUN_MAIN } from '../../../client/javaCommand';
+import { compileArgs, COMPILER_MAIN, javaExecutable, javaMajorVersion, runArgs, RUN_MAIN } from '../../../client/javaCommand';
 import { JAR_NAME } from '../../../client/compilerPath';
 import { joinEntries } from '../../../adapter/protocol';
 
@@ -50,5 +50,29 @@ suite('the java command the run button issues', () => {
 
     assert.ok(args.every(argument => !argument.includes('"')), args.join(' '));
     assert.strictEqual(args[1], spaced, 'the classpath is one argument, spaces included');
+  });
+});
+
+suite('javaMajorVersion', () => {
+  test('reads the feature release from what java -version prints', () => {
+    assert.strictEqual(javaMajorVersion('openjdk version "17.0.2" 2022-01-18\nOpenJDK Runtime'), 17);
+    assert.strictEqual(javaMajorVersion('java version "21" 2023-09-19 LTS'), 21);
+    assert.strictEqual(javaMajorVersion('openjdk version "25-ea" 2025-09-16'), 25);
+  });
+
+  test('a pre-9 release is 1.x, and x is the version', () => {
+    assert.strictEqual(javaMajorVersion('java version "1.8.0_292"'), 8);
+  });
+
+  test('anything else is unknown rather than a guess', () => {
+    assert.strictEqual(javaMajorVersion('Error: could not find libjava.dylib'), null);
+  });
+});
+
+suite('javaExecutable', () => {
+  test('the setting wins, and an empty one falls back to PATH', () => {
+    assert.strictEqual(javaExecutable('/opt/jdk-21/bin/java'), '/opt/jdk-21/bin/java');
+    assert.strictEqual(javaExecutable('  '), 'java');
+    assert.strictEqual(javaExecutable(undefined), 'java');
   });
 });
