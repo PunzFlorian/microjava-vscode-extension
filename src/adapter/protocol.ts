@@ -71,13 +71,13 @@ export interface ProbeResult {
 }
 
 export interface BehaviourChecks {
-    /** Scans a known-good program to `eof`, with no `none` token. */
+    /** Scans a known-good program to `eof`, producing some token besides `none`. */
     scanner: boolean;
-    /** Parses it with no error, no throw, and a trace. */
+    /** Parses the smallest program without throwing, leaving a trace. */
     parser: boolean;
     /** Reports both of two syntax errors - a flag, not a milestone. */
     recovery: boolean;
-    /** Puts its declarations in the symbol table and reports an undeclared name. */
+    /** Puts `main` into the symbol table. */
     tab: boolean;
     /** Generates code for it: `Code.pc` and `Code.mainpc` moved. */
     code: boolean;
