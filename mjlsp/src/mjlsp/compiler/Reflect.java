@@ -12,28 +12,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Every assumption the adapter makes about the MicroJava compiler, in one
- * place, with one failure mode.
- *
- * No other class in the adapter calls {@code getField} or {@code getMethod}.
- * That is the point: the reflection surface is wide - a dozen class names,
- * field names and method names, several of them on code that students write
- * themselves - so it is kept where it can be read in one sitting and where a
- * failure says which coupling broke.
- *
- * Why reflection at all: {@code TracingClassLoader.loadClass} intercepts every
- * name beginning with {@code ssw} and defines it itself rather than delegating
- * to its parent, so the compiler's classes land in a namespace that is not
- * assignment-compatible with the adapter's own. Casting one of them throws
- * {@code ClassCastException} even though the names match, so everything stays
- * {@code Object} and {@code Method}. A consequence worth having: the adapter
- * compiles against a bare JDK and can therefore ship inside the .vsix.
- *
- * One instance holds one loader and is reused across requests. That is safe -
- * {@code Recorder.reset()} is injected into {@code parse()} and the parser's
- * static fields are constants - and it is the cheaper choice, because a fresh
- * loader defines a new {@code Parser} class every time and leaks classes. The
- * loader is replaced only to pick up a recompile, via {@link Pipeline#recycle}.
+ * Every assumption the adapter makes about the MicroJava compiler, in one place;
+ * no other class calls getField/getMethod. Failures name the broken coupling.
+ * See docs/ARCHITECTURE.md "Reflection boundary".
  */
 final class Reflect {
 
@@ -54,13 +35,7 @@ final class Reflect {
     /** The recorder field the tracing loader injects into the parser. */
     private static final String RECORDER_FIELD = "__recorder__";
 
-    /**
-     * Thrown when the compiler is not shaped the way the adapter needs.
-     *
-     * Always names the coupling, because that is the actionable part: a
-     * student who renamed a field can act on "Parser has no field `tab`" and
-     * cannot act on "NoSuchFieldException".
-     */
+    /** The compiler is not shaped as needed; the message names the coupling ("Parser has no field `tab`"). */
     static final class CouplingException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -122,12 +97,8 @@ final class Reflect {
     private final Object gson;
 
     /**
-     * Builds a tracing class loader over the compiler on the classpath and
-     * resolves everything the adapter will need.
-     *
-     * Resolving eagerly is deliberate: a coupling that is going to fail should
-     * fail while the adapter is describing itself, not halfway through a
-     * student's first analysis.
+     * Builds a tracing class loader over the compiler and resolves every coupling
+     * eagerly, so a broken one fails at probe time, not mid-analysis.
      */
     Reflect() {
         this.loader = newTracingLoader();
@@ -189,19 +160,9 @@ final class Reflect {
     }
 
     /**
-     * Makes the next tracing loader read {@code Parser.class} from disk again.
-     *
-     * {@code TracingClassLoader} takes its bytecode from javassist's
-     * {@code ClassPool.getDefault()}, a JVM-wide singleton that caches one
-     * {@code CtClass} per name. Classes it merely passes through are re-read
-     * on every {@code toBytecode()}, but the parser is the one class it
-     * modifies, and a modified, frozen {@code CtClass} keeps its in-memory
-     * bytecode. So without this a new loader after a rebuild would define the
-     * <em>old</em> parser, instrumented, and the student's edit would be
-     * ignored until the process restarted. Detaching drops the cached entry.
-     *
-     * Reflective for the same reason as everything else here: javassist comes
-     * with the compiler, not with the adapter.
+     * Makes the next tracing loader read {@code Parser.class} from disk again by
+     * detaching it from javassist's JVM-wide ClassPool, which otherwise keeps the old,
+     * frozen, instrumented parser and ignores the student's rebuild.
      */
     static void forgetInstrumentedParser() {
         try {
@@ -212,8 +173,7 @@ final class Reflect {
                 Class.forName("javassist.CtClass").getMethod("detach").invoke(parser);
             }
         } catch (ReflectiveOperationException | LinkageError e) {
-            // No javassist means no tracing loader either, and constructing
-            // the next Reflect says so with a coupling message.
+            // No javassist: the next Reflect reports it as a coupling failure.
             System.err.println("mjlsp: could not drop the cached parser: " + e);
         }
     }
@@ -239,9 +199,7 @@ final class Reflect {
         try {
             return loader.loadClass(name);
         } catch (ClassNotFoundException e) {
-            // The loader wraps javassist's complaints in ClassNotFoundException,
-            // so this is also where a renamed parser field surfaces - as
-            // "[source error] no such field: t" further down the cause chain.
+            // A renamed parser field surfaces here too, as "no such field: t" in the cause chain.
             throw new CouplingException("could not load " + name + ": " + rootCause(e), e);
         } catch (LinkageError e) {
             throw new CouplingException("could not link " + name + ": " + e, e);
@@ -300,18 +258,8 @@ final class Reflect {
     }
 
     /**
-     * The innermost cause, or {@code t} itself.
-     *
-     * <p>The guard is a <em>set</em> of throwables already walked, not a
-     * comparison against the previous one. {@code initCause} refuses to make a
-     * throwable its own cause, so self-reference cannot occur - but nothing
-     * stops {@code a.initCause(b); b.initCause(a)}, and a student's compiler is
-     * exactly the place where that gets written by accident. Walking that with
-     * a one-step guard never terminates, and it would hang the adapter thread
-     * rather than report the crash it was called to describe.
-     *
-     * <p>Shared with {@link Crash}, which needs the throwable for its stack
-     * while everything here needs the text.
+     * The innermost cause, or {@code t} itself. Guards with a visited set because
+     * a student's compiler can build a cause cycle (a.initCause(b); b.initCause(a)).
      */
     static Throwable rootCauseOf(Throwable t) {
         Set<Throwable> seen = new HashSet<>();
@@ -323,14 +271,8 @@ final class Reflect {
     }
 
     /**
-     * Whether the parser stopped by panicking, the handout's own error path.
-     *
-     * <p>Until the error-recovery exercise, the skeleton's {@code
-     * Parser.error()} records the error and then throws {@code
-     * Errors.PanicMode} to abandon the parse. That is the parser working as
-     * designed, not crashing: the error it stopped on is already in {@code
-     * Errors}. Matched by name, because the class lives in the student's
-     * loader, not this one.
+     * Whether the parser stopped via {@code Errors.PanicMode}, the handout's error
+     * path before error recovery; not a crash. Matched by name (student's loader).
      */
     static boolean isPanicMode(Throwable t) {
         return PANIC_MODE.equals(rootCauseOf(t).getClass().getName());
@@ -352,14 +294,8 @@ final class Reflect {
     }
 
     /**
-     * The code generator's {@code pc} and {@code mainpc}, after a parse.
-     *
-     * <p>Resolved per call rather than in the constructor, like nothing else
-     * here, because only the {@code code} behaviour check reads them: a
-     * student whose {@code Code} has no public {@code pc} should fail that one
-     * check, not lose every analysis. The handout's stub leaves them at 0 and
-     * -1; a code generator that ran over a program with a {@code main} moves
-     * both.
+     * The code generator's {@code pc} and {@code mainpc}. Resolved per call, unlike
+     * the rest, so a missing public {@code pc} fails only the {@code code} check.
      */
     int[] codeCounters(Object parser) {
         Object code = get(field(parser.getClass(), "code"), parser);
@@ -386,8 +322,7 @@ final class Reflect {
 
     @SuppressWarnings("unchecked")
     List<String> errorMessages(Object errors) {
-        // Pre-formatted strings only: "-- line {l} col {c}: " + msg.format(...).
-        // The Message enum is not retained, which is why MessageCodes exists.
+        // Pre-formatted strings only; the Message enum is not kept (hence MessageCodes).
         return (List<String>) invoke(getErrorsMethod, errors);
     }
 
@@ -406,12 +341,8 @@ final class Reflect {
     }
 
     /**
-     * Serialises the trace with the Gson instance inside the compiler jar.
-     *
-     * The adapter never re-marshals this. Gson is what the institute's own
-     * Visualizer uses, the entries' shape is Gson's to define, and the
-     * transient {@code parent} link it drops is precisely the one that must
-     * not survive - the tree is rebuilt from {@code in} instead.
+     * Serialises the trace with the compiler jar's Gson, never re-marshalled. Its
+     * dropped transient {@code parent} link is rebuilt from {@code in}.
      */
     String traceJson(Object trace) {
         return (String) invoke(toJsonMethod, gson, trace);
@@ -423,14 +354,7 @@ final class Reflect {
         return get(parserTabField, parser);
     }
 
-    /**
-     * The scope the table is left in after {@code parse()}.
-     *
-     * That is the universe, because the program scope is closed on the way
-     * out - but nothing is discarded: {@code closeScope()} only walks
-     * {@code curScope = curScope.outer()}, and each declaration rule copies
-     * its scope's map out first. So the whole tree is still reachable.
-     */
+    /** The scope left after {@code parse()} (the universe); the whole tree is still reachable from it. */
     Object curScope(Object tab) {
         return get(curScopeField, tab);
     }
@@ -497,12 +421,7 @@ final class Reflect {
         return enumName(tokenKind(token));
     }
 
-    /**
-     * The kind's human label, which is *not* its name: `Kind.toString()`
-     * returns the label, so `ident` prints as "identifier". Both are reported,
-     * because the trace's `params.expected` carries the label while its
-     * `laToken.kind` carries the name.
-     */
+    /** The kind's label (Kind.toString(), e.g. "identifier"), not its name. */
     String tokenKindLabel(Object kind) {
         return (String) invoke(labelMethod, kind);
     }
@@ -520,13 +439,7 @@ final class Reflect {
         return (String) get(tokenValField, token);
     }
 
-    /**
-     * Every token kind the scanner can produce.
-     *
-     * Needed to sweep the error-message reverse map, because
-     * {@code TOKEN_EXPECTED} carries a kind's *label* - and it is also the
-     * legend a token view would need.
-     */
+    /** Every token kind the scanner can produce (TOKEN_EXPECTED carries a kind's label). */
     Object[] tokenKindValues() {
         return (Object[]) invoke(kindValuesMethod, null);
     }
@@ -545,14 +458,7 @@ final class Reflect {
         return enumName(message);
     }
 
-    /**
-     * Renders one message, propagating the arity check rather than hiding it.
-     *
-     * {@code Message.format} throws {@code java.lang.Error} when the argument
-     * count does not match ({@code params.length != (pattern.contains("{0}")
-     * ? 1 : 0)}), and MessageCodes uses that to discover which messages take an
-     * argument. So the throw is information, not a fault.
-     */
+    /** Renders one message; the arity Error is propagated because MessageCodes probes arity with it. */
     String messageFormat(Object message, Object... params) throws Throwable {
         try {
             return (String) formatMethod.invoke(message, (Object) params);
@@ -563,15 +469,10 @@ final class Reflect {
         }
     }
 
-    Class<?> messageClass() {
-        return messageClass;
-    }
-
     // --- Plumbing ----------------------------------------------------------
 
     private static String enumName(Object enumConstant) {
-        // Enum.name() rather than toString(): Token.Kind overrides toString()
-        // to return its label, and the two are not interchangeable.
+        // name(), not toString(): Token.Kind.toString() returns its label.
         return enumConstant == null ? null : ((Enum<?>) enumConstant).name();
     }
 
@@ -605,13 +506,8 @@ final class Reflect {
     }
 
     /**
-     * Rethrows what the compiler threw, unwrapped.
-     *
-     * A student's compiler throwing is a normal outcome, not an adapter bug,
-     * and the caller reports it as a diagnostic - so the cause has to survive
-     * rather than being buried under an InvocationTargetException. Errors are
-     * passed through for the same reason the dispatch loop catches Throwable:
-     * Struct.toString() raises StackOverflowError on a self-referential class.
+     * Rethrows what the compiler threw, unwrapped from InvocationTargetException, so the
+     * cause can be reported as a diagnostic. Errors pass through (e.g. StackOverflowError).
      */
     private static RuntimeException asRuntime(Throwable cause, String what) {
         if (cause instanceof RuntimeException runtime) {

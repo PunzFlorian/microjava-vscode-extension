@@ -12,9 +12,7 @@ const JAR = path.join(WORKSPACE, JAR_NAME);
 suite('the java command the run button issues', () => {
 
   test('a student`s classpath is passed with -cp, not -jar', () => {
-    // `java -jar` takes exactly one jar and reports `Unable to access jarfile
-    // classes:/work/course/MicroJava.jar` for a list - so the Run button was
-    // broken for exactly the students the multi-entry classpath exists for.
+    // `java -jar` takes one jar and fails on a classpath list.
     const classpath = joinEntries([CLASSES, JAR]);
 
     assert.deepStrictEqual(
@@ -24,9 +22,7 @@ suite('the java command the run button issues', () => {
   });
 
   test('a lone reference jar is invoked exactly as -jar invoked it', () => {
-    // The jar's manifest names `ssw.mj.Compiler` as its `Main-Class`, which is
-    // what `-jar` was running, so nothing changes for a student who has only
-    // the reference compiler.
+    // The jar's manifest `Main-Class` is `ssw.mj.Compiler`, so a lone jar behaves as with `-jar`.
     assert.deepStrictEqual(
       compileArgs(JAR, '/work/Test.mj'),
       ['-cp', JAR, 'ssw.mj.Compiler', '/work/Test.mj']
@@ -43,8 +39,7 @@ suite('the java command the run button issues', () => {
   });
 
   test('nothing is quoted, because nothing is a shell command', () => {
-    // Argv-shaped on purpose: a project path with a space in it used to be the
-    // shell's business, and the quoting was the caller's to get right.
+    // Argv-shaped so paths with spaces need no quoting.
     const spaced = path.join(path.sep, 'work', 'my course', 'target', 'classes');
     const args = compileArgs(spaced, path.join(spaced, 'A file.mj'));
 

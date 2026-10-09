@@ -12,35 +12,21 @@ mjlsp/out/**
 mjlsp/test/**
 mjlsp/PROTOCOL.md
 mjlsp/stub/**
-mjlsp/build-stub.mjs
-mjlsp/build-milestones.mjs
+mjlsp/*.mjs
 out/test/**
-# Developer scripts (golden recording, the M5 spike), never loaded at run time.
 out/tools/**
-# The acceptance harness drives a packaged build from outside; it is not part of one.
 tools/**
 out/**/*.map
 **/*.ts
 .vscode-test.mjs
-.vscode-test/**
 test-fixtures/**
 goldens/**
 
-# The compiler jar is the institute's, mixed with Javassist and Gson and with no
-# license file, so it is not ours to redistribute. It is resolved at run time
-# instead - see compilerPath.ts and the microjava.compilerPath setting.
+# The institute's compiler and everything cut from it are not ours to redistribute;
+# the jar is resolved at run time (compilerPath.ts, microjava.compilerPath).
 MicroJava.jar
-
-# Cut from that jar, so it is no more ours to ship, and it is a test fixture.
 mjlsp/stub-compiler.jar
-
-# Also cut from it: one class directory per course milestone, holding a compiled
-# solution to the graded exercise. Test fixtures, and doubly not ours to ship.
 mjlsp/milestones/**
-
-# The course skeleton and the author's graded submissions, cut into fixtures the
-# same way. The institute's code, and coursework besides.
 mjlsp/skeleton/**
 
-# Ideas and notes, for this repository rather than for anyone who installs it.
 planning/**

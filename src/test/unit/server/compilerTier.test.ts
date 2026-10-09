@@ -233,12 +233,8 @@ suite('compiler tier, who answers', () => {
   });
 
   test('ruling a compiler out asks the client to pull again', async () => {
-    // The one route a late answer has with pull diagnostics. The refresh that
-    // the compiler-path notification triggers happens *before* the probe
-    // answers, while the tier is still optimistically on the compiler and
-    // returning `pending` - so without a second ask the client keeps the empty
-    // answer it already has and the file has no diagnostics from either tier
-    // until the student types into it.
+    // The path-change refresh fires before the probe answers (tier still returns `pending`),
+    // so without a second refresh the file shows no diagnostics until the student types.
     const test = harness({ probe: () => Promise.resolve(probeResult({}, false)) });
     test.tier.setCompiler('/broken.jar');
     assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
@@ -425,6 +421,61 @@ suite('compiler tier, when the compiler misbehaves', () => {
     assert.strictEqual(test.tier.tier, 'antlr');
     assert.match(test.tier.tierState.detail, /is unavailable/);
     assert.strictEqual(test.tier.requestDiagnostics(document({ version: 2 })).kind, 'antlr');
+  });
+
+  test('a failed version is not re-analysed when the client pulls it again', async () => {
+    // The failure triggers a refresh; re-pulling the same version must not
+    // schedule the same failing analysis again, or it loops forever.
+    const test = harness({ analyze: () => Promise.reject(new Error('boom')) });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document({ version: 1 }));
+    test.clock.fire();
+    await test.settle();
+
+    assert.strictEqual(test.tier.requestDiagnostics(document({ version: 1 })).kind, 'pending');
+    assert.strictEqual(test.clock.scheduledCount, 0);
+    assert.strictEqual(test.analyses.length, 1);
+  });
+
+  test('a timed-out version is retried, so a hanging parser reaches the restart budget', async () => {
+    const timeout = new Error('mj/analyze did not answer in 5000 ms');
+    timeout.name = 'AdapterTimeoutError';
+    const test = harness({ analyze: () => Promise.reject(timeout) });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document({ version: 1 }));
+    test.clock.fire();
+    await test.settle();
+
+    test.tier.requestDiagnostics(document({ version: 1 }));
+    assert.strictEqual(test.clock.scheduledCount, 1);
+  });
+
+  test("an analysis of the previous compiler neither answers nor rules out the next one", async () => {
+    const unavailable = new Error('the adapter for /a.jar is unavailable');
+    unavailable.name = 'AdapterUnavailableError';
+    let failA!: (error: Error) => void;
+    const test = harness({
+      analyze: (compilerPath, request) => compilerPath === '/a.jar'
+        ? new Promise((_resolve, reject) => { failA = reject; })
+        : Promise.resolve(analyzeResult(request.path))
+    });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+
+    test.tier.setCompiler('/b.jar');
+    await test.settle();
+    test.tier.requestDiagnostics(document());
+    failA(unavailable);
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'compiler', '/b.jar must not be ruled out by /a.jar giving up');
   });
 });
 
@@ -730,9 +781,7 @@ suite('compiler tier, a rebuilt compiler', () => {
   });
 
   test('a rebuild lifts a rule-out that only the setting could lift before', async () => {
-    // The reason M4 is not cosmetic. A student at the Scanner row is ruled out
-    // because there is no parser to run, then writes one - and until now the
-    // editor stayed on the ANTLR tier until they touched a setting.
+    // A Scanner-row student writes a parser and rebuilds; the rule-out must lift without a setting change.
     const test = harness({
       probe: changingProbe([probeResult(AT_SCANNER), probeResult(AT_PARSER)])
     });

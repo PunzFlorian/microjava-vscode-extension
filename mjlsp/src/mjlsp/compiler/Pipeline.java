@@ -10,39 +10,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Runs one MicroJava compiler over a buffer and reports what it found.
- *
- * The compiler is driven by hand - a scanner, a parser, {@code parse()} -
- * because {@code ssw.mj.Compiler} exposes only {@code main(String[])}, which
- * writes to stdout and gives no handle on the parser. Driving it directly is
- * also what makes the interesting parts reachable: the recorder trace, the
- * symbol table, and the errors as a list rather than as printed text.
- *
- * One instance, one class loader, reused across requests. Reuse is safe -
- * {@code Recorder.reset()} is injected into {@code parse()} and the parser's
- * static fields are constants - and it avoids defining a new {@code Parser}
- * class per compile, which would leak classes. {@link #recycle} exists for the
- * one case that needs a new loader: the student rebuilt their compiler.
- *
- * Everything is synchronised because the class loader and the injected
- * recorder are shared state. Requests are answered one at a time; that is not
- * a bottleneck, since a compile is milliseconds, and it is the only way the
- * trace can be attributed to the parse that produced it.
+ * Runs one MicroJava compiler over a buffer and reports what it found. Drives
+ * scanner and parser by hand ({@code ssw.mj.Compiler} only has main). One loader
+ * reused across requests until {@link #recycle}; synchronised because the loader
+ * and injected recorder are shared. See docs/ARCHITECTURE.md "Adapter process model".
  */
 public final class Pipeline {
 
-    /**
-     * The smallest program the reference grammar accepts, used to prove that a
-     * parse produces a trace at all.
-     */
+    /** The smallest program the reference grammar accepts. */
     private static final String TRACING_FIXTURE = "program P { void main ( ) { } }";
 
-    /**
-     * What the scanner check scans: a constant, a global of each kind, a loop,
-     * an array and a {@code main}. Core syntax on purpose - the language
-     * changes a little every year, and a fixture leaning on this year's
-     * additions would fail a correct compiler next year.
-     */
+    /** Scanner-check fixture; core syntax only, so next year's language changes don't break it. */
     private static final String SCANNER_PROGRAM = String.join("\n",
             "program P",
             "  final int MAX = 10;",
@@ -89,8 +67,10 @@ public final class Pipeline {
 
     private Reflect reflect() {
         if (reflect == null) {
-            reflect = new Reflect();
-            messages = new MessageCodes(reflect);
+            // Both or neither: a half-built pair would NPE on every later analysis.
+            Reflect built = new Reflect();
+            messages = new MessageCodes(built);
+            reflect = built;
         }
         return reflect;
     }
@@ -102,17 +82,8 @@ public final class Pipeline {
         Object scanner = mj.newScanner(source);
         Object parser = mj.newParser(scanner);
         long parseStartedAt = System.nanoTime();
-        // Deliberately Throwable, and deliberately not rethrown: a student's
-        // parser throwing is something this analysis *found*, not a failure to
-        // perform it. Everything the dead parse already produced - the errors
-        // it reported on the way down, the token stream, and above all the
-        // recorder trace that says which rule it was in - is still here to be
-        // collected, and a `-32803` would throw all of it away. See {@link
-        // Crash}.
-        //
-        // One throwable is not a crash: `Errors.PanicMode`, which a parser
-        // without error recovery throws on purpose after reporting the error.
-        // It is answered as `panicked`, and its error is in `errors` already.
+        // Throwable, not rethrown: a crash is a finding; the errors, tokens and trace
+        // are still collected (see {@link Crash}). Errors.PanicMode is answered as `panicked`.
         Throwable crash = null;
         try {
             mj.parse(parser);
@@ -124,22 +95,12 @@ public final class Pipeline {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("path", path);
 
-        // Past this point every step reads state a *half-finished* parse left
-        // behind, so on the crash path each one is allowed to fail on its own
-        // without costing the others or the crash report. On the ordinary path
-        // they are called directly: a throw out of the symbol-table walk when
-        // the parser returned cleanly is an adapter defect and has to surface
-        // as one rather than be swallowed into an empty field.
+        // On the crash path each step may fail alone (half-finished state); on the
+        // ordinary path a throw is an adapter defect and must surface.
         boolean crashed = crash != null;
         boolean panicked = crashed && Reflect.isPanicMode(crash);
 
-        // Read once and shared by the two fields below. Reading it per field
-        // would let them disagree on the crash path - each guard fails on its
-        // own, so a second read that threw would report `errorCount: 0` beside
-        // a populated `errors` list - and the count is only authoritative over
-        // the list because both come off the same object.
-        // Null only on the crash path, where the guard below turns it into the
-        // same empty answer the read failing would have produced.
+        // Read once so errors and errorCount can't disagree on the crash path. Null only there.
         Object errors = guarded(crashed, () -> mj.errorsOf(scanner), null);
 
         result.put("errors", guarded(crashed, () -> {
@@ -151,14 +112,11 @@ public final class Pipeline {
             }
             return diagnostics;
         }, List.of()));
-        // The compiler's own count is authoritative over the lines that could
-        // be classified: an error nobody recognised is still an error.
+        // The compiler's own count wins: an unrecognised error is still an error.
         result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
-        // A second scanner pass over the same text, independent of the parser -
-        // so it is the one thing a crash cannot have damaged.
+        // Independent of the parser, so a crash cannot have damaged it.
         result.put("tokens", guarded(crashed, () -> new Tokens(mj).scan(source), List.of()));
-        // Spliced in verbatim - produced by the Gson inside the compiler jar,
-        // never re-marshalled by the adapter's own writer.
+        // Spliced verbatim from the compiler jar's Gson.
         result.put("trace", guarded(crashed,
                 () -> new Json.Raw(mj.traceJson(mj.trace(mj.recorder()))), new Json.Raw("[]")));
         result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
@@ -184,38 +142,20 @@ public final class Pipeline {
         try {
             return step.run();
         } catch (Throwable ignored) {
-            // The crash is the news; a field the wreckage could not supply is
-            // not worth losing it over.
+            // Don't lose the crash report over a field the wreckage couldn't supply.
             return fallback;
         }
     }
 
-    /**
-     * One collection step. Not generic: {@code guarded} returns {@code Object}
-     * either way, so a type parameter would be named nowhere and inferred as
-     * whatever the lambda happened to return.
-     */
+    /** One collection step. Not generic: {@code guarded} returns Object either way. */
     private interface Step {
         Object run();
     }
 
     /**
-     * The two checks {@code mj/probe} cannot make by inspection, and they fail
-     * differently.
-     *
-     * {@code parserLoads} fails loudly: a renamed {@code t} or {@code la}
-     * field surfaces as {@code CannotCompileException: [source error] no such
-     * field: t} while the class is being instrumented.
-     *
-     * {@code traceNonEmpty} fails **silently**: the tracing loader decides what
-     * is a grammar rule with {@code Character.isUpperCase(name.charAt(0))}, so
-     * a parser whose rule methods are named {@code program()} rather than
-     * {@code Program()} loads cleanly, has its {@code __recorder__} field, and
-     * simply traces nothing. Checking only that the parser loads would report
-     * full tracing support for a compiler that will never produce a tree.
-     *
-     * Both are answered by actually parsing, which is why this lives here and
-     * not in {@link Probe}.
+     * The two checks a shallow probe cannot make: {@code parserLoads} (fails loudly
+     * on a renamed {@code t}/{@code la}) and {@code traceNonEmpty} (fails silently:
+     * only methods starting upper-case are traced as rules).
      */
     synchronized Map<String, Object> tracingChecks() {
         Map<String, Object> checks = new LinkedHashMap<>();
@@ -223,10 +163,7 @@ public final class Pipeline {
         try {
             mj = reflect();
         } catch (Throwable e) {
-            // Not only a coupling: with javassist or gson missing from the
-            // classpath the tracing loader itself cannot load, and that has to
-            // come back as a failed check - `missingEssentials` names the jar -
-            // rather than fail the whole probe.
+            // A missing javassist/gson is a failed check (named in missingEssentials), not a failed probe.
             checks.put("parserLoads", false);
             checks.put("traceNonEmpty", false);
             checks.put("detail", e instanceof Reflect.CouplingException ? e.getMessage() : Reflect.rootCause(e));
@@ -256,34 +193,9 @@ public final class Pipeline {
     }
 
     /**
-     * Which of the student's classes have been started, one check per exercise.
-     *
-     * <p>Presence says nothing on the course's own handout, which ships all
-     * four {@code ssw.mj.impl} classes as compilable stubs - so a week-one
-     * {@code target/classes} holds the same classes as a finished one. These
-     * run them instead. Each asks whether the class does <em>anything</em>,
-     * not whether it is finished: a stub fails at once, while a parser that
-     * cannot do {@code while} loops yet is exactly the parser its author is
-     * debugging, and is what the editor should be running.
-     *
-     * <ul>
-     * <li>{@code scanner} - a known-good program scans to {@code eof} with at
-     * least one real token. The stub returns {@code none} at 1:1 forever.
-     * <li>{@code parser} - the smallest program parses without throwing and
-     * leaves a trace; errors are allowed. The stub's empty {@code Program()}
-     * panics at 1:1.
-     * <li>{@code tab} - {@code main} reaches the symbol table. The stub's
-     * {@code insert} returns {@code noObj}.
-     * <li>{@code code} - the code generator moved {@code pc} and
-     * {@code mainpc}. The stub leaves them at 0 and -1.
-     * <li>{@code recovery} - two syntax errors are both reported. A flag
-     * rather than a milestone: nothing in the editor is gated on it.
-     * </ul>
-     *
-     * <p>Measured over the handout and five graded submissions (spike
-     * {@code src/tools/spikeBehaviour.ts}): each exercise passes one more
-     * check than the one before. Each check is isolated, so one that throws
-     * costs only itself; {@code details} says why each failing one failed.
+     * Which of the student's classes have been started, one check per exercise. The
+     * handout ships compilable stubs, so presence says nothing; see docs/ARCHITECTURE.md
+     * "Milestone detection". Each check is isolated; {@code details} says why one failed.
      */
     synchronized Map<String, Object> behaviourChecks() {
         Map<String, Object> checks = new LinkedHashMap<>();
@@ -362,11 +274,7 @@ public final class Pipeline {
         return checks;
     }
 
-    /**
-     * Runs one behaviour check. It passes when it returns null, and fails with
-     * the reason it returns - or with what it threw, which for a student's
-     * compiler before the error-recovery exercise is {@code PanicMode}.
-     */
+    /** Runs one behaviour check: passes on null, fails with the returned reason or what it threw. */
     private static boolean check(Map<String, Object> details, String name, Check check) {
         String failure;
         try {

@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+export const EXTENSION_ID = 'PunzFlorian.microjava-support';
+
 export function fixture(name: string): vscode.Uri {
   const workspace = vscode.workspace.workspaceFolders?.[0];
   if (!workspace) {
@@ -44,34 +46,24 @@ export async function closeAllEditors(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 
-/**
- * The compiler jar is not part of the source tree, so the tests that actually
- * compile something have to skip rather than fail when it is absent.
- */
-/**
- * Whether the adapter jar the extension spawns is actually built.
- *
- * `mjlsp.jar` is a build artefact, not source, and a missing one is invisible
- * at run time by design: the extension falls back to the ANTLR tier and keeps
- * working. In a test that silence is the wrong answer - every compiler-tier
- * expectation then dies on a timeout that reads like a broken adapter rather
- * than a missing build step, which is exactly how this suite once looked
- * regressed when it was only unbuilt.
- */
-export function adapterJarIsPresent(extensionId: string): boolean {
-  const ext = vscode.extensions.getExtension(extensionId);
+/** A file inside the installed extension's directory, if it exists. */
+export function extensionFile(...segments: string[]): string | undefined {
+  const ext = vscode.extensions.getExtension(EXTENSION_ID);
   if (!ext) {
-    return false;
+    return undefined;
   }
-  return fs.existsSync(path.join(ext.extensionPath, 'mjlsp', 'mjlsp.jar'));
+  const file = path.join(ext.extensionPath, ...segments);
+  return fs.existsSync(file) ? file : undefined;
 }
 
-export function jarIsPresent(extensionId: string): boolean {
-  const ext = vscode.extensions.getExtension(extensionId);
-  if (!ext) {
-    return false;
-  }
-  return fs.existsSync(path.join(ext.extensionPath, 'MicroJava.jar'));
+/** Whether `mjlsp.jar` is built; without it compiler-tier tests would time out looking like adapter bugs. */
+export function adapterJarIsPresent(): boolean {
+  return extensionFile('mjlsp', 'mjlsp.jar') !== undefined;
+}
+
+/** The compiler jar is not source, so tests that compile skip without it. */
+export function jarIsPresent(): boolean {
+  return extensionFile('MicroJava.jar') !== undefined;
 }
 
 /** Discards buffer edits so a fixture is never left modified on disk. */

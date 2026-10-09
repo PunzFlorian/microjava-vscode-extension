@@ -8,38 +8,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Recovers the {@code Errors.Message} enum name from an error's formatted text.
- *
- * Why this is needed at all: {@code Errors} keeps **pre-formatted strings
- * only} - {@code error(line, col, msg, params)} appends
- * {@code "-- line {l} col {c}: " + msg.format(params)} to a {@code List<String>}
- * and does not retain the enum. There is no structured accessor. Yet a stable
- * code is what a diagnostic needs: it survives the message being reworded next
- * year, and it is what a "explain this error" feature would key on.
- *
- * The trace is not the answer. It carries Parser-side codes, but it never sees
- * a lexical error - only {@code ssw.mj.impl.Parser} is instrumented, so
- * {@code Scanner.error} is invisible to it - and it also carries errors that
- * {@code errDist} suppressed and the compiler never reported. Sourcing codes
- * from it would drop every {@code BIG_NUM} and invent errors that were not
- * shown.
- *
- * So the code is reversed out of the text. Each {@code Message} is rendered
- * once with a sentinel argument, which turns its {@code MessageFormat} pattern
- * into a literal skeleton; the skeleton becomes an anchored regex. Letting
- * MessageFormat do the rendering handles its {@code ''} escaping for free -
- * {@code "missing '' at end of..."} renders as {@code "missing ' at end of..."},
- * which is what the error text actually contains.
- *
- * The map is built by reflection at startup, so a message that is reworded or
- * added next year needs no change here.
+ * Recovers the {@code Errors.Message} enum name from an error's formatted text,
+ * since {@code Errors} keeps only formatted strings. See PROTOCOL.md "Error codes".
  */
 final class MessageCodes {
 
-    /**
-     * Stands in for the message's argument while the skeleton is derived.
-     * Wrapped in control characters so it cannot occur in a real message.
-     */
+    /** Placeholder argument for deriving a skeleton; control chars so it never occurs in real text. */
     private static final String SENTINEL = "\u0001mjarg\u0001";
 
     /** `-- line 7 col 9: 99999999999 too big for integer constant` */
@@ -66,9 +40,7 @@ final class MessageCodes {
             String skeleton;
             boolean takesArgument;
             try {
-                // format() enforces arity - params.length must be 1 when the
-                // pattern contains {0} and 0 otherwise, or it throws
-                // java.lang.Error. So probing is how the arity is discovered.
+                // format() throws on wrong arity, so probing discovers it.
                 skeleton = reflect.messageFormat(message, SENTINEL);
                 takesArgument = true;
             } catch (Throwable withArgument) {
@@ -86,13 +58,7 @@ final class MessageCodes {
         }
     }
 
-    /**
-     * Turns a rendered skeleton into an anchored pattern.
-     *
-     * The first sentinel becomes a lazy capture; any further one becomes a
-     * back-reference, because a pattern that mentions {@code {0}} twice still
-     * takes exactly one argument and must therefore match the same text twice.
-     */
+    /** Skeleton to anchored regex: first sentinel a lazy capture, later ones a back-reference to it. */
     private static Pattern toPattern(String skeleton) {
         StringBuilder regex = new StringBuilder("^");
         int from = 0;
@@ -143,13 +109,7 @@ final class MessageCodes {
         }
     }
 
-    /**
-     * Splits one reported error into position, text, code and argument.
-     *
-     * A line that does not match the compiler's own format is reported with
-     * code null at position 1:1 rather than dropped - an error the client
-     * cannot classify is still an error the student needs to see.
-     */
+    /** Splits one reported error into position, text, code and argument; unparseable lines go to 1:1, code null. */
     Diagnostic parse(String reported) {
         Matcher matcher = ERROR_LINE.matcher(reported);
         if (!matcher.matches()) {
@@ -172,6 +132,7 @@ final class MessageCodes {
             String argument = candidate.takesArgument && against.groupCount() >= 1
                     ? against.group(1)
                     : null;
+            // Fewest captured chars wins: TOKEN_EXPECTED's "^(.+?) expected$" also matches literal messages.
             int captured = argument == null ? 0 : argument.length();
             if (captured < bestCaptured) {
                 best = candidate;
@@ -184,9 +145,7 @@ final class MessageCodes {
         }
 
         if (tied && best != null) {
-            // Never observed, and not reachable in practice - identifiers are
-            // alphanumeric and messages contain spaces - but a silent pick
-            // would be the kind of wrong that never gets noticed.
+            // Not reachable in practice, but a silent pick would go unnoticed.
             warnings.add("ambiguous error text, resolved to " + best.code + ": " + text);
         }
         return best == null
@@ -194,14 +153,6 @@ final class MessageCodes {
                 : new Diagnostic(line, col, text, best.code, bestArgument);
     }
 
-    /**
-     * Fewest captured characters wins, and that rule is load-bearing rather
-     * than a convenience: {@code INVALID_FACT} and {@code INVALID_STAT} are
-     * literal strings that happen to end in "expected", so
-     * {@code TOKEN_EXPECTED}'s {@code ^(.+?) expected$} also matches them -
-     * capturing 48 characters against 0. A literal-only pattern captures
-     * nothing and therefore always beats a pattern with a placeholder.
-     */
     int size() {
         return candidates.size();
     }

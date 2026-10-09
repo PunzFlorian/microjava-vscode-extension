@@ -1,10 +1,7 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 import { SymbolNode, SymbolPosition } from '../../../server/symbols';
 import { analyze } from '../support/analyzeHelper';
-
-const FIXTURES = path.join(__dirname, '..', '..', '..', '..', 'test-fixtures');
+import { fixture } from '../support/files';
 
 /** `kind name: detail` per node, so a whole outline can be asserted at once. */
 function outline(nodes: SymbolNode[], depth = 0): string[] {
@@ -92,7 +89,7 @@ suite('document symbols', () => {
   });
 
   test('outlines the course file test.mj', () => {
-    const source = fs.readFileSync(path.join(FIXTURES, 'test.mj'), 'utf8');
+    const source = fixture('test.mj');
 
     assert.deepStrictEqual(outline(analyze(source).documentSymbols), [
       'class Inner',
@@ -187,9 +184,8 @@ suite('document symbols, while the file is unfinished', () => {
   });
 
   test('every prefix of the course file has an outline VS Code would accept', () => {
-    // Typing the file one character at a time, which is the only way a student
-    // ever arrives at it. 97 of these prefixes used to throw.
-    const source = fs.readFileSync(path.join(FIXTURES, 'test.mj'), 'utf8');
+    // Typing the file one character at a time, as a student does.
+    const source = fixture('test.mj');
     const failures: string[] = [];
 
     for (let length = 1; length <= source.length; length++) {

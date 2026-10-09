@@ -1,41 +1,12 @@
 /**
- * Joins the compiler's symbol table to source positions, through the trace.
- *
- * `ssw.mj.symtab.Obj` carries no position at all, so every feature that needs
- * to point at a declaration - goto-definition, references, hover, rename,
- * scope-aware completion - depends on this join. The trace carries source
- * structure but no resolution; `Tab` carries resolution but no positions.
- * Walking the trace and looking each declared name up in the container the
- * trace implies gives both, and gives scope handling for free.
- *
- * The algorithm is the tab-join spike's, unchanged. It was measured at 100% in
- * both directions on eight fixtures, three of them deliberately damaged: every
- * declaration site resolved to the right `Obj`, and every `Obj` got a position.
- *
- * It is deliberately *simpler* than the one originally planned. Correlating on
- * `(rule, name, scope open/close order)` is impossible: `TracingClassLoader`
- * instruments only `ssw.mj.impl.Parser`, so `Tab.openScope()` and
- * `closeScope()` produce no trace entries whatsoever. Scope comes from the
- * trace's own rule nesting instead, and needs no ordering assumption.
- *
- * Scope: **declarations only**. Resolving a *use* to its declaration needs a
- * scope-chain lookup that this spike did not measure, so references and
- * goto-definition-from-a-use are not built here.
+ * Joins the compiler's symbol table (no positions) to declaration sites in the trace.
+ * Declarations only; uses are `useResolution.ts`. See docs/ARCHITECTURE.md "Trace model".
  */
 import { AnalyzeResult, SymbolInfo, Symtab } from './protocol';
 import { buildTraceTree, TraceNode, TraceTree } from './trace';
 
-/**
- * Rules inside which an identifier is being *declared*.
- *
- * An ident anywhere else - inside `Type`, `Designator`, `Factor` - is a use.
- * The `in` link separates the two for free, so no lookahead is needed.
- *
- * These are the reference parser's method names. A student who renames a rule
- * method loses the join for that rule, which is the same coupling the tracing
- * probe already reports on.
- */
-export const DECLARATION_RULES = new Set([
+/** Reference-parser rules inside which an identifier is *declared*; anywhere else it is a use. */
+const DECLARATION_RULES = new Set([
     'Program',
     'ConstDecl',
     'GlobalVarDecl',
@@ -75,35 +46,15 @@ export interface SymbolBinding extends DeclarationSite {
 
 export interface JoinResult {
     bindings: SymbolBinding[];
-    /**
-     * Declaration sites the symbol table had no entry for.
-     *
-     * Expected to be empty. A non-empty list means the parse got far enough to
-     * consume a name that never made it into `Tab` - worth surfacing rather
-     * than dropping, because it is how a broken join would first show itself.
-     */
+    /** Declaration sites the symbol table had no entry for. Normally empty; non-empty signals a broken join. */
     unresolved: DeclarationSite[];
-    /**
-     * Symbols no declaration site positioned.
-     *
-     * Normally empty: the adapter already filters the synthetic `<clinit>`,
-     * which is the one symbol the compiler creates with no ident token. On
-     * badly damaged input the recovering parser can insert a symbol from a
-     * token that carries no name, and that lands here rather than being given
-     * an invented position.
-     */
+    /** Symbols no declaration site positioned (e.g. inserted by error recovery). Normally empty. */
     unpositioned: SymbolInfo[];
     /** Where each resolved symbol was declared. */
     bySymbol: Map<SymbolInfo, SymbolBinding>;
 }
 
-/**
- * Joins a whole analysis.
- *
- * A null symtab means the parse crashed before the symbol table could be read.
- * There is nothing to join then - not an empty program, which would claim the
- * compiler looked and found none.
- */
+/** Joins a whole analysis; empty without a symtab. */
 export function joinAnalysis(result: AnalyzeResult): JoinResult {
     if (!result.symtab) {
         return emptyJoin();
@@ -128,11 +79,7 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
 
     /**
      * Walks one rule node, carrying the container its declarations resolve in.
-     *
-     * The container is updated *mid-loop* on purpose: a `MethodDecl`'s own name
-     * belongs to the program, while everything after it - parameters, locals -
-     * belongs to the method. Children arrive in source order, so a single pass
-     * gets this right without looking ahead.
+     * The container switches mid-loop: a method's name binds in the program, what follows binds in the method.
      */
     const walk = (node: TraceNode, container: SymbolInfo | null): void => {
         const declaring = DECLARATION_RULES.has(node.rule);
@@ -147,8 +94,7 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
                 if (!site) {
                     continue;
                 }
-                // A program's own name is the program object; there is no outer
-                // container to look it up in.
+                // A program's own name is the program object; no outer container.
                 if (node.rule === 'Program') {
                     if (program) {
                         bind(site, program, null);
@@ -195,17 +141,18 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
     };
 }
 
+/** An identifier token a `check` node consumed. */
+export interface Ident {
+    name: string;
+    line: number;
+    col: number;
+}
+
 /**
- * The identifier a `check` node consumed, if it is a declared name.
- *
- * Two guards, both load-bearing. `expected` is the token kind's *label*, so an
- * identifier reads as `"identifier"` and filtering on `"ident"` silently finds
- * nothing. And `check(k)` is `if (sym == k) scan(); else error(...)`, so on the
- * error path it consumed nothing at all and `exit.token` is the *previous*
- * token - taking it would put a declaration at a confidently wrong position,
- * which is worse for an editor than having none.
+ * The identifier a `check` node consumed, if any. `expected` is a label (`"identifier"`), and on
+ * `check`'s error path `exit.token` is the *previous* token, hence the `kind` guard.
  */
-function declarationSite(node: TraceNode, rule: string): DeclarationSite | null {
+export function consumedIdent(node: TraceNode): Ident | null {
     const expected = node.enter?.params?.expected ?? node.exit?.params?.expected;
     if (expected !== IDENT_LABEL) {
         return null;
@@ -214,17 +161,16 @@ function declarationSite(node: TraceNode, rule: string): DeclarationSite | null 
     if (!token || token.kind !== 'ident' || !token.val) {
         return null;
     }
-    return { name: token.val, line: token.line, col: token.col, rule, node };
+    return { name: token.val, line: token.line, col: token.col };
 }
 
-/**
- * A plain name lookup in one container.
- *
- * MicroJava has no block-level scope - a method's locals sit between its
- * parameter list and its block - so a container's members are unambiguous and
- * no scope chain is needed here.
- */
-function lookup(container: SymbolInfo | null, name: string): SymbolInfo | null {
+function declarationSite(node: TraceNode, rule: string): DeclarationSite | null {
+    const ident = consumedIdent(node);
+    return ident && { ...ident, rule, node };
+}
+
+/** A plain name lookup in one container (MicroJava has no block scope, so members are unambiguous). */
+export function lookup(container: SymbolInfo | null, name: string): SymbolInfo | null {
     return container?.members?.find((member) => member.name === name) ?? null;
 }
 

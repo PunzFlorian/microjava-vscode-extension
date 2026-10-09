@@ -12,32 +12,16 @@ import java.util.Set;
 import java.util.zip.ZipFile;
 
 /**
- * Reports what the configured compiler looks like, without running any of it.
- *
- * Deliberately inspection-only: it reads class *entries* out of a jar or off
- * disk and never loads a class. Loading {@code ssw.mj.impl.Parser} through a
- * TracingClassLoader instruments it and freezes it in javassist's static
- * {@code ClassPool.getDefault()}, so a probe that loaded eagerly would decide
- * the outcome of the compile it is supposed to be describing.
- *
- * The full capability probe needs two checks that this one cannot make: that
- * the parser loads at all (a renamed {@code t}/{@code la} field fails loudly),
- * and that a known-good fixture yields a non-empty trace (a lower-case rule
- * method fails *silently*). Both need a real load and a real parse, so they
- * arrive with the pipeline and are reported as null until then.
+ * Reports what the configured compiler looks like by reading class entries only,
+ * never loading a class (loading would instrument and freeze the parser).
+ * Load and trace checks need a deep probe. See docs/ARCHITECTURE.md "Milestone detection".
  */
 public final class Probe {
 
     private Probe() {
     }
 
-    /**
-     * The four classes the student writes, in the order the course builds them.
-     *
-     * These decide the milestone, so they are looked for in the **primary
-     * entry only** and their absence is reported without a warning: a student
-     * who has not written {@code Tab} yet has nothing wrong with their setup.
-     */
+    /** The four classes the student writes; looked for in the primary entry only, absence is a milestone, not a warning. */
     private static final String[] MILESTONE_CLASSES = {
             "ssw/mj/impl/Scanner.class",
             "ssw/mj/impl/Parser.class",
@@ -45,17 +29,7 @@ public final class Probe {
             "ssw/mj/impl/Code.class",
     };
 
-    /**
-     * The institute's own classes, which the adapter reflects into.
-     *
-     * Looked for across **every** entry, for the same reason the libraries
-     * are: they are infrastructure the student is not expected to have built.
-     * Whether the handout ships the template as source (so it lands in their
-     * {@code target/classes}) or as a dependency is not known and varies, and
-     * scoping this to the primary entry would rule out every student in the
-     * second case. Absent from the whole classpath is a real defect, so it
-     * warns.
-     */
+    /** The institute's template classes; looked for in every entry (it may ship as source or as a dependency), absence warns. */
     private static final String[] INFRASTRUCTURE_CLASSES = {
             "ssw/mj/TracingClassLoader.class",
             "ssw/mj/Recorder.class",
@@ -67,51 +41,18 @@ public final class Probe {
     };
 
     /**
-     * Third-party classes the institute's tracing infrastructure needs, and one
-     * entry each that proves the library is there.
-     *
-     * A {@code String[][]} rather than a {@code Map.of}, because {@code Map.of}
-     * **randomises its iteration order per JVM run** - it salts its hashing on
-     * purpose, so nothing comes to depend on an order it does not promise.
-     * That leaked all the way out: {@code libraries} came back
-     * {@code javassist, gson} on one run and {@code gson, javassist} on the
-     * next, and the sentence the extension shows a student whose classpath is
-     * incomplete named them in whichever order that JVM happened to pick.
-     * Same family as the trace's unstable {@code params} key order.
+     * Third-party libraries the tracing needs, with one proof class each.
+     * An array, not Map.of: Map.of iteration order changes per JVM run.
      */
     private static final String[][] REQUIRED_LIBRARIES = {
             { "javassist", "javassist/ClassPool.class" },
             { "gson", "com/google/gson/Gson.class" },
     };
 
-    public static Map<String, Object> run(String compilerPath, String adapterVersion, int protocolVersion,
-            Pipeline deepProbe) {
-        return run(compilerPath == null ? List.of() : List.of(compilerPath), adapterVersion,
-                protocolVersion, deepProbe);
-    }
-
     /**
-     * Probes a whole classpath, the student's own compiler first.
-     *
-     * The split matters and is not cosmetic. **The four milestone classes are
-     * looked for in the primary entry only**: the reference jar carries a
-     * complete {@code ssw.mj.impl}, so counting its classes would report a
-     * milestone the student has not reached - they would be offered goto-def
-     * and type errors backed by a solution they did not write. **Everything
-     * else is looked for across every entry**, because the institute's
-     * template, javassist and gson are infrastructure the reference jar is
-     * there to supply; a student's {@code target/classes} is not expected to
-     * contain them and warning about it would be noise.
-     *
-     * Presence in the primary entry is the *only* usable milestone signal, and
-     * that is measured rather than assumed. Behaviour cannot substitute: with
-     * the reference jar behind them, every one of the five rows - including an
-     * empty directory - parses the fixture and produces a full trace and
-     * symbol table, because the loader backfills {@code ssw.mj.impl} from the
-     * jar. Strip {@code ssw/mj/impl/*} out of the support jar and the
-     * discrimination becomes perfect but useless: javassist resolves
-     * {@code Parser}'s references to {@code Tab} and {@code Code} while
-     * instrumenting it, so nothing below the {@code code} row loads at all.
+     * Probes a whole classpath, the student's own compiler first. Milestone classes
+     * count in the primary entry only; everything else in any entry.
+     * See docs/ARCHITECTURE.md "Milestone detection".
      */
     public static Map<String, Object> run(List<String> compilerEntries, String adapterVersion,
             int protocolVersion, Pipeline deepProbe) {
@@ -161,8 +102,7 @@ public final class Probe {
         }
 
         if (entries != null) {
-            // The student's own four classes, in the primary entry only. No
-            // warning: an absent one is a milestone, not a misconfiguration.
+            // Primary entry only; absent = milestone, not misconfiguration.
             for (String entry : MILESTONE_CLASSES) {
                 classes.put(classNameOf(entry), entries.has(entry));
             }
@@ -199,8 +139,7 @@ public final class Probe {
             }
         }
 
-        // Both of these need a real load and a real parse - see the class
-        // comment - so they stay null unless the caller asked for a deep probe.
+        // Need a real load and parse, so null unless deep.
         Map<String, Object> tracing = new LinkedHashMap<>();
         if (deepProbe == null) {
             tracing.put("parserLoads", null);
@@ -218,7 +157,6 @@ public final class Probe {
         result.put("infrastructure", infrastructure);
         result.put("libraries", libraries);
         result.put("tracing", tracing);
-        // Null on a shallow probe: every check runs the student's compiler.
         result.put("behaviour", deepProbe == null ? null : deepProbe.behaviourChecks());
         result.put("warnings", warnings);
         return result;
@@ -238,13 +176,7 @@ public final class Probe {
         return false;
     }
 
-    /**
-     * The entries of one classpath element, or null when it cannot be read.
-     *
-     * Unreadable is not an error for a *support* entry: the primary one has
-     * already reported the compiler's kind, and a missing jar behind it shows
-     * up as the libraries it was meant to supply going missing.
-     */
+    /** The entries of one classpath element, or null when it cannot be read (not an error for a support entry). */
     private static Entries entriesOf(Path path) {
         if (!Files.exists(path)) {
             return null;
@@ -265,8 +197,7 @@ public final class Probe {
     }
 
     private static Entries zipEntries(Path jar) throws IOException {
-        // Read the central directory once; the file is closed before returning,
-        // so nothing is held open across requests.
+        // Closed before returning, so nothing is held open across requests.
         Set<String> names = new HashSet<>();
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             zip.stream().forEach(entry -> names.add(entry.getName()));

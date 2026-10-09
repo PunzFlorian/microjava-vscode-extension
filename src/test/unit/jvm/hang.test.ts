@@ -1,7 +1,5 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
-import * as path from 'path';
 
 import { AdapterConnection } from '../../../adapter/connection';
 import { AnalyzeResult, DEADLINE_EXCEEDED, StatusNotification } from '../../../adapter/protocol';
@@ -11,34 +9,12 @@ import {
   AdapterUnavailableError,
   SupervisorEvent
 } from '../../../adapter/supervisor';
-
-// out/test/unit/hang.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
+import { ADAPTER_JAR, javaIsPresent, STUB_JAR } from '../support/jvm';
 
 /**
- * The claims this file pins were, until it existed, argued rather than
- * measured: that `mj/shutdown` answers during a hung parse, that the
- * supervisor's hard kill lands on a real JVM, and that the process it starts
- * afterwards is usable. The reference parser cannot be made to loop, so all
- * three rested on `SelfTest` asserting the worker thread is a daemon and on
- * `supervisor.test.ts` timing out a stand-in.
- *
- * `mjlsp/stub-compiler.jar` closes that: the reference compiler with its
- * parser replaced by one that spins forever on a program containing the
- * identifier `hang`. It is built by `npm run build:stub` and, like
- * `MicroJava.jar` which it is cut from, is gitignored - so this suite skips
- * rather than fails on a fresh clone.
- *
- * Everything here starts real JVMs and waits for real deadlines, which is why
- * the timeouts are in seconds rather than milliseconds.
+ * Hung-parse handling on real JVMs via `mjlsp/stub-compiler.jar` (loops on identifier `hang`):
+ * shutdown answers mid-hang, the hard kill lands, and the restarted process works. Skips without the jar.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(STUB_JAR) && javaIsPresent();
 
 /** A program the stub parses and answers. */
@@ -90,12 +66,7 @@ suite('a parse that really does not terminate', () => {
 
   suite('mj/shutdown during the hang', () => {
 
-    /**
-     * The claim the daemon threads exist for. Not "the process goes away" -
-     * `AdapterConnection.shutdown` would achieve that with SIGKILL on its own -
-     * but that the adapter *answers* and exits on its own, with the parse still
-     * spinning on a thread nothing can abort.
-     */
+    /** The adapter itself answers and exits while the parse thread still spins (daemon threads). */
     test('is answered, and the JVM exits cleanly with the parse still spinning', async function () {
       this.timeout(30000);
 

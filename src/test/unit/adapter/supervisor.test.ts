@@ -21,15 +21,7 @@ import {
   SupervisorEvent
 } from '../../../adapter/supervisor';
 
-/**
- * The supervisor is tested against a stand-in adapter, not against a JVM.
- *
- * Every behaviour that matters here is a failure - a parse that never returns,
- * a process that dies mid-request, an answer this client cannot read - and none
- * of them can be provoked on demand from the reference compiler, which is
- * correct and fast. The JVM-backed round trip lives in `adapter.test.ts`; this
- * suite is about what the supervisor does when the process misbehaves.
- */
+/** The supervisor against a stand-in adapter, so failures (hangs, deaths, bad answers) can be provoked on demand. */
 
 type AnalyzeBehaviour = 'ok' | 'hang' | 'reject' | 'malformed' | 'unbalanced' | 'panicked' | 'exit';
 
@@ -355,13 +347,9 @@ suite('adapter supervisor, the hard kill', () => {
   });
 
   /**
-   * Found against a compiler that really loops (`hang.test.ts`), because the
-   * fake used to kill silently. A killed JVM's exit arrives after the
-   * replacement has been started, and it was being read as a second, separate
-   * crash: it charged another failure against the restart budget, dropped the
-   * *replacement* from the host without killing it, and started a third
-   * process. So every hard deadline halved the restart allowance and leaked a
-   * JVM.
+  /**
+   * A killed JVM's exit arrives after its replacement started; it must not count as a second crash
+   * (which would burn restart budget and leak the replacement).
    */
   test('the killed process reporting its own death costs neither a restart nor a process', async () => {
     const fleet = new FakeFleet([{ analyze: 'hang' }, {}]);
