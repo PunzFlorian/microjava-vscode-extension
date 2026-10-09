@@ -6,22 +6,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Minimal JSON, hand-written on purpose.
- *
- * The adapter compiles against a bare JDK. The MicroJava compiler is loaded
- * reflectively at run time and is never on javac's classpath, so Gson - which
- * lives inside that jar - cannot be used to decode incoming requests. Requests
- * are small and their shapes are fixed, so a few hundred lines here is cheaper
- * than a dependency that would also have to be present in a student's own
- * classpath, which it may well not be.
- *
- * Write-side passthrough: {@link Raw} splices an already-serialised fragment in
- * unchanged. The Recorder trace arrives that way, straight from the Gson
- * instance inside the compiler jar, so it is never re-marshalled here.
- *
- * Values map as: object -> LinkedHashMap, array -> ArrayList, string -> String,
- * integral number -> Long, fractional number -> Double, true/false -> Boolean,
- * null -> null.
+ * Minimal JSON. Hand-written because the adapter builds against a bare JDK; the
+ * compiler jar's Gson is only reachable reflectively. {@link Raw} splices the
+ * Recorder trace (already serialised by that Gson) in unchanged.
+ * Values: object -> LinkedHashMap, array -> ArrayList, integer -> Long, fraction -> Double.
  */
 public final class Json {
 
@@ -339,14 +327,7 @@ public final class Json {
         return value instanceof String s ? s : null;
     }
 
-    /**
-     * A JSON number as a long, or {@code fallback} when it is absent or is
-     * something else.
-     *
-     * The parser yields {@code Long} for an integer and {@code Double} for a
-     * fraction, and a client writing JSON has no way to insist on either - so
-     * both are accepted rather than one being the contract.
-     */
+    /** A JSON number (Long or Double) as a long, or {@code fallback} when absent or not a number. */
     static long asLong(Object value, long fallback) {
         return value instanceof Number number ? number.longValue() : fallback;
     }

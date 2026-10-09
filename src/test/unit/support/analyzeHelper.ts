@@ -4,13 +4,13 @@ import { MicroJavaLexer } from '../../../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../../../grammar/generated/MicroJavaParser';
 import { SymbolCollector, SymbolNode } from '../../../server/symbols';
 
-export interface SyntaxError {
+interface SyntaxError {
   line: number;
   col: number;
   message: string;
 }
 
-export interface AnalyzeResult {
+interface AnalyzeResult {
   errors: SyntaxError[];
   variables: string[];
   methods: string[];

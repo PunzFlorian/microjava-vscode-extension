@@ -6,28 +6,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Turns the compiler's symbol table into JSON.
- *
- * The whole tree is still reachable after {@code parse()} even though the
- * program scope is closed: {@code Tab.closeScope()} only walks
- * {@code curScope = curScope.outer()} and discards nothing, and each
- * declaration rule copies its scope's map out as it finishes -
- * {@code progObj.locals}, {@code clazz.type.fields},
- * {@code singleton.type.fields}, {@code curMethod.locals}. So the walk starts
- * at the universe, finds the one {@code Obj} of kind {@code Prog}, and
- * descends through {@code Obj.locals} and {@code Struct.fields}.
- *
- * What is deliberately *not* here: source positions. An {@code Obj} carries
- * none, and inventing one would be worse than omitting it. Positions come from
- * joining this against the recorder trace, which happens on the client side.
+ * Turns the compiler's symbol table into JSON, walking from the universe's Prog
+ * Obj through Obj.locals and Struct.fields (still populated after parse()).
+ * No positions: those come from the client-side join with the trace.
  */
 final class Symtab {
 
-    /**
-     * Inserted by {@code Program()} as an {@code Obj.Kind.Meth} with no ident
-     * token and therefore no position. It is not a symbol a student wrote, so
-     * it must not reach an outline, a completion list or a symbol count.
-     */
+    /** Compiler-inserted {@code Meth} with no position; never shown to the student. */
     private static final String SYNTHETIC_INITIALISER = "<clinit>";
 
     private final Reflect reflect;
@@ -49,8 +34,7 @@ final class Symtab {
             if ("Prog".equals(reflect.objKind(entry.getValue()))) {
                 programObj = entry.getValue();
             } else {
-                // int, char, null, chr, ord, len - the compiler's own, not the
-                // student's, so they are named but not described.
+                // int, char, null, chr, ord, len: named but not described.
                 predeclared.add(entry.getKey());
             }
         }
@@ -58,15 +42,12 @@ final class Symtab {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("predeclared", predeclared);
         if (programObj == null) {
-            // The parse failed before `program <ident>` was accepted. Nothing
-            // was inserted, and that is a fact about the file, not an error.
+            // Parse failed before `program <ident>`: nothing inserted, not an error.
             result.put("program", null);
             return result;
         }
 
-        // Register every declared class and singleton before naming any type,
-        // so that a field of class type resolves to the class's name even when
-        // it is declared after the field that uses it.
+        // Register classes first so a field can name a class declared after it.
         Map<String, Object> globals = reflect.objLocals(programObj);
         if (globals != null) {
             for (Map.Entry<String, Object> entry : globals.entrySet()) {
@@ -91,7 +72,6 @@ final class Symtab {
 
         switch (kind) {
             case "Con":
-                // The constant's value, which is the only place it exists.
                 json.put("value", reflect.objVal(obj));
                 break;
             case "Var":
@@ -117,14 +97,8 @@ final class Symtab {
     }
 
     /**
-     * A method's parameters and locals, in source order, with the parameters
-     * marked.
-     *
-     * MicroJava has no block-level scope - a method's locals sit between its
-     * parameter list and its block - so one map holds both, parameters first,
-     * and {@code nPars} is where one ends and the other begins. The map is a
-     * {@code LinkedHashMap} behind an unmodifiable view, so the order is the
-     * source order.
+     * A method's parameters then locals, in source order (one map; {@code nPars}
+     * marks the boundary), with the parameters marked.
      */
     private List<Object> methodMembers(Object methodObj) {
         Map<String, Object> locals = reflect.objLocals(methodObj);

@@ -1,52 +1,26 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { capabilitiesOf, milestoneLabel, milestoneOf, supports } from '../../../adapter/capabilities';
+import { capabilitiesOf, milestoneLabel, milestoneOf, MILESTONES, supports } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
 import { joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
 import { symtabOf } from '../support/analyzeResult';
+import { REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
-// out/test/unit/jvm/milestones.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
-const MILESTONES = path.join(REPO_ROOT, 'mjlsp', 'milestones');
+const ROW_DIRS = path.join(REPO_ROOT, 'mjlsp', 'milestones');
 
 /**
- * The capability model against real class directories rather than a hand-built
- * probe result.
- *
- * `capabilities.test.ts` pins the policy and needs no JVM. This file pins the
- * thing that policy is only worth anything if it is true of: that a probe over
- * a directory shaped like a student's `target/classes` reports the row that
- * directory actually is. `npm run build:milestones` cuts the five rows out of
- * `MicroJava.jar` by deleting `ssw/mj/impl` classes from a full extraction, so
- * they are a real student implementation with the later milestones removed.
- *
- * Both the jar and the fixtures are gitignored, so this suite skips rather
- * than fails on a fresh clone - the same contract as `hang.test.ts`.
- *
- * It also pins the measurement that decided the model, because the model is
- * wrong if that measurement stops being true: with the reference jar behind
- * the student's entry, **every row analyses identically**, including an empty
- * directory. If a future handout changes `TracingClassLoader` so that stops
- * happening, a behavioural signal becomes possible and this file is where that
- * shows up.
+ * Probes real class directories (`npm run build:milestones`, rows cut from MicroJava.jar) and checks
+ * each reports the row it is. Also pins that with the reference jar behind it every row analyses
+ * identically, which is why the model reads class presence. Skips when the gitignored inputs are absent.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
-const ROWS: readonly Milestone[] = ['nothing', 'scanner', 'parser', 'tab', 'code'];
-
 const canRun = fs.existsSync(ADAPTER_JAR)
   && fs.existsSync(COMPILER_JAR)
-  && ROWS.every(row => fs.existsSync(path.join(MILESTONES, row)))
+  && MILESTONES.every(row => fs.existsSync(path.join(ROW_DIRS, row)))
   && javaIsPresent();
 
 /** The smallest program the reference grammar accepts, which declares a name. */
@@ -60,13 +34,7 @@ interface Measured {
   failure?: string;
 }
 
-/**
- * Probes and analyses one classpath, and shuts the JVM down again.
- *
- * One process per case rather than one for the suite: the row *is* the
- * classpath, and the supervisor's rule that one JVM serves exactly one
- * compiler is not something to work around in a test.
- */
+/** Probes and analyses one classpath in its own JVM (one JVM per compiler). */
 async function measure(entries: readonly string[]): Promise<Measured> {
   const adapter = AdapterConnection.start({
     adapterJar: ADAPTER_JAR,
@@ -97,7 +65,7 @@ async function measure(entries: readonly string[]): Promise<Measured> {
 }
 
 function rowDir(row: Milestone): string {
-  return path.join(MILESTONES, row);
+  return path.join(ROW_DIRS, row);
 }
 
 suite('milestone rows, against real class directories', () => {
@@ -110,7 +78,7 @@ suite('milestone rows, against real class directories', () => {
 
   test('a probe over each fixture reports the row that fixture is', async function () {
     this.timeout(60000);
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       const { probe } = await measure([rowDir(row), COMPILER_JAR]);
       assert.strictEqual(probe.compiler.kind, 'directory', `${row} is a class directory`);
       assert.strictEqual(milestoneOf(probe), row, `${row} should probe as ${row}`);
@@ -123,7 +91,7 @@ suite('milestone rows, against real class directories', () => {
     // behaviour only ever lowers the row: on the real handout a stub shadows
     // the jar and fails its check; here nothing does.
     this.timeout(60000);
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       const adapter = AdapterConnection.start({
         adapterJar: ADAPTER_JAR,
         compilerPath: joinEntries([rowDir(row), COMPILER_JAR]),
@@ -145,7 +113,6 @@ suite('milestone rows, against real class directories', () => {
   });
 
   test('a Tab-less directory reports + Parser and no more', async function () {
-    // M3's exit criterion, measured rather than modelled.
     this.timeout(30000);
     const { probe } = await measure([rowDir('parser'), COMPILER_JAR]);
     const capabilities = capabilitiesOf(probe);
@@ -172,12 +139,7 @@ suite('milestone rows, against real class directories', () => {
   });
 
   test('the probe reports its keys in a stable order', async function () {
-    // `Map.of` randomises its iteration order per JVM run, deliberately, and
-    // the probe used one - so `libraries` came back `javassist, gson` on one
-    // run and `gson, javassist` on the next, and the sentence shown to a
-    // student with an incomplete classpath named them in whichever order that
-    // JVM picked. Two probes in two processes, because one process cannot see
-    // its own salt.
+    // `Map.of` iteration order is salted per JVM, so check stable order across two processes.
     this.timeout(40000);
     const first = await measure([rowDir('code'), COMPILER_JAR]);
     const second = await measure([rowDir('code'), COMPILER_JAR]);
@@ -200,8 +162,7 @@ suite('milestone rows, against real class directories', () => {
   });
 
   test('an absent milestone class is reported without a warning', async function () {
-    // A student who has not written Tab has nothing wrong with their setup,
-    // and `Probe` used to say "Missing from the compiler: ssw.mj.impl.Tab".
+    // A student who has not written Tab has nothing wrong with their setup.
     this.timeout(30000);
     const { probe } = await measure([rowDir('parser'), COMPILER_JAR]);
 
@@ -252,7 +213,7 @@ suite('milestone rows, against real class directories', () => {
     // whole classpath and backfills `ssw.mj.impl` from the jar.
     this.timeout(60000);
     const measurements = [];
-    for (const row of ROWS) {
+    for (const row of MILESTONES) {
       measurements.push(await measure([rowDir(row), COMPILER_JAR]));
     }
 
@@ -260,9 +221,9 @@ suite('milestone rows, against real class directories', () => {
     assert.ok(first.traceEntries !== null && first.traceEntries > 0,
       'even the empty directory analyses, which is the finding');
     for (const [index, measured] of measurements.entries()) {
-      assert.strictEqual(measured.failure, undefined, `${ROWS[index]} analysed`);
-      assert.strictEqual(measured.traceEntries, first.traceEntries, `${ROWS[index]} trace`);
-      assert.strictEqual(measured.symbols, first.symbols, `${ROWS[index]} symbols`);
+      assert.strictEqual(measured.failure, undefined, `${MILESTONES[index]} analysed`);
+      assert.strictEqual(measured.traceEntries, first.traceEntries, `${MILESTONES[index]} trace`);
+      assert.strictEqual(measured.symbols, first.symbols, `${MILESTONES[index]} symbols`);
     }
   });
 });
@@ -276,14 +237,7 @@ suite('milestone rows, when the compiler is rebuilt', () => {
   });
 
   test('a rebuild at the same path moves the row, in a live process', async function () {
-    // M4's exit criterion. The student's path never changes - they write `Tab`
-    // and press build - so nothing about the *configuration* is different, and
-    // before M4 only a configuration change invalidated anything.
-    //
-    // The row is what this can measure. What it deliberately does not claim is
-    // that the *analysis* changes: with the reference jar behind the student's
-    // entry every row analyses identically, which is the measurement pinned in
-    // this file's first suite and the reason the model reads class presence.
+    // A rebuild that adds `Tab` (no config change) must move the row; analysis is unchanged by design.
     this.timeout(60000);
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-rebuild-'));
     const classes = path.join(workspace, 'classes');
@@ -320,12 +274,8 @@ suite('milestone rows, when the compiler is rebuilt', () => {
   });
 
   test('a rebuilt parser is the one that answers after a recycle', async function () {
-    // The test above only ever *adds* a class, which javassist has never seen.
-    // The everyday rebuild changes `Parser.class`, the one class the tracing
-    // loader instruments - and javassist's JVM-wide ClassPool keeps a modified
-    // class's bytecode in memory, so a new loader alone would define the old
-    // parser again. The stub parser reports exactly one error on any program
-    // without `hang`; the reference parser reports none on the fixture.
+    // Rebuilding `Parser.class` (the instrumented class) must not reuse the old bytecode from javassist's
+    // JVM-wide ClassPool. The stub parser reports one error without `hang`; the reference reports none.
     this.timeout(60000);
     const stubParser = path.join(REPO_ROOT, 'mjlsp', 'stub', 'out', 'ssw', 'mj', 'impl', 'Parser.class');
     if (!fs.existsSync(stubParser)) {

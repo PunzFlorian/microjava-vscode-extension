@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -18,23 +17,10 @@ import {
 } from '../../../adapter/protocol';
 import { AdapterSupervisor, SupervisorEvent } from '../../../adapter/supervisor';
 import { symtabOf } from '../support/analyzeResult';
+import { fixture, REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
-// out/test/unit/adapter.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const COMPILER_JAR = path.join(REPO_ROOT, 'MicroJava.jar');
-
-/**
- * The rest of the unit suite is pure and needs neither a JVM nor the compiler
- * jar, which is gitignored. This one is the M0 exit criterion - the round trip
- * itself - so it needs both, and skips when they are absent rather than
- * failing a fresh clone.
- */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
+/** The real adapter round trip; needs the JVM and the gitignored compiler jar, skips otherwise. */
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(COMPILER_JAR) && javaIsPresent();
 
 suite('mjlsp adapter', () => {
@@ -190,10 +176,6 @@ suite('mjlsp adapter, misconfigured', () => {
 suite('mjlsp analyze', () => {
 
   let adapter: AdapterConnection | undefined;
-
-  function fixture(name: string): string {
-    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
-  }
 
   suiteSetup(function () {
     if (!canRun) {
@@ -356,9 +338,7 @@ suite('mjlsp analyze', () => {
 
   test('a shallow probe is answered while an analysis is in flight', async function () {
     this.timeout(20000);
-    // M3 moved the compiler work onto a worker thread, so the read loop stays
-    // answerable. Both settling is the claim; which first is the scheduler's
-    // business, and asserting an order here would be a flaky test.
+    // Work runs on a worker thread, so the read loop stays answerable. Order is not asserted (flaky).
     const [analysis, probe] = await Promise.all([
       adapter!.analyze({ path: 'test.mj', source: fixture('test.mj') }),
       adapter!.probe()
@@ -406,10 +386,6 @@ suite('adapter supervision, against a real JVM', () => {
 
   let supervisor: AdapterSupervisor | undefined;
   const events: SupervisorEvent[] = [];
-
-  function fixture(name: string): string {
-    return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', name), 'utf8');
-  }
 
   suiteSetup(function () {
     if (!canRun) {

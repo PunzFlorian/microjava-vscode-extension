@@ -1,30 +1,12 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 
 import { joinAnalysis, joinSymbols, JoinResult } from '../../../adapter/join';
-import { AnalyzeResult, SymbolInfo, TraceEntry } from '../../../adapter/protocol';
+import { SymbolInfo, TraceEntry } from '../../../adapter/protocol';
 import { buildTraceTree, deepestRuleAt, isRuleNode, spanContains, walkTree } from '../../../adapter/trace';
 import { symtabOf } from '../support/analyzeResult';
+import { fixtureLines as source, golden } from '../support/files';
 
-// out/test/unit/traceJoin.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const FIXTURE_DIR = path.join(REPO_ROOT, 'test-fixtures');
-
-/**
- * These tests run against recorded `mj/analyze` responses, so they need
- * neither a JVM nor the gitignored compiler jar - but they are still measured
- * against what the reference compiler actually produced, not an invented
- * shape. Re-record with `npm run record:goldens`.
- */
-function golden(fixture: string): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'goldens', `${fixture}.json`);
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
-}
-
-function source(fixture: string): string[] {
-  return fs.readFileSync(path.join(FIXTURE_DIR, `${fixture}.mj`), 'utf8').split(/\r?\n/);
-}
+// Recorded `mj/analyze` responses: no JVM or compiler jar needed. Re-record with `npm run record:goldens`.
 
 /** The five in-repo fixtures, then three deliberately damaged ones. */
 const CLEAN = ['prims', 'test', 'Valid'];

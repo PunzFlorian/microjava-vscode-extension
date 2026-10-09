@@ -5,14 +5,13 @@ import {
   adapterJarIsPresent,
   closeAllEditors,
   diagnosticsFrom,
+  EXTENSION_ID,
   fixture,
   jarIsPresent,
   openFixture,
   revertActiveEditor,
   waitFor
 } from './helpers';
-
-const EXTENSION_ID = 'PunzFlorian.microjava-support';
 
 /**
  * These run inside a real VS Code extension host, so they exercise the parts the
@@ -28,7 +27,7 @@ suite('MicroJava extension', () => {
     // was started some other way.
     await openFixture('Valid.mj');
     assert.ok(
-      adapterJarIsPresent(EXTENSION_ID),
+      adapterJarIsPresent(),
       'mjlsp/mjlsp.jar is missing, so the extension can only run the ANTLR tier.'
         + ' Run `npm run build:java`.'
     );
@@ -52,15 +51,10 @@ suite('MicroJava extension', () => {
   });
 
   test('the language server reports a syntax error, and says which tier found it', async function () {
-    // This is the test that proves the server process actually came up: without
-    // its antlr4ts runtime it crashes on load, highlighting still works, and no
-    // diagnostic ever arrives.
-    //
-    // Which tier answers depends on whether a compiler was found. Both are
-    // asserted rather than one being assumed, because getting this wrong is
-    // invisible - a syntax error is the one thing both tiers report.
+    // Proves the server process came up (without its antlr4ts runtime it crashes on load).
+    // Either tier may answer, so the source is asserted per case.
     const document = await openFixture('SyntaxError.mj');
-    const compilerAvailable = jarIsPresent(EXTENSION_ID);
+    const compilerAvailable = jarIsPresent();
     const source = compilerAvailable ? 'microjava' : 'antlr';
 
     const diagnostics = await waitFor(
@@ -91,7 +85,7 @@ suite('MicroJava extension', () => {
   });
 
   test('the ANTLR tier emits no diagnostics while a compiler is available', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
@@ -227,13 +221,11 @@ suite('MicroJava extension', () => {
   });
 
   test('the compiler tier reports a semantic error the grammar cannot see', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
-    // The whole point of Phase 1, end to end and with nothing run: opening the
-    // file is enough. `undefinedVar not found` is a *resolution* failure, so no
-    // grammar can produce it - the ANTLR tier parses this file cleanly.
+    // `undefinedVar not found` is a resolution error no grammar can produce; opening the file suffices.
     const document = await openFixture('SemanticError.mj');
 
     const diagnostics = await waitFor(
@@ -261,7 +253,7 @@ suite('MicroJava extension', () => {
   });
 
   test('the compiler tier analyses the buffer, not the file on disk', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
@@ -297,7 +289,7 @@ suite('MicroJava extension', () => {
   });
 
   test('a semantic error fails the run and does not produce an .obj', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
@@ -321,13 +313,11 @@ suite('MicroJava extension', () => {
   });
 
   test('one error is underlined once, not once per producer', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
-    // The run command used to publish its own diagnostics from the compiled
-    // file. With the tier live those are the same errors, so both together
-    // squiggled every one twice.
+    // With the tier live, Run must not publish the same errors a second time.
     const document = await openFixture('SemanticError.mj');
     await waitFor('a compiler diagnostic', () =>
       diagnosticsFrom(document.uri, 'microjava').length > 0
@@ -342,7 +332,7 @@ suite('MicroJava extension', () => {
   });
 
   test('a real course file compiles, runs and reports nothing', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 
@@ -364,7 +354,7 @@ suite('MicroJava extension', () => {
   });
 
   test('a valid file compiles and writes an .obj', async function () {
-    if (!jarIsPresent(EXTENSION_ID)) {
+    if (!jarIsPresent()) {
       return this.skip();
     }
 

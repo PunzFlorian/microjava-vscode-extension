@@ -1,23 +1,9 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 import { DiagnosticSeverity } from 'vscode-languageserver';
 
 import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../../../adapter/protocol';
 import { COMPILER_SOURCE, toDiagnostics, unreportedErrorCount } from '../../../server/diagnostics';
-
-// out/test/unit/compilerDiagnostics.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-
-/** A recorded `mj/analyze` response - real compiler output, no JVM needed. */
-function golden(fixture: string): AnalyzeResult {
-  const file = path.join(REPO_ROOT, 'goldens', `${fixture}.json`);
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as AnalyzeResult;
-}
-
-function sourceLines(fixture: string): string[] {
-  return fs.readFileSync(path.join(REPO_ROOT, 'test-fixtures', `${fixture}.mj`), 'utf8').split(/\r?\n/);
-}
+import { fixtureLines, golden } from '../support/files';
 
 function token(kind: string, line: number, col: number, val: string | null, label = kind): TokenInfo {
   return { kind, label, line, col, val, numVal: 0 };
@@ -174,7 +160,7 @@ suite('compiler diagnostics', () => {
     // said. A range that runs past the end of its line is the failure this
     // catches.
     for (const fixture of ['SyntaxError', 'SemanticError', 'Garbage', 'HalfWritten', 'Panic']) {
-      const lines = sourceLines(fixture);
+      const lines = fixtureLines(fixture);
       const diagnostics = toDiagnostics(golden(fixture));
       assert.ok(diagnostics.length > 0, `${fixture} should have reported something`);
 
@@ -193,7 +179,7 @@ suite('compiler diagnostics', () => {
   test('a named symbol is underlined where it is written, on real compiler output', () => {
     // `    x = undefinedVar;` - the identifier starts at column 9 (1-based),
     // and the compiler reports the error at 21.
-    const lines = sourceLines('SemanticError');
+    const lines = fixtureLines('SemanticError');
     const [diagnostic] = toDiagnostics(golden('SemanticError'));
 
     assert.strictEqual(diagnostic.code, 'NOT_FOUND');

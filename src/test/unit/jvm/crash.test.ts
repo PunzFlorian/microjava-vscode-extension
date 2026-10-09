@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,39 +10,13 @@ import { buildTraceTree } from '../../../adapter/trace';
 import { AdapterSupervisor } from '../../../adapter/supervisor';
 import { crashDiagnostic } from '../../../server/crashDiagnostic';
 import { classDirectoriesOf, findJavaSource } from '../../../server/javaSource';
-
-// out/test/unit/jvm/crash.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
-const STUB_JAR = path.join(REPO_ROOT, 'mjlsp', 'stub-compiler.jar');
+import { ADAPTER_JAR, javaIsPresent, STUB_JAR } from '../support/jvm';
 
 /**
- * M6's claim, measured against a parser that really throws.
- *
- * `crashDiagnostic.test.ts` runs on a recorded crash and is the fast, jar-less
- * half; it can only ever be as true as the recording. This half is what keeps
- * the recording honest, and it is the only place three things are actually
- * demonstrated rather than believed:
- *
- * - **The stack survives javassist.** The parser is instrumented at load time,
- *   and if that disturbed the line-number table the top frame would name the
- *   wrong line - or no line - and nothing downstream could tell.
- * - **The trace survives the throw.** `insertAfter` is not `asFinally`, so the
- *   rule that threw never records its exit. Everywhere else in this codebase
- *   an unbalanced trace is damage; here it is the only evidence of which rule
- *   the parser died in, and it has to be *readable* after the fact.
- * - **A crash is an answer, not a failure.** It arrives as a resolved
- *   `mj/analyze`, because a `-32803` would throw away the trace, the tokens
- *   and the errors the dying parse had already reported.
- *
- * The stub is gitignored and cut from `MicroJava.jar`, so this suite skips
- * rather than fails on a fresh clone - the same contract as `hang.test.ts`.
+ * Crash handling against a parser that really throws: the stack survives javassist, the
+ * unbalanced trace still shows the dying rule, and a crash is a resolved `mj/analyze` answer.
+ * Skips when the gitignored stub jar is absent.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
-
 const canRun = fs.existsSync(ADAPTER_JAR) && fs.existsSync(STUB_JAR) && javaIsPresent();
 
 /** The stub throws one rule deep on seeing `crash`. Line 3, column 15. */
@@ -81,11 +54,7 @@ suite('a compiler that throws', () => {
     assert.strictEqual(result.crash?.exception, 'java.lang.NullPointerException');
   });
 
-  /**
-   * The measurement M6 rests on. A `-32803` carries a stack and nothing else;
-   * if the line were wrong or absent, the student would be sent to the wrong
-   * line of their own Java with no way to notice.
-   */
+  /** A wrong or missing line would send the student to the wrong line of their Java. */
   test('reports the real line of the compiler class that threw', async function () {
     this.timeout(20000);
     const result = await crashed();
@@ -149,15 +118,7 @@ suite('a compiler that throws', () => {
     assert.deepStrictEqual(diagnostic.range.start, { line: 2, character: 4 });
   });
 
-  /**
-   * The jump, against a real filesystem rather than an injected one.
-   *
-   * `javaSource.test.ts` pins the candidate *order* with the disk stubbed out;
-   * what it cannot show is that the class name and file name a real crash
-   * carries actually compose into the path a real Maven checkout has. So this
-   * lays out one - `target/classes` beside `src/main/java` - and resolves the
-   * frame the stub really threw from.
-   */
+  /** The crashing frame resolves to a real `.java` beside a real `target/classes` layout. */
   test('resolves the crashing frame to a real .java file beside the classes', async function () {
     this.timeout(20000);
     const result = await crashed();

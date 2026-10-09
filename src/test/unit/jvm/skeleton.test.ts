@@ -1,5 +1,4 @@
 import * as assert from 'assert';
-import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -7,41 +6,17 @@ import { capabilitiesOf } from '../../../adapter/capabilities';
 import { AdapterConnection } from '../../../adapter/connection';
 import { AnalyzeResult, joinEntries, missingEssentials, ProbeResult } from '../../../adapter/protocol';
 import { Milestone } from '../../../shared/tier';
+import { REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, javaIsPresent } from '../support/jvm';
 
-// out/test/unit/jvm/skeleton.test.js -> the repository root.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const ADAPTER_JAR = path.join(REPO_ROOT, 'mjlsp', 'mjlsp.jar');
 const SKELETON_OUT = path.join(REPO_ROOT, 'mjlsp', 'skeleton', 'out');
 
 /**
- * The adapter against the course's real handout, week by week.
- *
- * `milestones.test.ts` runs rows cut out of a finished compiler by deleting
- * classes. No student ever has that: the skeleton ships Scanner, Parser, Tab
- * and Code as compilable stubs, so a real `target/classes` holds all four from
- * week one. `npm run build:skeleton` compiles the handout as shipped (`week0`)
- * and with each graded exercise submission laid over it (`P-1`, `P-2`, …).
- *
- * The handout and the submissions are gitignored - the institute's code and
- * one student's work - so this suite skips rather than fails without them,
- * and a state that was not built is left out rather than failed.
- *
- * Every state runs on the skeleton's own javassist and gson, with no
- * `MicroJava.jar` behind it: that is a student's real classpath, and it means
- * nothing the reference compiler does can stand in for a stub.
+ * The adapter against the real course handout (`week0`) and each graded submission laid over it,
+ * on the handout's own lib jars with no MicroJava.jar. Built by `npm run build:skeleton`; skips without inputs.
  */
-function javaIsPresent(): boolean {
-  const probe = cp.spawnSync('java', ['-version'], { stdio: 'ignore' });
-  return !probe.error && probe.status === 0;
-}
 
-/**
- * What each state's parser does with a known-good program, measured.
- *
- * Until exercise 2 there is no parser - the stub's `Program()` is empty, so
- * `check(eof)` fails at 1:1 and throws `PanicMode`. P-1 is the scanner
- * exercise and leaves the parser stub untouched.
- */
+/** Whether each state's parser accepts a known-good program (the stub `Program()` throws PanicMode at 1:1). */
 const PARSES: Record<string, boolean> = {
   'week0': false,
   'P-1': false,
@@ -52,7 +27,7 @@ const PARSES: Record<string, boolean> = {
   'P-6': true
 };
 
-/** The row and recovery flag each state has earned, measured in the M3 spike. */
+/** The row and recovery flag each state has earned. */
 const ROW: Record<string, Milestone> = {
   'week0': 'nothing', 'P-1': 'scanner', 'P-2': 'parser', 'P-3': 'parser', 'P-4': 'tab', 'P-5': 'code', 'P-6': 'code'
 };
@@ -205,8 +180,7 @@ suite('the course skeleton, analysed', () => {
   });
 
   test('the instrumented classes are not written where the adapter was started', async function () {
-    // The handout's TracingClassLoader writes them to the JVM's working
-    // directory, which used to be inherited - the student's workspace folder.
+    // The handout's TracingClassLoader writes them to the JVM's working directory (the workspace, if inherited).
     this.timeout(20000);
     const stray = path.join(process.cwd(), 'ssw');
     const before = fs.existsSync(stray);

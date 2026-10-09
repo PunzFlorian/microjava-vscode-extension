@@ -11,13 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Self-test for the parts that need a real MicroJava compiler on the
- * classpath: the reverse message map, the pipeline, and the symbol table walk.
- *
- * Skips - loudly, and with exit status 0 - when no compiler is present, since
- * {@code MicroJava.jar} is gitignored and a fresh clone does not have it.
- *
- * Run with {@code npm run test:java}.
+ * Self-test needing a real compiler: the reverse message map, the pipeline and the
+ * symbol table walk. Skips with exit 0 without MicroJava.jar.
  */
 public final class CompilerSelfTest {
 
@@ -55,13 +50,8 @@ public final class CompilerSelfTest {
     // ----------------------------------------------------------------- checks
 
     /**
-     * Every message, rendered with every argument, must reverse to its own
-     * enum name.
-     *
-     * The argument set is deliberately adversarial: it includes each token
-     * kind's label - which is what {@code TOKEN_EXPECTED} actually carries -
-     * plus identifiers, numbers, an over-long literal, and the text of the two
-     * messages that end in "expected" and therefore shadow it.
+     * Every message, rendered with adversarial arguments (token labels, the two
+     * messages ending in "expected"), must reverse to its own enum name.
      */
     private static void messageCodesRoundTrip(Reflect reflect) {
         MessageCodes codes = new MessageCodes(reflect);
@@ -174,13 +164,7 @@ public final class CompilerSelfTest {
         }
     }
 
-    /**
-     * {@code class Node { Node next; }} must not take the adapter down.
-     *
-     * This is the shape that makes {@code Struct.toString()} recurse until
-     * StackOverflowError, and it is the canonical linked list, so students
-     * write it on purpose.
-     */
+    /** {@code class Node { Node next; }} (Struct.toString() recursion) must not take the adapter down. */
     private static void selfReferentialClass() {
         String source = "program P class Node { int val; Node next; } { void main ( ) { } }";
         Map<String, Object> result;
@@ -205,13 +189,7 @@ public final class CompilerSelfTest {
         }
     }
 
-    /**
-     * Lexical errors must appear with their codes.
-     *
-     * They are the reason the reverse map exists: only the parser is
-     * instrumented, so the trace never sees them, and they are the half of the
-     * error set that a trace-sourced diagnostic would silently drop.
-     */
+    /** Lexical errors must appear with their codes (the trace never sees them). */
     private static void lexicalErrorsAreClassified() {
         String source = "program P int i; { void main ( ) { i = 99999999999; } }";
         Map<String, Object> result = new Pipeline().analyze("Lexical.mj", source);
