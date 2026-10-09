@@ -8,8 +8,10 @@ and a one-click compile-and-run for `.mj` files.
 ## Features
 
 - **Syntax highlighting** for `.mj` files (TextMate grammar).
-- **Live syntax diagnostics** while typing, from an ANTLR parser generated from
-  the official MicroJava EBNF.
+- **Two tiers.** With a compiler available, every diagnostic comes from *your*
+  compiler (see below). Without one, a built-in ANTLR parser generated from the
+  official MicroJava EBNF reports syntax errors instead. The status bar says
+  which tier is talking.
 - **Completion** for the classes, singletons, methods, globals, constants,
   fields, parameters and locals declared in the current file, plus the language
   keywords.
@@ -44,11 +46,18 @@ and a one-click compile-and-run for `.mj` files.
   which answers are not yours.
 - **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
   the extension notices, reloads it (the status-bar icon spins meanwhile) and
-  re-analyses the open files. No window reload needed.
+  re-analyses the open files. No window reload needed. If a rebuild is ever
+  missed (e.g. on a network home directory), run **MicroJava: Reload
+  Compiler** (`microjava.reloadCompiler`).
+- **Restricted Mode** — in an untrusted workspace only highlighting, the
+  outline, completion and syntax errors are available. Analysing with a
+  compiler and Run are off, since both execute code found in the workspace;
+  trust the workspace to turn them on.
 
 ## Requirements
 
-A JDK 21 or newer on `PATH`, and either the course's skeleton project (which
+A JDK 21 or newer on `PATH` (or set `microjava.javaPath` to the `java`
+executable; changing it restarts the language server), and either the course's skeleton project (which
 carries everything your compiler needs to run) or `MicroJava.jar` (the
 reference compiler and MicroJava VM, supplied by the course - neither is part
 of this repository). Without a compiler the extension still highlights,
@@ -60,9 +69,10 @@ Which compiler answers is found in this order, first hit wins:
    your class output directory. A relative path resolves against the first
    workspace folder.
 2. Your own build output: `target/classes` (Maven) or `out/production/*`
-   (IntelliJ) in a workspace folder, or in the nearest project root above the
-   open `.mj` file (a folder with `pom.xml`, `target`, `build.gradle` or
-   `.idea` - the course skeleton is an IntelliJ project).
+   (IntelliJ) in the nearest project root above the open `.mj` file (a folder
+   with `pom.xml`, `target`, `build.gradle` or `.idea` - the course skeleton is
+   an IntelliJ project), then in the workspace folders, the one holding the
+   open file first.
 3. `MicroJava.jar` in a workspace folder, then next to the extension.
 
 Your own classes always win over the reference jar. The jars in your
@@ -117,7 +127,12 @@ the highlighting nor the comment-toggle command offers it.
 
 MIT — see [LICENSE](LICENSE).
 
-## Development
+## For developers
+
+Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (processes, source
+layout, how each piece works and why), and
+[`mjlsp/PROTOCOL.md`](mjlsp/PROTOCOL.md) for the wire contract between the
+language server and the Java adapter.
 
 ```sh
 npm install
@@ -159,7 +174,8 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 
 | Path | Contents |
 |------|----------|
-| `src/client/extension.ts` | Client activation, `microjava.runFile`, the status bar, the compiler watchers |
+| `src/client/extension.ts` | Client activation, the status bar, the compiler watchers, `microjava.reloadCompiler` |
+| `src/client/run.ts` | `microjava.runFile`: compile and run the open file |
 | `src/client/compilerPath.ts` | Which compiler to use: the setting, the student's build output, the reference jar |
 | `src/client/javaCommand.ts` | The `java` command lines for compiling and running |
 | `src/client/runOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
@@ -178,6 +194,7 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/tools/` | Developer scripts: golden recording, spikes |
 | `tools/acceptance/` | The acceptance protocol, automated against a packaged `.vsix` |
 | `mjlsp/` | The `mjlsp` Java adapter and its wire contract - see `mjlsp/PROTOCOL.md` |
+| `docs/ARCHITECTURE.md` | How the pieces fit together, and why |
 | `syntaxes/microjava.tmLanguage.json` | TextMate highlighting grammar |
 | `planning/` | Ideas for later, and risks already investigated |
 
