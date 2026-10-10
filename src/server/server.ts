@@ -21,7 +21,9 @@ import {
   PrepareRenameParams,
   WorkspaceEdit,
   ResponseError,
-  ErrorCodes
+  ErrorCodes,
+  LSPErrorCodes,
+  SemanticTokens
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -37,7 +39,15 @@ import { buildCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
-import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from './resolution';
+import {
+  definitionAt,
+  hoverAt,
+  prepareRenameAt,
+  referencesAt,
+  renameAt,
+  SEMANTIC_TOKENS_LEGEND,
+  semanticTokensOf
+} from './resolution';
 import { AnalyzeResult } from '../adapter/protocol';
 import { CrashContext } from './crashDiagnostic';
 import { classDirectoriesOf, findJavaSource } from './javaSource';
@@ -196,10 +206,16 @@ function startCompilerTier(options: AdapterInitOptions): void {
     analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
     recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
     clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
-    onReady: () => void connection.languages.diagnostics.refresh(),
-    onInvalidated: () => void connection.languages.diagnostics.refresh(),
+    onReady: () => refreshCompilerViews(),
+    onInvalidated: () => refreshCompilerViews(),
     onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
   });
+}
+
+/** Both pull-model views that read the compiler's analysis; neither hears about a late answer otherwise. */
+function refreshCompilerViews(): void {
+  void connection.languages.diagnostics.refresh();
+  void connection.languages.semanticTokens.refresh();
 }
 
 function useCompiler(notification: CompilerPathNotification): void {
@@ -253,6 +269,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       hoverProvider: true,
       // `prepareProvider` refuses a rename, with a reason, before a new name is typed.
       renameProvider: { prepareProvider: true },
+      semanticTokensProvider: { legend: SEMANTIC_TOKENS_LEGEND, full: true },
       completionProvider: {
         resolveProvider: false,
         // No identifier characters: VS Code already completes words, and they reopened the popup per keystroke.
@@ -386,6 +403,24 @@ connection.onRenameRequest((params: RenameParams) => {
   }
   const edit = renameAt(result, params.textDocument.uri, params.position, params.newName);
   return typeof edit === 'string' ? refuse(edit) : (edit satisfies WorkspaceEdit);
+});
+
+/**
+ * Highlighting from the student's own symbol table, at the `tab` row; below it, or with no
+ * analysis, an empty answer leaves the editor's grammar colouring. A stale analysis would paint
+ * old offsets, so it is cancelled instead: VS Code keeps the tokens it has, and the refresh when
+ * the analysis lands asks again.
+ */
+connection.languages.semanticTokens.on((params): SemanticTokens => {
+  const uri = params.textDocument.uri;
+  const result = resolvableAnalysis(uri);
+  if (!result) {
+    return { data: [] };
+  }
+  if (compilerTier?.analysedVersion(uri) !== documents.get(uri)?.version) {
+    throw new ResponseError(LSPErrorCodes.ServerCancelled, 'the compiler has not caught up with this edit');
+  }
+  return semanticTokensOf(result);
 });
 
 documents.onDidClose(event => {

@@ -29,6 +29,10 @@ and a one-click compile-and-run for `.mj` files.
   the local. Rename refuses rather than guesses whenever it cannot see every
   occurrence. They need a compiler that has a working `Tab`; the status bar
   names the milestone row yours reaches.
+- **Highlighting from your symbol table** — with the same `Tab`, names are
+  coloured by what your compiler declared them as: classes, methods, fields,
+  parameters, constants, and globals apart from locals. Until then the
+  grammar's highlighting stays.
 - **Compiler crashes as diagnostics** — when *your* compiler throws, the
   exception, the line of your Java that threw and the rule it was parsing are
   reported on the MicroJava line that provoked it, with the Java frames listed
@@ -180,12 +184,12 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/client/javaCommand.ts` | The `java` command lines for compiling and running |
 | `src/client/runOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
 | `src/client/codeLens.ts` | The Run CodeLens |
-| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens |
 | `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
 | `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
 | `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |
 | `src/server/javaSource.ts` | Finds the student's `.java` file for a stack frame |
-| `src/server/resolution.ts` | Definition, references, hover and rename over the compiler's symbol table |
+| `src/server/resolution.ts` | Definition, references, hover, rename and semantic tokens over the compiler's symbol table |
 | `src/server/symbols.ts` | The outline, and the names completion offers (`SymbolCollector`) |
 | `src/server/completions.ts` | Completion items |
 | `src/shared/tier.ts` | What the client and server say to each other about the active tier and milestone |
