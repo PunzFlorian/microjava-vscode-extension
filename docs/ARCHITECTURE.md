@@ -200,8 +200,12 @@ Derived flags:
 independent of what is implemented, so a later feature cannot light up on the
 wrong row by accident. Diagnostics need `parser`; resolution features need
 `tab` (below it the jar's `Tab` would answer, and a confidently wrong jump is
-worse than none); Run needs `code`. Below `parser` the compiler is ruled out
-and the message names the stub that blocks.
+worse than none). Below `parser` the compiler is ruled out and the message
+names the stub that blocks.
+
+Run is not gated by row. It refuses while any class is in `unfinished`: a stub
+compiles, and a stub `Code` reports "No errors." and writes an empty `.obj`
+that the VM calls corrupted. A class the reference jar stands in for runs.
 
 The client shows all of this in the **milestone panel** (`src/client/milestones.ts`,
 an Explorer view the status-bar item opens): every row, what it unlocks, and why
