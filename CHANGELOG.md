@@ -7,6 +7,12 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Added
 
+- **Semantic highlighting from the student's own symbol table.** At the `+ Tab`
+  row, identifiers are coloured as the compiler declared them (class, method,
+  field, parameter, constant, global or local variable). Below it, or while no
+  analysis is available, the grammar's highlighting is left alone.
+  Semantic highlighting is on by default for `.mj` files, even in themes that
+  leave it off; the `editor.semanticHighlighting.enabled` setting still wins.
 - **Restricted Mode support.** In an untrusted workspace the extension now
   declares limited support: highlighting, the outline, completion and syntax
   errors keep working, while the compiler tier and Run are off, since both

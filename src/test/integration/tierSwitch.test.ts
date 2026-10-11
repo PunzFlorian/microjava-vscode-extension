@@ -407,6 +407,11 @@ suite('goto-definition in the editor', () => {
         document.uri,
         caret
       )) ?? [];
+    const semanticTokens = () =>
+      vscode.commands.executeCommand<vscode.SemanticTokens | undefined>(
+        'vscode.provideDocumentSemanticTokens',
+        document.uri
+      );
 
     await useCompiler(withParser);
 
@@ -428,6 +433,11 @@ suite('goto-definition in the editor', () => {
       await definitions(),
       [],
       'the `parser` row answered goto-definition off a reference Tab that is not the student`s'
+    );
+    assert.strictEqual(
+      (await semanticTokens())?.data.length ?? 0,
+      0,
+      'the `parser` row coloured names from a reference Tab that is not the student`s'
     );
 
     await useCompiler(withTab);
@@ -486,5 +496,15 @@ suite('goto-definition in the editor', () => {
       5,
       'a rename must rewrite the declaration and all four uses, or it leaves one behind'
     );
+
+    // The first token is `Test` in `program Test`, at 1:9.
+    const legend = await vscode.commands.executeCommand<vscode.SemanticTokensLegend>(
+      'vscode.provideDocumentSemanticTokensLegend',
+      document.uri
+    );
+    const tokens = await semanticTokens();
+    assert.ok(tokens && tokens.data.length > 0, 'the `tab` row produced no semantic tokens');
+    assert.deepStrictEqual(Array.from(tokens.data.slice(0, 2)), [0, 8]);
+    assert.strictEqual(legend.tokenTypes[tokens.data[3]], 'namespace');
   });
 });

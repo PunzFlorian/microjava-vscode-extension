@@ -1,7 +1,17 @@
-// Goto-definition, references, hover and rename over the compiler's resolution.
+// Goto-definition, references, hover, rename and semantic tokens over the compiler's resolution.
 // Not gated here; `server.ts` applies the milestone gate. See docs/ARCHITECTURE.md
 // "Trace model" and "Position conventions".
-import { Hover, Location, Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
+import {
+    Hover,
+    Location,
+    Position,
+    Range,
+    SemanticTokens,
+    SemanticTokensBuilder,
+    SemanticTokensLegend,
+    TextEdit,
+    WorkspaceEdit
+} from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
 import { buildTraceTree } from '../adapter/trace';
@@ -252,4 +262,67 @@ export function renameAt(
         edits.push({ range: rangeOf(use.name, use.line, use.col), newText: trimmed });
     }
     return { changes: { [uri]: edits } };
+}
+
+/** Standard LSP names, so every theme colours them; the client indexes into these arrays. */
+export const SEMANTIC_TOKENS_LEGEND: SemanticTokensLegend = {
+    tokenTypes: ['namespace', 'class', 'method', 'property', 'parameter', 'variable'],
+    tokenModifiers: ['declaration', 'readonly', 'static']
+};
+
+const DECLARATION = 1 << 0;
+const READONLY = 1 << 1;
+/** A global: MicroJava's globals are the program's statics. */
+const STATIC = 1 << 2;
+
+function tokenTypeOf(symbol: SymbolInfo, container: SymbolInfo | null): [type: string, modifiers: number] {
+    const global = container?.kind === 'Prog' ? STATIC : 0;
+    switch (symbol.kind) {
+        case 'Prog':
+            return ['namespace', 0];
+        case 'Type':
+            return ['class', 0];
+        case 'Meth':
+            return ['method', 0];
+        case 'Con':
+            return ['variable', READONLY | global];
+        default:
+            if (container?.kind === 'Type') {
+                return ['property', 0];
+            }
+            return symbol.parameter ? ['parameter', 0] : ['variable', global];
+    }
+}
+
+/**
+ * Every declared or resolved identifier, classified by the student's symbol table. Unresolved
+ * and predeclared names are left out, so the editor's grammar colours them as before.
+ */
+export function semanticTokensOf(result: AnalyzeResult): SemanticTokens {
+    const resolved = resolve(result);
+    const sites: { name: string; line: number; col: number; type: string; modifiers: number }[] = [];
+    for (const binding of resolved.join.bindings) {
+        const [type, modifiers] = tokenTypeOf(binding.symbol, binding.container);
+        sites.push({ ...binding, type, modifiers: modifiers | DECLARATION });
+    }
+    for (const use of resolved.uses) {
+        const declaration = use.symbol && resolved.join.bySymbol.get(use.symbol);
+        if (declaration) {
+            const [type, modifiers] = tokenTypeOf(declaration.symbol, declaration.container);
+            sites.push({ ...use, type, modifiers });
+        }
+    }
+    // The builder encodes deltas, so it needs source order.
+    sites.sort((left, right) => left.line - right.line || left.col - right.col);
+    const builder = new SemanticTokensBuilder();
+    for (const site of sites) {
+        builder.push(
+            site.line - 1,
+            site.col - 1,
+            site.name.length,
+            SEMANTIC_TOKENS_LEGEND.tokenTypes.indexOf(site.type),
+            site.modifiers
+        );
+    }
+    return builder.build();
 }
