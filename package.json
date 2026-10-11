@@ -45,6 +45,11 @@
         "path": "./syntaxes/microjava.tmLanguage.json"
       }
     ],
+    "configurationDefaults": {
+      "[microjava]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
     "commands": [
       {
         "command": "microjava.runFile",
