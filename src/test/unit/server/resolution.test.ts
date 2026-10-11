@@ -1,6 +1,14 @@
 import * as assert from 'assert';
 
-import { definitionAt, hoverAt, prepareRenameAt, referencesAt, renameAt } from '../../../server/resolution';
+import {
+  definitionAt,
+  hoverAt,
+  prepareRenameAt,
+  referencesAt,
+  renameAt,
+  SEMANTIC_TOKENS_LEGEND,
+  semanticTokensOf
+} from '../../../server/resolution';
 import { golden } from '../support/files';
 
 const URI = 'file:///test.mj';
@@ -279,5 +287,52 @@ suite('rename', () => {
     assert.ok(ident);
     test.tokens = [...test.tokens, { ...ident, val: 'unrelated', line: 999, col: 1 }];
     assert.notStrictEqual(typeof renameAt(test, URI, at(24, 9), 'items'), 'string');
+  });
+});
+
+suite('semantic tokens', () => {
+
+  /** Decodes the LSP delta encoding into `line:col type+modifiers`, 1-based like the fixture. */
+  function decoded(data: number[]): Map<string, string> {
+    const out = new Map<string, string>();
+    let line = 0;
+    let col = 0;
+    for (let index = 0; index < data.length; index += 5) {
+      const [deltaLine, deltaCol, , type, bits] = data.slice(index, index + 5);
+      line += deltaLine;
+      col = deltaLine === 0 ? col + deltaCol : deltaCol;
+      const modifiers = SEMANTIC_TOKENS_LEGEND.tokenModifiers.filter((_, bit) => bits & (1 << bit));
+      out.set(`${line + 1}:${col + 1}`, [SEMANTIC_TOKENS_LEGEND.tokenTypes[type], ...modifiers].join('+'));
+    }
+    return out;
+  }
+
+  test('each identifier is coloured by what the symbol table says it is', () => {
+    const tokens = decoded(semanticTokensOf(golden('test')).data);
+    const expected: Record<string, string> = {
+      '1:9': 'namespace+declaration',         // program Test
+      '3:11': 'class+declaration',            // class Inner
+      '4:13': 'property+declaration',         // Inner.i
+      '10:11': 'variable+declaration+static', // global int[] arr
+      '14:15': 'variable+declaration+readonly+static', // final int const1
+      '17:9': 'method+declaration',           // int Func
+      '17:19': 'parameter+declaration',       // (int i)
+      '17:31': 'parameter',                   // return i*2
+      '21:9': 'class',                        // Inner in
+      '22:17': 'variable+declaration',        // local Inner[] arr
+      '24:9': 'variable',                     // arr = ..., the local, not the global
+      '26:16': 'property',                    // arr[7].i
+      '31:21': 'method',                      // Func(2)
+      '34:14': 'variable+static'              // i += ii
+    };
+    for (const [at, kind] of Object.entries(expected)) {
+      assert.strictEqual(tokens.get(at), kind, `at ${at}`);
+    }
+    // Predeclared names stay with the grammar.
+    assert.strictEqual(tokens.get('20:9'), undefined, '`int` is predeclared');
+  });
+
+  test('no symbol table means no tokens, not an error', () => {
+    assert.deepStrictEqual(semanticTokensOf({ ...golden('test'), symtab: null }).data, []);
   });
 });

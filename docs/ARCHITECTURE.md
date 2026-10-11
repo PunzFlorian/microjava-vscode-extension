@@ -119,7 +119,8 @@ The split is **structure vs resolution**, not syntax vs semantics.
   tree, on every keystroke. It must survive half-written files and the absence
   of any compiler, so it is never gated.
 - **Compiler tier**: correctness diagnostics and everything that needs a name
-  resolved to one declaration (goto-definition, references, hover, rename).
+  resolved to one declaration (goto-definition, references, hover, rename,
+  semantic tokens).
   It is the compiler the student is graded by.
 
 **Hard rule: the ANTLR tier emits no diagnostics while a compiler is
