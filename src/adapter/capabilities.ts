@@ -88,17 +88,14 @@ type Feature =
     /** The derivation tree, which is the parser's call structure. */
     | 'derivationTree'
     /** Goto-definition, references, hover, rename, completion. At `tab`: below it the jar's `Tab` would answer. */
-    | 'resolution'
-    /** Running and debugging compiled bytecode. */
-    | 'run';
+    | 'resolution';
 
 const REQUIRES: Readonly<Record<Feature, Milestone>> = {
     tokens: 'scanner',
     // The pipeline drives `parse()`, so even errors need a parser.
     diagnostics: 'parser',
     derivationTree: 'parser',
-    resolution: 'tab',
-    run: 'code'
+    resolution: 'tab'
 };
 
 /** Whether a row is allowed to offer a feature. */

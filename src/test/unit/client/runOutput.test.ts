@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { errorCount, parseCompilerOutput } from '../../../client/runOutput';
+import { errorCount, parseCompilerOutput, stubRefusal } from '../../../client/runOutput';
 
 suite('parseCompilerOutput', () => {
 
@@ -71,5 +71,23 @@ suite('parseCompilerOutput', () => {
 
     assert.deepStrictEqual(output.errors, []);
     assert.strictEqual(errorCount(output), 0);
+  });
+});
+
+suite('stubRefusal', () => {
+
+  test('refuses while a class is still a skeleton stub, and names it', () => {
+    // Measured on the handout: a stub Code says "No errors." and writes an .obj the VM calls corrupted.
+    assert.strictEqual(
+      stubRefusal(['ssw.mj.impl.Code']),
+      'Run needs your own Code: it is still the course skeleton\'s stub, so your compiler cannot produce a program yet.'
+    );
+    assert.match(stubRefusal(['ssw.mj.impl.Parser', 'ssw.mj.impl.Tab', 'ssw.mj.impl.Code']) ?? '',
+      /your own Parser, Tab and Code: they are still the course skeleton's stubs/);
+  });
+
+  test('runs when nothing is a stub, or before the compiler was probed', () => {
+    assert.strictEqual(stubRefusal([]), null);
+    assert.strictEqual(stubRefusal(undefined), null);
   });
 });
