@@ -7,6 +7,11 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Added
 
+- **Milestone panel.** A *MicroJava Milestones* view in the Explorer lists every
+  milestone row, what each unlocks, and why the rows above are not reached (a
+  skeleton stub, a class missing from the build). Clicking the status-bar item
+  opens it; it also offers Reload Compiler and the MicroJava settings.
+
 - **Semantic highlighting from the student's own symbol table.** At the `+ Tab`
   row, identifiers are coloured as the compiler declared them (class, method,
   field, parameter, constant, global or local variable). Below it, or while no
@@ -20,6 +25,8 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Fixed
 
+- **The status-bar item opened the general settings page** instead of anything
+  MicroJava-specific; it now opens the milestone panel.
 - **Endless re-analysis after a failed analysis.** An analysis that failed
   without killing the adapter (a `-32803`) was retried on every diagnostics
   refresh, forever. Only timeouts, exits and desyncs are retried now, bounded

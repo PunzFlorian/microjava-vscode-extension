@@ -58,8 +58,21 @@
       {
         "command": "microjava.reloadCompiler",
         "title": "MicroJava: Reload Compiler"
+      },
+      {
+        "command": "microjava.showMilestones",
+        "title": "MicroJava: Show Milestones"
       }
     ],
+    "views": {
+      "explorer": [
+        {
+          "id": "microjava.milestones",
+          "name": "MicroJava Milestones",
+          "when": "microjava.active"
+        }
+      ]
+    },
     "configuration": {
       "title": "MicroJava",
       "properties": {
