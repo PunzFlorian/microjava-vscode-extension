@@ -200,7 +200,7 @@ function checkJava(): void {
  * doesn't read syntax-only "no problems" as "correct" or a missing feature as broken.
  */
 function showTier(state: TierState): void {
-  runTierChanged(state.tier);
+  runTierChanged(state);
   milestoneTree.show(state);
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {

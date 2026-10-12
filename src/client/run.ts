@@ -3,10 +3,10 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as cp from 'child_process';
 
-import { CompilerError, errorCount, parseCompilerOutput } from './runOutput';
+import { CompilerError, errorCount, parseCompilerOutput, stubRefusal } from './runOutput';
 import { compileArgs, runArgs } from './javaCommand';
 import { JAR_NAME, ResolvedCompiler } from './compilerPath';
-import { Tier } from '../shared/tier';
+import { Tier, TierState } from '../shared/tier';
 
 interface RunDeps {
   output: vscode.OutputChannel;
@@ -17,6 +17,8 @@ interface RunDeps {
 let diagnostics: vscode.DiagnosticCollection;
 /** Current tier; in the compiler tier the server already reports errors, so Run must not duplicate them. */
 let tier: Tier = 'antlr';
+/** The student's classes still at the skeleton's stubs, from the last probe; Run refuses while any are. */
+let unfinished: readonly string[] | undefined;
 
 /**
  * The live compile/program process. One at a time (runs share the `.obj`); a new run or
@@ -35,9 +37,10 @@ export function stopActiveRun(): boolean {
   return true;
 }
 
-export function runTierChanged(next: Tier): void {
-  tier = next;
-  if (next === 'compiler') {
+export function runTierChanged(state: TierState): void {
+  tier = state.tier;
+  unfinished = state.unfinished;
+  if (tier === 'compiler') {
     diagnostics?.clear();
   }
 }
@@ -74,6 +77,12 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
 
     if (!vscode.workspace.isTrusted) {
       vscode.window.showErrorMessage('Running MicroJava needs a trusted workspace: it runs the compiler found in it.');
+      return;
+    }
+
+    const refusal = stubRefusal(unfinished);
+    if (refusal) {
+      vscode.window.showErrorMessage(refusal);
       return;
     }
 
