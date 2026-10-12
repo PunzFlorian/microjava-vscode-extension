@@ -9,7 +9,7 @@ import { Milestone } from '../shared/tier';
 export const MILESTONES: readonly Milestone[] = ['nothing', 'scanner', 'parser', 'tab', 'code'];
 
 /** The class whose presence puts a compiler at each row; `nothing` is the floor. */
-const MILESTONE_CLASS: Readonly<Record<Milestone, string | null>> = {
+export const MILESTONE_CLASS: Readonly<Record<Milestone, string | null>> = {
     nothing: null,
     scanner: 'ssw.mj.impl.Scanner',
     parser: 'ssw.mj.impl.Parser',

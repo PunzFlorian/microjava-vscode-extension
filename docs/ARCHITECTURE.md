@@ -203,6 +203,11 @@ wrong row by accident. Diagnostics need `parser`; resolution features need
 worse than none); Run needs `code`. Below `parser` the compiler is ruled out
 and the message names the stub that blocks.
 
+The client shows all of this in the **milestone panel** (`src/client/milestones.ts`,
+an Explorer view the status-bar item opens): every row, what it unlocks, and why
+the rows above are not reached. It renders the `TierState` the status bar already
+receives, so there is no extra notification.
+
 The server probes deep once per load and per rebuild, never per keystroke. The
 milestone is held separately from the tier state and survives an analysis
 failure; it is `null` while unprobed (distinct from `nothing`) and reset on a

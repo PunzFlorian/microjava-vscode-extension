@@ -50,6 +50,11 @@ suite('MicroJava extension', () => {
     await waitFor('extension activation', () => ext.isActive);
   });
 
+  test('the status bar opens the milestone panel', async () => {
+    // The status-bar item's command; `microjava.milestones.focus` exists only if the view was contributed.
+    await vscode.commands.executeCommand('microjava.showMilestones');
+  });
+
   test('the language server reports a syntax error, and says which tier found it', async function () {
     // Proves the server process came up (without its antlr4ts runtime it crashes on load).
     // Either tier may answer, so the source is asserted per case.

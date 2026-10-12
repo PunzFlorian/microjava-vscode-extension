@@ -47,7 +47,9 @@ and a one-click compile-and-run for `.mj` files.
   without error recovery yet is noted too - it only ever shows the first
   syntax error. When the reference compiler has to stand in for a class that
   is missing altogether, the status bar turns to the warning colour and says
-  which answers are not yours.
+  which answers are not yours. Click the status bar for the **MicroJava
+  Milestones** panel in the Explorer: every row, what it unlocks, and why the
+  ones above you are not reached yet.
 - **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
   the extension notices, reloads it (the status-bar icon spins meanwhile) and
   re-analyses the open files. No window reload needed. If a rebuild is ever
