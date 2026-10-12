@@ -27,6 +27,10 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 - **The status-bar item opened the general settings page** instead of anything
   MicroJava-specific; it now opens the milestone panel.
+- **Run on the course skeleton's stubs.** With `Code` still a stub, Run said
+  "No errors." and then the VM reported a corrupted object file; with `Parser`
+  still a stub it showed a Java stack trace. Run now refuses up front and names
+  the classes that are still stubs.
 - **Endless re-analysis after a failed analysis.** An analysis that failed
   without killing the adapter (a `-32803`) was retried on every diagnostics
   refresh, forever. Only timeouts, exits and desyncs are retried now, bounded

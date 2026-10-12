@@ -119,7 +119,6 @@ suite('milestone capabilities', () => {
     assert.strictEqual(supports(row, 'diagnostics'), true);
     assert.strictEqual(supports(row, 'derivationTree'), true);
     assert.strictEqual(supports(row, 'resolution'), false, 'goto-def needs a Tab they wrote');
-    assert.strictEqual(supports(row, 'run'), false);
   });
 
   test('resolution is gated at tab, because that is where a name can be resolved', () => {
@@ -129,7 +128,7 @@ suite('milestone capabilities', () => {
   });
 
   test('every feature is unavailable at every row below the one it needs', () => {
-    const features = ['tokens', 'diagnostics', 'derivationTree', 'resolution', 'run'] as const;
+    const features = ['tokens', 'diagnostics', 'derivationTree', 'resolution'] as const;
     for (const feature of features) {
       const needed = MILESTONES.indexOf(requires(feature));
       MILESTONES.forEach((row, index) => {
