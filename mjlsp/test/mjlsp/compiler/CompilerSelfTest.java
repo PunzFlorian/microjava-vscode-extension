@@ -33,6 +33,7 @@ public final class CompilerSelfTest {
         pipelineOnFixtures();
         selfReferentialClass();
         lexicalErrorsAreClassified();
+        scanAnswersWithoutAParse();
         tracingChecksPass();
 
         if (failures.isEmpty()) {
@@ -202,6 +203,24 @@ public final class CompilerSelfTest {
             }
         }
         eq(true, found, "the over-long number is classified as BIG_NUM, a Scanner error");
+    }
+
+    /** `mj/scan`: the same tokens as analyze, its lexical errors kept, and the limit reported. */
+    private static void scanAnswersWithoutAParse() {
+        String source = "program P int i; { void main ( ) { i = 99999999999; } }";
+        Map<String, Object> scanned = new Pipeline().scan("Lexical.mj", source, Pipeline.MAX_TOKENS);
+        Map<String, Object> analysed = new Pipeline().analyze("Lexical.mj", source);
+        eq(analysed.get("tokens"), scanned.get("tokens"), "scan yields the same tokens as analyze");
+        eq(null, scanned.get("stopped"), "a scan that reaches eof does not say it stopped");
+        boolean bigNum = false;
+        for (Object error : (List<?>) scanned.get("errors")) {
+            bigNum |= "BIG_NUM".equals(((Map<?, ?>) error).get("code"));
+        }
+        eq(true, bigNum, "scan keeps the scanner's own BIG_NUM error");
+
+        Map<String, Object> capped = new Pipeline().scan("Lexical.mj", source, 3);
+        eq(3, ((List<?>) capped.get("tokens")).size(), "scan stops at its limit");
+        eq("limit", capped.get("stopped"), "a capped scan says so");
     }
 
     private static void tracingChecksPass() {

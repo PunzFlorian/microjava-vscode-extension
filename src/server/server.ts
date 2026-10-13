@@ -57,7 +57,10 @@ import {
   COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
-  TIER_NOTIFICATION
+  TIER_NOTIFICATION,
+  TOKENS_REQUEST,
+  TokensParams,
+  TokensResponse
 } from '../shared/tier';
 
 
@@ -204,6 +207,7 @@ function startCompilerTier(options: AdapterInitOptions): void {
     // Deep: on the handout stubs only behaviour tells rows apart (see ARCHITECTURE.md "Milestone detection").
     probe: (compilerPath) => activeSupervisor.probe(compilerPath, true),
     analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    scan: (compilerPath, request) => activeSupervisor.scan(compilerPath, request),
     recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
     clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
     onReady: () => refreshCompilerViews(),
@@ -426,6 +430,24 @@ connection.languages.semanticTokens.on((params): SemanticTokens => {
 documents.onDidClose(event => {
   analysisCache.delete(event.document.uri);
   compilerTier?.forget(event.document.uri);
+});
+
+connection.onRequest<TokensResponse, never>(TOKENS_REQUEST, async (params: TokensParams): Promise<TokensResponse> => {
+  const document = documents.get(params.uri);
+  if (!document) {
+    return { unavailable: 'Open a MicroJava file to see its tokens.' };
+  }
+  if (!compilerTier) {
+    return { unavailable: 'The compiler tier is not running (the adapter jar was not found).' };
+  }
+  const version = document.version;
+  const answer = await compilerTier.scan({
+    uri: document.uri,
+    version,
+    path: labelFor(document.uri),
+    source: document.getText()
+  });
+  return answer.kind === 'tokens' ? { version, scan: answer.result } : { unavailable: answer.why };
 });
 
 connection.onCompletion(

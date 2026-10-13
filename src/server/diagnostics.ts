@@ -3,9 +3,9 @@
 // docs/ARCHITECTURE.md "Position conventions".
 import { Diagnostic, DiagnosticSeverity, Range } from 'vscode-languageserver';
 
-import { AnalyzeResult, CompilerDiagnostic, TokenInfo } from '../adapter/protocol';
+import { AnalyzeResult, CompilerDiagnostic, TokenInfo, widthOf } from '../adapter/protocol';
 import { COMPILER_SOURCE, CrashContext, crashDiagnostic } from './crashDiagnostic';
-import { compilerRange, widthOf } from './ranges';
+import { compilerRange } from './ranges';
 
 export { COMPILER_SOURCE };
 

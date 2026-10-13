@@ -7,6 +7,8 @@ import {
   DEADLINE_EXCEEDED,
   PROTOCOL_VERSION,
   ProbeResult,
+  ScanParams,
+  ScanResult,
   StatusNotification,
   TraceEntry
 } from '../../../adapter/protocol';
@@ -122,6 +124,11 @@ class FakeAdapter implements AdapterHandle {
     } finally {
       this.busy = false;
     }
+  }
+
+  scan(params: ScanParams): Promise<ScanResult> {
+    this.calls.push(`scan(deadline=${params.deadlineMs ?? 'none'})`);
+    return Promise.resolve({ path: params.path, tokens: [], errors: [], errorCount: 0, timings: { totalMs: 0 } });
   }
 
   recycle(): Promise<void> {
@@ -300,6 +307,19 @@ suite('adapter supervisor, the queue', () => {
 
     assert.strictEqual(fleet.started[0].analyzed[0].deadlineMs, 25,
       'the adapter can only report on a deadline it was told about');
+    await fleetSupervisor.dispose();
+  });
+
+  test('a scan queues on the same process, with the soft deadline', async () => {
+    const fleet = new FakeFleet();
+    const fleetSupervisor = supervisor(fleet, { softDeadlineMs: 25, requestTimeoutMs: 500 });
+
+    await fleetSupervisor.analyze('/a.jar', SOURCE);
+    const scanned = await fleetSupervisor.scan('/a.jar', SOURCE);
+
+    assert.deepStrictEqual(scanned.tokens, []);
+    assert.strictEqual(fleet.started.length, 1, 'the token view shares the compiler\'s process');
+    assert.deepStrictEqual(fleet.started[0].calls.slice(1), ['analyze', 'scan(deadline=25)']);
     await fleetSupervisor.dispose();
   });
 
@@ -508,6 +528,7 @@ suite('adapter supervisor, giving up', () => {
         hasExited: false,
         probe: pending,
         analyze: pending,
+        scan: pending,
         recycle: pending,
         shutdown: async () => undefined,
         kill: () => undefined

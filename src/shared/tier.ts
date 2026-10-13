@@ -1,5 +1,6 @@
 // Client/server vocabulary for which tier is answering; shared by both halves,
 // so no `vscode` or LSP imports. See docs/ARCHITECTURE.md "Two tiers & the hard rule".
+import { ScanResult } from '../adapter/protocol';
 
 /** Server -> client: the tier changed. */
 export const TIER_NOTIFICATION = 'microjava/tier';
@@ -12,6 +13,19 @@ export const COMPILER_PATH_NOTIFICATION = 'microjava/compilerPath';
  * loader and re-probing, not by reconfiguring as for COMPILER_PATH_NOTIFICATION.
  */
 export const COMPILER_CHANGED_NOTIFICATION = 'microjava/compilerChanged';
+
+/** Client -> server: the student's own token stream for one open document, for the token view. */
+export const TOKENS_REQUEST = 'microjava/tokens';
+
+export interface TokensParams {
+    uri: string;
+}
+
+export type TokensResponse =
+    /** `version` is the document version scanned; the view drops an answer for an older one. */
+    | { version: number; scan: ScanResult }
+    /** Why there are no tokens, in words the view can show as is. */
+    | { unavailable: string };
 
 export type Tier = 'antlr' | 'compiler';
 
