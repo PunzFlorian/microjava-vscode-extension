@@ -29,6 +29,11 @@ and a one-click compile-and-run for `.mj` files.
   the local. Rename refuses rather than guesses whenever it cannot see every
   occurrence. They need a compiler that has a working `Tab`; the status bar
   names the milestone row yours reaches.
+- **Token view** — from your first exercise on, the *MicroJava Tokens* view in
+  the Explorer lists what your own Scanner makes of the open file: kind, value
+  and position of every token, your lexical errors in place, and a note when it
+  stops advancing or never reaches the end of the file. Click a row to jump to
+  the token; move the caret and the row follows.
 - **Highlighting from your symbol table** — with the same `Tab`, names are
   coloured by what your compiler declared them as: classes, methods, fields,
   parameters, constants, and globals apart from locals. Until then the
@@ -186,7 +191,9 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/client/javaCommand.ts` | The `java` command lines for compiling and running |
 | `src/client/runOutput.ts` | Parses errors out of the compiler's stdout, for the run command |
 | `src/client/codeLens.ts` | The Run CodeLens |
-| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens |
+| `src/client/milestones.ts` | The milestone panel's rows |
+| `src/client/tokenView.ts`, `tokenTree.ts` | The token view: its rows, and the view that asks for them and follows the caret |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, the token view's `microjava/tokens` |
 | `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
 | `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
 | `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |

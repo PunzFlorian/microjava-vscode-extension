@@ -16,6 +16,7 @@ import { compilerCandidates, compilerClasspath, compilerWatchTargets, ResolvedCo
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import { MilestoneNode, milestoneView } from "./milestones";
+import { TokenTree } from "./tokenTree";
 import {
   AdapterInitOptions,
   COMPILER_CHANGED_NOTIFICATION,
@@ -23,12 +24,15 @@ import {
   CompilerPathNotification,
   Tier,
   TIER_NOTIFICATION,
-  TierState
+  TierState,
+  TOKENS_REQUEST,
+  TokensResponse
 } from "../shared/tier";
 
 let client: LanguageClient;
 let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
+let tokenTree: TokenTree | undefined;
 
 /** The milestone panel; re-rendered from every tier notification. */
 class MilestoneTree implements vscode.TreeDataProvider<MilestoneNode> {
@@ -202,6 +206,8 @@ function checkJava(): void {
 function showTier(state: TierState): void {
   runTierChanged(state);
   milestoneTree.show(state);
+  // The row decides whether there are tokens at all, so a new one may change the answer.
+  tokenTree?.refresh();
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
     // Spinner makes a reload visible even when it changes nothing.
@@ -316,6 +322,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   context.subscriptions.push(client.onNotification(TIER_NOTIFICATION, (state: TierState) => showTier(state)));
+  tokenTree = new TokenTree((uri) => client.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri }));
+  context.subscriptions.push(tokenTree);
 
   // Re-resolve and tell the server (which re-probes and re-pulls diagnostics).
   const republishCompilerPath = (resolved = resolveCompiler(context)) => {
