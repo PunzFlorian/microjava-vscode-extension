@@ -46,6 +46,14 @@ export interface SymbolNode {
     children: SymbolNode[];
 }
 
+/** A method's parameters and locals as written; the outline leaves them out, scoped completion needs them. */
+export interface MethodScope {
+    name: string;
+    /** Where the declaration starts; the caret's method is the last one starting before it. */
+    start: SymbolPosition;
+    locals: { name: string; type: string; parameter: boolean }[];
+}
+
 function positionOfStart(token: Token): SymbolPosition {
     // ANTLR lines are 1-based, columns 0-based; LSP wants both 0-based.
     return { line: Math.max(0, token.line - 1), character: token.charPositionInLine };
@@ -122,6 +130,9 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     private readonly tree: SymbolNode[] = [];
     /** Where the next nested declaration goes; empty means top level. */
     private readonly containers: SymbolNode[][] = [];
+    /** Every method, in source order. */
+    public readonly methodScopes: MethodScope[] = [];
+    private method: MethodScope | undefined;
 
     public get classes(): string[] {
         return [...this.classNames];
@@ -190,7 +201,17 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         }
 
         // Not inside a container: a method's varDecls are locals.
-        this.visitChildren(ctx);
+        this.method = methodName
+            ? { name: methodName.text, start: positionOfStart(ctx.start), locals: [] }
+            : undefined;
+        if (this.method) {
+            this.methodScopes.push(this.method);
+        }
+        try {
+            this.visitChildren(ctx);
+        } finally {
+            this.method = undefined;
+        }
     }
 
     // `varDecl : type IDENT (',' IDENT)* ';'` — every direct IDENT child is a declared name.
@@ -200,6 +221,9 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
 
         // Only a varDecl directly inside a class or singleton is a field.
         if (this.containers.length === 0) {
+            for (const idNode of idNodes ?? []) {
+                this.method?.locals.push({ name: idNode.text, type: typeText(ctx.type()), parameter: false });
+            }
             return;
         }
         for (const idNode of idNodes ?? []) {
@@ -235,7 +259,15 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
     }
 
     visitFormPars(ctx: FormParsContext): void {
-        this.addAll(declaredIdents(ctx.IDENT()));
+        const idNodes = declaredIdents(ctx.IDENT());
+        this.addAll(idNodes);
+        // `type IDENT (',' type IDENT)*`: the i-th type belongs to the i-th name, so index before filtering.
+        const types = ctx.type();
+        ctx.IDENT().forEach((idNode, i) => {
+            if (isInTheFile(idNode)) {
+                this.method?.locals.push({ name: idNode.text, type: typeText(types[i]), parameter: true });
+            }
+        });
     }
 
     visitProgram(ctx: ProgramContext): void {

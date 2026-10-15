@@ -79,6 +79,10 @@ final class Symtab {
                 if (isParameter) {
                     json.put("parameter", true);
                 }
+                Object varType = reflect.objType(obj);
+                if (types.isUnnamedClass(varType)) {
+                    json.put("members", fields(varType));
+                }
                 break;
             case "Meth":
                 json.put("parameterCount", reflect.objNPars(obj));

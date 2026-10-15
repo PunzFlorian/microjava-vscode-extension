@@ -2,7 +2,7 @@ import { CharStreams, CommonTokenStream, Token } from 'antlr4ts';
 import { ANTLRErrorListener, RecognitionException, Recognizer } from 'antlr4ts';
 import { MicroJavaLexer } from '../../../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../../../grammar/generated/MicroJavaParser';
-import { SymbolCollector, SymbolNode } from '../../../server/symbols';
+import { MethodScope, SymbolCollector, SymbolNode } from '../../../server/symbols';
 
 interface SyntaxError {
   line: number;
@@ -16,6 +16,7 @@ interface AnalyzeResult {
   methods: string[];
   classes: string[];
   documentSymbols: SymbolNode[];
+  methodScopes: MethodScope[];
 }
 
 /**
@@ -54,6 +55,7 @@ export function analyze(source: string): AnalyzeResult {
     variables: collector.variables,
     methods: collector.methods,
     classes: collector.classes,
-    documentSymbols: collector.documentSymbols
+    documentSymbols: collector.documentSymbols,
+    methodScopes: collector.methodScopes
   };
 }
