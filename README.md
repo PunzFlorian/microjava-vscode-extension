@@ -14,7 +14,8 @@ and a one-click compile-and-run for `.mj` files.
   which tier is talking.
 - **Completion** for the classes, singletons, methods, globals, constants,
   fields, parameters and locals declared in the current file, plus the language
-  keywords.
+  keywords. From the `+ Tab` row on it is scoped: only what is visible at the
+  caret, typed by your compiler, and the fields of a class or singleton after a `.`.
 - **Outline** — the breadcrumb bar, the Outline view and `Ctrl+Shift+O` list
   classes and singletons with their fields, plus methods, globals and constants
   with their types.
@@ -121,8 +122,8 @@ the highlighting nor the comment-toggle command offers it.
 - With **no compiler available**, diagnostics are syntactic only: an ANTLR
   grammar cannot report an undeclared name or a type error. The status bar shows
   `MicroJava: syntax only` when this is the case.
-- Completion is flat: every name declared anywhere in the file is offered, with
-  no scope filtering.
+- Below the `+ Tab` row completion is flat: every name declared anywhere in the
+  file is offered, with no scope filtering.
 - **Go-to-definition, references, hover and rename need a compiler with a
   working `Tab`**, and are withheld below that milestone row. Resolving a name
   to one particular declaration is the compiler's job - the syntax tier

@@ -94,6 +94,8 @@ export class CompilerTier {
     private recovers: boolean | undefined;
     private state: TierState = { tier: 'antlr', detail: 'no compiler configured', milestone: null };
     private readonly fresh = new Map<string, { version: number; result: AnalyzeResult }>();
+    /** Survives later analyses that crash or panic; completion's scopes come from here. */
+    private readonly lastGood = new Map<string, AnalyzeResult>();
     private readonly pending = new Map<string, Pending>();
     private reloadTimer: Cancellable | undefined;
     private reloading = false;
@@ -127,6 +129,14 @@ export class CompilerTier {
      */
     analysisFor(uri: string): AnalyzeResult | null {
         return this.fresh.get(uri)?.result ?? null;
+    }
+
+    /**
+     * The newest analysis with a whole symbol table: not crashed, not panicked. Version-blind on
+     * purpose - completion matches it to the buffer by name, never by offset.
+     */
+    goodAnalysisFor(uri: string): AnalyzeResult | null {
+        return this.lastGood.get(uri) ?? null;
     }
 
     /** Which version `analysisFor` answers from; rename needs it, its edits are offsets into that text. */
@@ -222,6 +232,7 @@ export class CompilerTier {
         this.pending.get(uri)?.timer?.cancel();
         this.pending.delete(uri);
         this.fresh.delete(uri);
+        this.lastGood.delete(uri);
     }
 
     dispose(): void {
@@ -306,6 +317,9 @@ export class CompilerTier {
             }
             this.pending.delete(document.uri);
             this.fresh.set(document.uri, { version: document.version, result });
+            if (result.symtab?.program && !result.crash && !result.panicked) {
+                this.lastGood.set(document.uri, result);
+            }
             this.publish('compiler', primaryOf(compilerPath));
             this.deps.onReady(document.uri);
         } catch (error) {
@@ -403,6 +417,7 @@ export class CompilerTier {
         }
         this.pending.clear();
         this.fresh.clear();
+        this.lastGood.clear();
     }
 
     private publish(tier: Tier, detail: string): void {

@@ -29,6 +29,11 @@ final class TypeNames {
         return of(struct, 0);
     }
 
+    /** A singleton's own type, or a class whose declaration errored: nothing else names its fields. */
+    boolean isUnnamedClass(Object struct) {
+        return struct != null && "Class".equals(reflect.structKind(struct)) && !namesByStruct.containsKey(struct);
+    }
+
     private String of(Object struct, int depth) {
         if (struct == null) {
             return null;
@@ -49,7 +54,7 @@ final class TypeNames {
                 return of(reflect.structElemType(struct), depth + 1) + "[]";
             case "Class": {
                 String name = namesByStruct.get(struct);
-                // Unnamed class type: the declaration errored before its Obj was inserted.
+                // Unnamed class type: a singleton's, or a declaration that errored before its Obj was inserted.
                 return name != null ? name : "class";
             }
             default:

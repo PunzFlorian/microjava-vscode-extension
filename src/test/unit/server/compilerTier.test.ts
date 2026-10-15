@@ -1088,3 +1088,32 @@ suite('compiler tier, the token view', () => {
     assert.strictEqual(test.tier.tier, 'compiler', 'a failed scan does not touch the diagnostics tier');
   });
 });
+
+suite('compiler tier, the analysis completion scopes from', () => {
+
+  test('a crash or a panic does not replace the last whole symbol table, and a new compiler drops it', async () => {
+    // Mid-edit is exactly when a student's parser crashes or panics; completion
+    // must keep its scopes then, not fall back to the flat list on every keystroke.
+    const program = { name: 'Test', kind: 'Prog' as const, type: null, level: 0, members: [] };
+    const answers: Partial<AnalyzeResult>[] = [
+      { symtab: { predeclared: [], program } },
+      { symtab: null, crash: { exception: 'java.lang.NullPointerException', message: null, frames: [] } as unknown as AnalyzeResult['crash'] },
+      { symtab: { predeclared: [], program: { ...program, members: [] } }, panicked: true }
+    ];
+    const test = harness({ analyze: (_p, r) => Promise.resolve({ ...analyzeResult(r.path), ...answers.shift() }) });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+    const uri = 'file:///w/Test.mj';
+
+    for (const version of [1, 2, 3]) {
+      test.tier.requestDiagnostics(document({ version }));
+      test.clock.fire();
+      await test.settle();
+      assert.strictEqual(test.tier.goodAnalysisFor(uri)?.symtab?.program, program, `still version 1's after version ${version}`);
+    }
+    assert.strictEqual(test.tier.analysedVersion(uri), 3, 'while diagnostics did move on');
+
+    test.tier.setCompiler('/b.jar');
+    assert.strictEqual(test.tier.goodAnalysisFor(uri), null);
+  });
+});
