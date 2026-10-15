@@ -7,6 +7,12 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Added
 
+- **Token view.** A *MicroJava Tokens* view in the Explorer shows what *your*
+  Scanner makes of the open file: each token's kind, value and position, with
+  your Scanner's lexical errors in place. Clicking a row selects the token in the
+  editor, and moving the caret selects its row. It works from the `Scanner` row
+  on, before there is a parser to analyse with, and says so when the Scanner
+  stops advancing, throws or never reaches the end of the file.
 - **Milestone panel.** A *MicroJava Milestones* view in the Explorer lists every
   milestone row, what each unlocks, and why the rows above are not reached (a
   skeleton stub, a class missing from the build). Clicking the status-bar item

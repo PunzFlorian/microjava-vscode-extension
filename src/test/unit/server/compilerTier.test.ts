@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { AnalyzeResult, ProbeResult, PROTOCOL_VERSION } from '../../../adapter/protocol';
+import { AnalyzeResult, ProbeResult, PROTOCOL_VERSION, ScanResult } from '../../../adapter/protocol';
 import { Cancellable, CompilerTier, Scheduler, TierDocument } from '../../../server/compilerTier';
 import { TierState } from '../../../shared/tier';
 
@@ -99,6 +99,27 @@ function analyzeResult(path: string): AnalyzeResult {
   };
 }
 
+function scanResult(path: string): ScanResult {
+  return {
+    path,
+    tokens: [{ kind: 'program', label: 'program', line: 1, col: 1, val: 'program', numVal: 0 }],
+    errors: [],
+    errorCount: 0,
+    timings: { totalMs: 1 }
+  };
+}
+
+/** A probe of the course handout once Scanner works: everything else still the stubs. */
+function scannerRowProbe(): ProbeResult {
+  return {
+    ...probeResult(),
+    behaviour: {
+      scanner: true, parser: false, recovery: false, tab: false, code: false,
+      details: { parser: 'threw ssw.mj.Errors$PanicMode' }
+    }
+  };
+}
+
 interface Harness {
   tier: CompilerTier;
   clock: ManualScheduler;
@@ -125,6 +146,7 @@ function harness(options: {
   probe?: (compilerPath: string) => Promise<ProbeResult>;
   analyze?: (compilerPath: string, request: { path: string; source: string }) => Promise<AnalyzeResult>;
   recycle?: (compilerPath: string) => Promise<void>;
+  scan?: (compilerPath: string) => Promise<ScanResult>;
 } = {}): Harness {
   const clock = new ManualScheduler();
   const tiers: TierState[] = [];
@@ -146,6 +168,10 @@ function harness(options: {
       analyses.push({ compilerPath, ...request });
       calls.push(`analyze ${compilerPath}`);
       return (options.analyze ?? ((_p, r) => Promise.resolve(analyzeResult(r.path))))(compilerPath, request);
+    },
+    scan: (compilerPath, request) => {
+      calls.push(`scan ${compilerPath}`);
+      return (options.scan ?? (() => Promise.resolve(scanResult(request.path))))(compilerPath);
     },
     recycle: (compilerPath) => {
       recycles.push(compilerPath);
@@ -978,5 +1004,87 @@ suite('compiler tier, the analysis a rename acts on', () => {
     test.clock.fire();
     await test.settle();
     assert.strictEqual(test.tier.analysedVersion('file:///w/Test.mj'), 2);
+  });
+});
+
+suite('compiler tier, the token view', () => {
+
+  test('at the Scanner row the grammar keeps the diagnostics, and the scanner still answers for tokens', async () => {
+    // The whole point of the view: below `parser` there is nothing to analyse
+    // with, but the student's scanner is theirs and it works.
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+    const answer = await test.tier.scan(document());
+    assert.strictEqual(answer.kind, 'tokens');
+    assert.ok(test.calls.includes('scan /mine/target/classes'));
+  });
+
+  test('a stub scanner is not asked, and the answer says why in the status bar\'s words', async () => {
+    const test = harness({
+      probe: () => Promise.resolve({
+        ...probeResult(),
+        behaviour: {
+          scanner: false, parser: false, recovery: false, tab: false, code: false,
+          details: { scanner: 'scanning a known-good program never reached eof' }
+        }
+      })
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    const answer = await test.tier.scan(document());
+    assert.deepStrictEqual(answer, { kind: 'unavailable', why: test.tier.tierState.detail });
+    assert.match(test.tier.tierState.detail, /Scanner does not produce tokens yet/);
+    assert.ok(!test.calls.some(call => call.startsWith('scan')));
+  });
+
+  test('nothing is scanned while the probe is out, or with a broken classpath', async () => {
+    const test = harness({ probe: () => Promise.resolve(probeResult({}, false)) });
+    test.tier.setCompiler('/a.jar');
+    assert.strictEqual((await test.tier.scan(document())).kind, 'unavailable', 'unprobed');
+
+    await test.settle();
+    const answer = await test.tier.scan(document());
+    assert.strictEqual(answer.kind, 'unavailable');
+    assert.match(answer.kind === 'unavailable' ? answer.why : '', /missing/);
+    assert.ok(!test.calls.some(call => call.startsWith('scan')));
+  });
+
+  test('a supervisor that gave up during a scan stops further scans, until the compiler changes', async () => {
+    const unavailable = new Error('the adapter for /a.jar is unavailable: 4 failures within 60000 ms');
+    unavailable.name = 'AdapterUnavailableError';
+    let fail = true;
+    const test = harness({
+      scan: (compilerPath) => fail ? Promise.reject(unavailable) : Promise.resolve(scanResult(compilerPath))
+    });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    const failed = await test.tier.scan(document());
+    assert.match(failed.kind === 'unavailable' ? failed.why : '', /the scan failed: .*unavailable/);
+    await test.tier.scan(document());
+    assert.strictEqual(test.calls.filter(call => call.startsWith('scan')).length, 1, 'not asked again');
+
+    fail = false;
+    test.tier.setCompiler('/b.jar');
+    await test.settle();
+    assert.strictEqual((await test.tier.scan(document())).kind, 'tokens');
+  });
+
+  test('a scan that fails otherwise is reported and the next one is still tried', async () => {
+    let fail = true;
+    const test = harness({
+      scan: (compilerPath) => fail ? Promise.reject(new Error('mj/scan did not answer in 5000 ms')) : Promise.resolve(scanResult(compilerPath))
+    });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    assert.strictEqual((await test.tier.scan(document())).kind, 'unavailable');
+    fail = false;
+    assert.strictEqual((await test.tier.scan(document())).kind, 'tokens');
+    assert.strictEqual(test.tier.tier, 'compiler', 'a failed scan does not touch the diagnostics tier');
   });
 });

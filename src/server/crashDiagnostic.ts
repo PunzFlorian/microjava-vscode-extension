@@ -7,9 +7,9 @@ import {
     Range,
 } from 'vscode-languageserver';
 
-import { AnalyzeResult, CompilerCrash, CrashFrame } from '../adapter/protocol';
+import { AnalyzeResult, CompilerCrash, CrashFrame, widthOf } from '../adapter/protocol';
 import { buildTraceTree, isRuleNode, TraceNode, TraceTree } from '../adapter/trace';
-import { compilerRange, widthOf } from './ranges';
+import { compilerRange } from './ranges';
 
 /** Marks the diagnostic as the compiler's, alongside the errors it reported. */
 export const COMPILER_SOURCE = 'microjava';

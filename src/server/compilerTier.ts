@@ -1,7 +1,7 @@
 // Decides which tier answers a diagnostics pull, and when the compiler runs.
 // See docs/ARCHITECTURE.md "Two tiers & the hard rule".
 import { capabilitiesOf, milestoneLabel, supports } from '../adapter/capabilities';
-import { AnalyzeResult, primaryOf, ProbeResult } from '../adapter/protocol';
+import { AnalyzeResult, primaryOf, ProbeResult, ScanResult } from '../adapter/protocol';
 import { Milestone, Tier, TierState } from '../shared/tier';
 
 /** Cancellable delayed work, so tests can drive the clock. */
@@ -33,10 +33,16 @@ type DiagnosticsAnswer =
     /** No compiler is available, so the ANTLR tier answers. */
     | { kind: 'antlr' };
 
+type ScanAnswer =
+    | { kind: 'tokens'; result: ScanResult }
+    /** Nothing to scan with; `why` is the status-bar detail, which already says it in the student's terms. */
+    | { kind: 'unavailable'; why: string };
+
 interface CompilerTierDeps {
     /** Path passed per call: the supervisor keys processes by it, and only this class knows which is current. */
     probe(compilerPath: string): Promise<ProbeResult>;
     analyze(compilerPath: string, request: { path: string; source: string }): Promise<AnalyzeResult>;
+    scan(compilerPath: string, request: { path: string; source: string; limit?: number }): Promise<ScanResult>;
     /** Drops the compiler's class loader. Rejecting is survivable: the process is replaced, with a fresh loader. */
     recycle?(compilerPath: string): Promise<void>;
     /** Resets the supervisor's restart budget, so a rebuilt compiler that kept failing is started again. */
@@ -76,6 +82,11 @@ export class CompilerTier {
     private configured = false;
     /** Why the compiler cannot do the job (probe or supervisor gave up). Cleared by a config change or a rebuild. */
     private ruledOut: string | undefined;
+    /**
+     * Whether the student's scanner can be asked for tokens. Survives the "below `parser`"
+     * rule-out (that is the token view's whole point), not a broken classpath or a JVM given up on.
+     */
+    private scannable = false;
     /** Null while unprobed (distinct from `'nothing'`); kept outside {@link state} so it survives a failed analysis. */
     private milestone: Milestone | null = null;
     private backfilled: readonly string[] = [];
@@ -133,6 +144,7 @@ export class CompilerTier {
         this.compilerPath = compilerPath;
         this.searched = searched;
         this.ruledOut = undefined;
+        this.scannable = false;
         this.milestone = null;
         this.backfilled = [];
         this.unfinished = [];
@@ -183,6 +195,28 @@ export class CompilerTier {
         return { kind: 'pending' };
     }
 
+    /**
+     * The student's own token stream for this buffer. Not cached and not debounced: the
+     * token view asks only while it is visible, and checks the version itself.
+     */
+    async scan(document: TierDocument, limit?: number): Promise<ScanAnswer> {
+        const compilerPath = this.compilerPath;
+        if (this.disposed || !compilerPath || !this.scannable) {
+            return { kind: 'unavailable', why: this.state.detail };
+        }
+        try {
+            const request = { path: document.path, source: document.source };
+            const result = await this.deps.scan(compilerPath, limit === undefined ? request : { ...request, limit });
+            return { kind: 'tokens', result };
+        } catch (error) {
+            // A failed scan leaves diagnostics alone: they fail on their own, and rule out from there.
+            if (error instanceof Error && error.name === 'AdapterUnavailableError' && this.compilerPath === compilerPath) {
+                this.scannable = false;
+            }
+            return { kind: 'unavailable', why: `the scan failed: ${error instanceof Error ? error.message : String(error)}` };
+        }
+    }
+
     /** Forgets a closed document. */
     forget(uri: string): void {
         this.pending.get(uri)?.timer?.cancel();
@@ -206,6 +240,7 @@ export class CompilerTier {
             return;
         }
         this.ruledOut = undefined;
+        this.scannable = false;
         this.backfilled = [];
         this.unfinished = [];
         this.recovers = undefined;
@@ -294,6 +329,7 @@ export class CompilerTier {
         // Matched by name so this file does not import the supervisor.
         const fatal = error instanceof Error && error.name === 'AdapterUnavailableError';
         if (fatal) {
+            this.scannable = false;
             this.ruleOut(detail);
             this.deps.onReady(uri);
             return;
@@ -322,6 +358,7 @@ export class CompilerTier {
             }
 
             this.milestone = capabilities.row;
+            this.scannable = supports(capabilities.row, 'tokens');
             this.backfilled = capabilities.backfilled;
             this.unfinished = capabilities.unfinished;
             this.recovers = supports(capabilities.row, 'diagnostics') && capabilities.recovers !== null

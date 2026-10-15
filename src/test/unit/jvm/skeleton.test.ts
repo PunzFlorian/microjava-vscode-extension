@@ -162,6 +162,23 @@ suite('the course skeleton, analysed', () => {
     assert.deepStrictEqual(result.tokens.map(token => [token.kind, token.line, token.col]), [['none', 1, 1]]);
   });
 
+  test('mj/scan: the stub says it stalled, the first exercise scans to eof with its lexical errors', async function () {
+    // The token view's two cases on the real handout: week0 (row `nothing`)
+    // and P-1, the Scanner exercise, whose row is `scanner` - no parser yet.
+    if (!STATES.includes('P-1')) {
+      this.skip();
+    }
+    this.timeout(40000);
+    const stub = await withState('week0', adapter => adapter.scan({ path: '/tmp/P.mj', source: GOOD }));
+    const scanned = await withState('P-1', adapter => adapter.scan({ path: '/tmp/P.mj', source: 'program P # { }' }));
+
+    assert.strictEqual(stub.stopped, 'stalled');
+    assert.strictEqual(stub.crash, undefined);
+    assert.strictEqual(scanned.stopped, undefined, 'reached eof');
+    assert.strictEqual(scanned.tokens.at(-1)?.kind, 'eof');
+    assert.deepStrictEqual(scanned.errors.map(error => [error.code, error.line, error.col]), [['INVALID_CHAR', 1, 11]]);
+  });
+
   test('a parser without recovery panics on a syntax error, one with recovery does not', async function () {
     // P-2 is the parser exercise, P-3 the error-recovery one.
     if (!STATES.includes('P-2') || !STATES.includes('P-3')) {

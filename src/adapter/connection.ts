@@ -18,6 +18,8 @@ import {
     LogNotification,
     ProbeParams,
     ProbeResult,
+    ScanParams,
+    ScanResult,
     splitEntries,
     StatusNotification,
 } from './protocol';
@@ -142,6 +144,10 @@ export class AdapterConnection {
 
     analyze(params: AnalyzeParams): Promise<AnalyzeResult> {
         return this.request<AnalyzeResult>(AdapterMethod.analyze, params);
+    }
+
+    scan(params: ScanParams): Promise<ScanResult> {
+        return this.request<ScanResult>(AdapterMethod.scan, params);
     }
 
     /** Drops the compiler's class loader so the next analysis picks up a recompile. */
