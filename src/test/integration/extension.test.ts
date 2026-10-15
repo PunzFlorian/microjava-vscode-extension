@@ -55,6 +55,18 @@ suite('MicroJava extension', () => {
     await vscode.commands.executeCommand('microjava.showMilestones');
   });
 
+  test('the token view is contributed, and a row selects its token in the editor', async () => {
+    // As above: `microjava.tokens.focus` exists only if the view was contributed.
+    await vscode.commands.executeCommand('microjava.tokens.focus');
+    const document = await openFixture('Valid.mj');
+    await vscode.commands.executeCommand('microjava.revealToken', document.uri.toString(), { line: 1, col: 9, width: 5 });
+    const selection = vscode.window.activeTextEditor?.selection;
+    assert.deepStrictEqual(
+      [selection?.start.line, selection?.start.character, selection?.end.character],
+      [0, 8, 13]
+    );
+  });
+
   test('the language server reports a syntax error, and says which tier found it', async function () {
     // Proves the server process came up (without its antlr4ts runtime it crashes on load).
     // Either tier may answer, so the source is asserted per case.

@@ -10,6 +10,8 @@ import {
     LogNotification,
     PROTOCOL_VERSION,
     ProbeResult,
+    ScanParams,
+    ScanResult,
     StatusNotification,
 } from './protocol';
 import { AdapterConnection, StartAdapterOptions } from './connection';
@@ -21,6 +23,7 @@ export interface AdapterHandle {
     readonly pid?: number;
     probe(deep?: boolean, deadlineMs?: number): Promise<ProbeResult>;
     analyze(params: AnalyzeParams): Promise<AnalyzeResult>;
+    scan(params: ScanParams): Promise<ScanResult>;
     recycle(): Promise<void>;
     shutdown(timeoutMs?: number): Promise<void>;
     kill(): void;
@@ -111,7 +114,7 @@ export class AdapterExitError extends Error {
     }
 }
 
-type JobKind = 'handshake' | 'probe' | 'analyze' | 'recycle';
+type JobKind = 'handshake' | 'probe' | 'analyze' | 'scan' | 'recycle';
 
 interface Job {
     kind: JobKind;
@@ -143,6 +146,10 @@ export class AdapterSupervisor {
 
     analyze(compilerPath: string, params: AnalyzeParams): Promise<AnalyzeResult> {
         return this.host(compilerPath).analyze(params);
+    }
+
+    scan(compilerPath: string, params: ScanParams): Promise<ScanResult> {
+        return this.host(compilerPath).scan(params);
     }
 
     /** Drops the compiler's class loader, so the next analysis picks up a recompile. */
@@ -236,6 +243,14 @@ class CompilerHost {
             kind: 'analyze',
             method: 'mj/analyze',
             run: (handle) => handle.analyze({ ...params, deadlineMs: this.options.softDeadlineMs }),
+        });
+    }
+
+    scan(params: ScanParams): Promise<ScanResult> {
+        return this.enqueue<ScanResult>({
+            kind: 'scan',
+            method: 'mj/scan',
+            run: (handle) => handle.scan({ ...params, deadlineMs: this.options.softDeadlineMs }),
         });
     }
 
@@ -506,6 +521,13 @@ class CompilerHost {
             const result = value as AnalyzeResult | null;
             if (!result || !Array.isArray(result.trace) || !Array.isArray(result.errors)) {
                 return new AdapterDesyncError(job.method, 'the analysis had no trace or no error list');
+            }
+            return undefined;
+        }
+        if (job.kind === 'scan') {
+            const result = value as ScanResult | null;
+            if (!result || !Array.isArray(result.tokens) || !Array.isArray(result.errors)) {
+                return new AdapterDesyncError(job.method, 'the scan had no token or no error list');
             }
             return undefined;
         }

@@ -18,7 +18,10 @@ public final class Main {
 
     static final String VERSION = "0.1.0";
     /** Bumped whenever the wire format changes incompatibly. See PROTOCOL.md. */
-    static final int PROTOCOL_VERSION = 4;
+    static final int PROTOCOL_VERSION = 5;
+
+    /** `mj/scan`'s default: a token view, not a file dump; see the 200,000-token backstop in Tokens. */
+    private static final long SCAN_LIMIT = 10_000;
 
     private final Rpc.Channel channel;
     /** The compiler's classpath, the student's own entry first. */
@@ -236,6 +239,21 @@ public final class Main {
                 String label = Json.asString(message.params.get("path"));
                 String path = label == null ? "<buffer>" : label;
                 return defer(message, deadlineOf(message), () -> pipeline.analyze(path, source));
+            }
+
+            case "mj/scan": {
+                String source = Json.asString(message.params.get("source"));
+                if (source == null) {
+                    throw new InvalidParams("mj/scan needs a `source` string");
+                }
+                String label = Json.asString(message.params.get("path"));
+                String path = label == null ? "<buffer>" : label;
+                long limit = Json.asLong(message.params.get("limit"), SCAN_LIMIT);
+                if (limit < 1) {
+                    throw new InvalidParams("mj/scan's `limit` must be at least 1");
+                }
+                int capped = (int) Math.min(limit, Pipeline.MAX_TOKENS);
+                return defer(message, deadlineOf(message), () -> pipeline.scan(path, source, capped));
             }
 
             case "mj/recycle":

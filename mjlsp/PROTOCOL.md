@@ -425,6 +425,38 @@ built with a depth cap and `Struct.toString()` is never called: it recurses
 until `StackOverflowError` on `class Node { Node next; }`, the canonical linked
 list.
 
+### `mj/scan`
+
+```jsonc
+{ "path": "Test.mj", "source": "program Test # { }", "limit": 10000, "deadlineMs": 2000 }
+```
+
+The student's scanner alone, for the token view: it works at the `scanner`
+row, where `mj/analyze` has no parser to drive. `path` and `source` as for
+`mj/analyze`. `limit` defaults to 10,000 and is capped at 200,000; below 1 is
+`-32602`.
+
+```jsonc
+{
+  "path": "Test.mj",
+  "tokens": [ /* as in mj/analyze; the rejected # is a `none` token */ ],
+  "errors": [
+    { "line": 1, "col": 14, "message": "invalid character #",
+      "code": "INVALID_CHAR", "argument": "#" }
+  ],
+  "errorCount": 1,
+  "stopped": "limit",
+  "timings": { "totalMs": 1.2 }
+}
+```
+
+**Unlike `mj/analyze`, `errors` are the scanner pass's own**: there is no parse
+pass to take them from. `stopped` is absent when the scan reached `eof`;
+otherwise it says why it ended: `limit`, `stalled` (the scanner returned the
+same kind at the same position twice, the course skeleton's stub) or `null`
+(`next()` returned null). A scanner that throws is answered with `crash`, shaped
+as in `mj/analyze`, and `tokens` holds what it produced before.
+
 ### `mj/recycle`
 
 Result `null`, and it takes only the optional `deadlineMs`. Drops the compiler's
@@ -574,6 +606,7 @@ stale jar would say the same thing on every restart.
 
 | Version | Change | Why a stale adapter is refused |
 |---|---|---|
+| **5** | `mj/scan`, the scanner alone. | It answers `mj/scan` with method-not-found, and the token view would read that as a broken compiler. |
 | **4** | `mj/analyze`: a parser throwing `Errors.PanicMode` is answered with `panicked: true` instead of `crash`. A deep `mj/probe` answers `behaviour`. | It would report every syntax error of a student without error recovery as a crash, and leave every student on the course handout at the `code` row. |
 | **3** | `mj/analyze`: a parser that throws is answered, with `crash`, instead of rejected with `-32803`; `symtab` became nullable. | Not misread, but it would degrade silently in exactly the case the change targets: a student debugging a crashing compiler. |
 | **2** | `mj/probe`: `classes` narrowed to the four student classes `ssw.mj.impl.{Scanner,Parser,Tab,Code}`; the template classes moved to `infrastructure`, searched across the whole classpath. | The client would read the absent `infrastructure` as "template missing" and rule the compiler out for the wrong reason. |

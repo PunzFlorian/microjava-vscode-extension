@@ -53,6 +53,9 @@ public final class Pipeline {
             "  }",
             "}");
 
+    /** The most tokens one scan collects, whatever `mj/scan` asks for. */
+    public static final int MAX_TOKENS = Tokens.MAX_TOKENS;
+
     private Reflect reflect;
 
     /** Built once alongside the loader; rebuilt when the loader is. */
@@ -129,6 +132,48 @@ public final class Pipeline {
 
         Map<String, Object> timings = new LinkedHashMap<>();
         timings.put("parseMs", millis(parseFinishedAt - parseStartedAt));
+        timings.put("totalMs", millis(System.nanoTime() - startedAt));
+        result.put("timings", timings);
+        return result;
+    }
+
+    /**
+     * The scanner alone, for the token view: works at the `scanner` row, where
+     * {@link #analyze} has no parser to drive. Unlike there, the lexical errors are kept.
+     */
+    public synchronized Map<String, Object> scan(String path, String source, int limit) {
+        long startedAt = System.nanoTime();
+        Reflect mj = reflect();
+        Tokens tokens = new Tokens(mj);
+        Throwable crash = null;
+        try {
+            tokens.scan(source, limit);
+        } catch (Throwable t) {
+            crash = t;
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("path", path);
+        result.put("tokens", new ArrayList<>(tokens.tokens));
+        // The scanner may have died before reporting, so its errors are best effort only then.
+        boolean crashed = crash != null;
+        Object errors = guarded(crashed, () -> mj.errorsOf(tokens.scanner), null);
+        result.put("errors", guarded(crashed, () -> {
+            List<Object> diagnostics = new ArrayList<>();
+            if (errors != null) {
+                for (String reported : mj.errorMessages(errors)) {
+                    diagnostics.add(messages.parse(reported).toJson());
+                }
+            }
+            return diagnostics;
+        }, List.of()));
+        result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
+        if (crashed) {
+            result.put("crash", Crash.describe(crash));
+        } else if (tokens.stopped != null) {
+            result.put("stopped", tokens.stopped);
+        }
+        Map<String, Object> timings = new LinkedHashMap<>();
         timings.put("totalMs", millis(System.nanoTime() - startedAt));
         result.put("timings", timings);
         return result;

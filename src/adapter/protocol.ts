@@ -6,12 +6,13 @@
 import * as path from 'path';
 
 /** Bumped whenever the wire format changes incompatibly; history in mjlsp/PROTOCOL.md. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Requests the adapter answers. */
 export const AdapterMethod = {
     probe: 'mj/probe',
     analyze: 'mj/analyze',
+    scan: 'mj/scan',
     recycle: 'mj/recycle',
     shutdown: 'mj/shutdown',
 } as const;
@@ -133,6 +134,21 @@ export interface TokenInfo {
     numVal: number;
 }
 
+/**
+ * The width of a token as written. `val` is the string `"none"` for punctuation
+ * and null on a rejected lexeme, so the label (`(`, `==`) is measured instead;
+ * `eof`'s label is prose ("end of file") and it occupies one character.
+ */
+export function widthOf(token: TokenInfo): number {
+    if (token.val !== null && token.val !== 'none') {
+        return token.val.length;
+    }
+    if (token.kind === 'eof') {
+        return 1;
+    }
+    return Math.max(1, token.label.length);
+}
+
 export type SymbolKind = 'Con' | 'Var' | 'Type' | 'Meth' | 'Prog';
 
 /** One symbol table entry. No position: an `Obj` has none; positions come from the trace join. */
@@ -224,6 +240,23 @@ export interface AnalyzeResult {
     timings: { parseMs: number; totalMs: number };
 }
 
+/** `mj/scan`: the scanner alone, for the token view - it works below the `parser` row. */
+export interface ScanResult {
+    path: string;
+    tokens: TokenInfo[];
+    /** The scanner's own lexical errors (`mj/analyze` takes them from the parse pass instead). */
+    errors: CompilerDiagnostic[];
+    errorCount: number;
+    /**
+     * Why the scan ended before `eof`: the `limit` was reached, the scanner returned the same
+     * token at the same position twice (`stalled`, the handout's stub), or it returned `null`.
+     */
+    stopped?: 'limit' | 'stalled' | 'null';
+    /** The scanner threw; `tokens` holds what it produced before. */
+    crash?: CompilerCrash;
+    timings: { totalMs: number };
+}
+
 /** A soft deadline the adapter only reports on (`mj/status`); the client enforces it. */
 interface SoftDeadline {
     deadlineMs?: number;
@@ -239,6 +272,13 @@ export interface AnalyzeParams extends SoftDeadline {
     path: string;
     /** The current buffer contents - not read from disk. */
     source: string;
+}
+
+export interface ScanParams extends SoftDeadline {
+    path: string;
+    source: string;
+    /** At most this many tokens; the adapter defaults to 10,000 and never exceeds 200,000. */
+    limit?: number;
 }
 
 /** Whether an adapter speaks a wire format this client understands. */

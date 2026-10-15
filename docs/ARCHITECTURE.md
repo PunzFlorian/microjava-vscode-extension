@@ -79,7 +79,7 @@ sequenceDiagram
 | `src/client/` | Extension host: activation, compiler resolution, watchers, status bar, Run command and CodeLens |
 | `src/server/` | Language server: tier policy (`compilerTier.ts`), diagnostics, crash diagnostic, resolution (goto/refs/hover/rename), outline and completion |
 | `src/adapter/` | Node side of `mjlsp`: wire types (`protocol.ts`), one process (`connection.ts`), supervision (`supervisor.ts`), milestone model (`capabilities.ts`), trace tree, symtab join, use resolution |
-| `src/shared/` | `tier.ts`: the notifications and `TierState` that client and server agree on |
+| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens` request and `TierState` that client and server agree on |
 | `src/grammar/` | `MicroJava.g4` and the generated ANTLR parser (ANTLR tier) |
 | `src/tools/` | Developer scripts (`recordGoldens.ts`) |
 | `mjlsp/src/` | The Java adapter: `Main`, `Rpc`, `Json`, `Worker`; `compiler/` holds everything that touches the compiler reflectively |
@@ -133,6 +133,8 @@ the only feedback for a student with no compiler, so:
   flashes ANTLR errors. The same holds during a reload.
 - *Ruled out* (missing infrastructure, row below `parser`, probe threw,
   supervisor gave up) counts as unavailable, and the ANTLR tier speaks again.
+  "Below `parser`" is the one rule-out that leaves the compiler usable: its
+  scanner still answers the token view (see "Token view").
 - One failed analysis (timeout, crash) does **not** rule out: the next version
   may be fine. The tier stays and the reason goes into the status detail.
 
@@ -152,6 +154,30 @@ initialize response are lost, so `onInitialized` re-sends the tier state.
 In an untrusted workspace (Restricted Mode) the client resolves no compiler,
 so only the ANTLR tier runs, and Run refuses: both would execute code found in
 the workspace.
+
+## Token view
+
+The first feature the `scanner` row gets. `Pipeline.analyze` drives `parse()`,
+so it needs a parser; `mj/scan` runs the student's scanner alone (`Tokens`, the
+same pass `analyze` uses for `tokens`) and, unlike `analyze`, keeps the
+scanner's own lexical errors. It is capped at 10,000 tokens (a scanner that
+advances but never returns `eof` would otherwise produce 200,000) and says why
+it ended early: `limit`, `stalled` (the same token at the same position twice,
+the handout's stub) or `null`.
+
+`CompilerTier.scan` asks only when `scannable`: a probe passed with a row of at
+least `scanner` and no missing infrastructure. The "below `parser`" rule-out
+keeps it; a supervisor that gave up clears it. Otherwise the answer is the
+status-bar detail, which already explains the gap in the student's terms.
+
+The server answers `microjava/tokens` from the open buffer, uncached. The client
+(`src/client/tokenTree.ts`) asks only while the view is visible: on editor
+switch, 300 ms after an edit, and on every tier notification (the row decides
+whether there are tokens). An answer for an older request or document version
+is dropped. A row's click is a command (`microjava.revealToken`), not a
+selection listener, so selecting the caret's row (`tokenIndexAt`) cannot jump
+the editor back. Between an edit and the next answer the caret's row can be a
+few characters off.
 
 ## Milestone detection
 
