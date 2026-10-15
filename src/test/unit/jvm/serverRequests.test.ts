@@ -1,0 +1,149 @@
+import * as assert from 'assert';
+import { ChildProcess, spawn } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import { CompletionItem } from 'vscode-languageserver';
+import { createMessageConnection, MessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
+
+import { joinEntries } from '../../../adapter/protocol';
+import { TIER_NOTIFICATION, TierState, TOKENS_REQUEST, TokensResponse } from '../../../shared/tier';
+import { REPO_ROOT } from '../support/files';
+import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
+
+const SCANNER_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'scanner');
+const TAB_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'tab');
+
+function canRun(row: string): boolean {
+  return fs.existsSync(ADAPTER_JAR) && fs.existsSync(COMPILER_JAR) && fs.existsSync(row) && javaIsPresent();
+}
+
+/** The server process over stdio, the supervisor and a real adapter; resolves once the probe has put the compiler at `row`. */
+async function startServer(compilerPath: string, row: string): Promise<{ server: ChildProcess; connection: MessageConnection; tiers: TierState[] }> {
+  const server = spawn(process.execPath, [path.join(__dirname, '..', '..', '..', 'server', 'server.js'), '--stdio']);
+  const connection = createMessageConnection(new StreamMessageReader(server.stdout!), new StreamMessageWriter(server.stdin!));
+  const tiers: TierState[] = [];
+  connection.onNotification(TIER_NOTIFICATION, (state: TierState) => { tiers.push(state); });
+  // The server asks the client to re-pull; this client has nothing to re-pull.
+  connection.onRequest(() => null);
+  connection.listen();
+
+  await connection.sendRequest('initialize', {
+    processId: process.pid,
+    rootUri: null,
+    capabilities: {},
+    initializationOptions: { adapterJar: ADAPTER_JAR, compilerPath }
+  });
+  await connection.sendNotification('initialized', {});
+  const deadline = Date.now() + 20000;
+  while (!tiers.some(state => state.milestone === row) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.strictEqual(tiers.at(-1)?.milestone, row);
+  return { server, connection, tiers };
+}
+
+/**
+ * `microjava/tokens` end to end, on a compiler at the Scanner row - the case the token view
+ * exists for, where diagnostics stay ANTLR's.
+ */
+suite('the token request', () => {
+
+  let server: ChildProcess | undefined;
+  let connection: MessageConnection | undefined;
+
+  suiteSetup(function () {
+    if (!canRun(SCANNER_ROW)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    connection?.dispose();
+    server?.kill();
+  });
+
+  test('at the Scanner row the server answers with the student\'s tokens', async function () {
+    this.timeout(30000);
+    let tiers: TierState[];
+    ({ server, connection, tiers } = await startServer(joinEntries([SCANNER_ROW, COMPILER_JAR]), 'scanner'));
+    const uri = 'file:///w/P.mj';
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'microjava', version: 3, text: 'program P # { }' }
+    });
+    assert.strictEqual(tiers.at(-1)?.tier, 'antlr', 'diagnostics stay with the grammar');
+
+    const response = await connection.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri });
+    assert.ok('scan' in response, `expected tokens, got ${JSON.stringify(response)}`);
+    assert.strictEqual(response.version, 3);
+    assert.deepStrictEqual(response.scan.tokens.map(token => token.kind), ['program', 'ident', 'none', 'lbrace', 'rbrace', 'eof'], 'the rejected # is a none token, beside its error');
+    assert.deepStrictEqual(response.scan.errors.map(error => error.code), ['INVALID_CHAR']);
+
+    const closed = await connection.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri: 'file:///w/Other.mj' });
+    assert.ok('unavailable' in closed);
+  });
+});
+
+/** Scoped completion end to end at the `tab` row: scopes from the compiler, kept across a broken edit. */
+suite('completion over the compiler', () => {
+
+  let server: ChildProcess | undefined;
+  let connection: MessageConnection | undefined;
+
+  suiteSetup(function () {
+    if (!canRun(TAB_ROW)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    connection?.dispose();
+    server?.kill();
+  });
+
+  test('fields of a class and of a singleton, from the last good analysis while the buffer is broken', async function () {
+    this.timeout(30000);
+    ({ server, connection } = await startServer(joinEntries([TAB_ROW, COMPILER_JAR]), 'tab'));
+    const uri = 'file:///w/P.mj';
+    const lines = [
+      'program P',
+      '  class Node { int val; Node next; }',
+      '  singleton Cfg { int width; }',
+      '  Node head;',
+      '{',
+      '  void main () int i; {',
+      '    ',
+      '  }',
+      '}'
+    ];
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'microjava', version: 1, text: lines.join('\n') }
+    });
+
+    // A diagnostics pull is what schedules the analysis; keep pulling until completion answers from it.
+    const complete = (character: number) =>
+      connection!.sendRequest<CompletionItem[]>('textDocument/completion', { textDocument: { uri }, position: { line: 6, character } });
+    const deadline = Date.now() + 20000;
+    let items: CompletionItem[] = [];
+    while (Date.now() < deadline) {
+      await connection.sendRequest('textDocument/diagnostic', { textDocument: { uri } });
+      items = await complete(4);
+      if (items.find(item => item.label === 'head')?.detail === 'Node') {
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.strictEqual(items.find(item => item.label === 'head')?.detail, 'Node', 'the global, typed by the compiler');
+    assert.strictEqual(items.find(item => item.label === 'i')?.detail, 'int');
+
+    const edit = async (version: number, text: string) => {
+      await connection!.sendNotification('textDocument/didChange', {
+        textDocument: { uri, version },
+        contentChanges: [{ text: lines.map((line, i) => (i === 6 ? `    ${text}` : line)).join('\n') }]
+      });
+      await connection!.sendRequest('textDocument/diagnostic', { textDocument: { uri } });
+      return (await complete(4 + text.length)).map(item => item.label).sort();
+    };
+    assert.deepStrictEqual(await edit(2, 'head.'), ['next', 'val']);
+    assert.deepStrictEqual(await edit(3, 'Cfg.'), ['width'], "the singleton's fields, which only the adapter's members carry");
+  });
+});

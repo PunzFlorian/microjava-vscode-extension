@@ -165,7 +165,7 @@ export interface SymbolInfo {
     parameter?: boolean;
     /** Methods only. */
     parameterCount?: number;
-    /** A program's globals, a class's fields, a method's parameters+locals. */
+    /** A program's globals, a class's fields, a method's parameters+locals, a singleton's fields (type `class`). */
     members?: SymbolInfo[];
 }
 

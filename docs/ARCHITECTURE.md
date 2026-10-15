@@ -11,7 +11,7 @@ configured, not from a grammar the extension maintains. The course changes the
 MicroJava spec a little every year; the student's compiler follows that change
 and the extension follows the compiler, so no extension update is needed. A
 bundled ANTLR grammar covers only what must work without a compiler (outline,
-flat completion, and syntax errors when no compiler is available).
+fallback completion, and syntax errors when no compiler is available).
 
 The wire contract between the language server and `mjlsp` is documented in
 [`mjlsp/PROTOCOL.md`](../mjlsp/PROTOCOL.md).
@@ -115,7 +115,7 @@ filesystem injected.
 
 The split is **structure vs resolution**, not syntax vs semantics.
 
-- **ANTLR tier**: outline, breadcrumbs and flat completion, from the parse
+- **ANTLR tier**: outline, breadcrumbs and fallback completion, from the parse
   tree, on every keystroke. It must survive half-written files and the absence
   of any compiler, so it is never gated.
 - **Compiler tier**: correctness diagnostics and everything that needs a name
@@ -178,6 +178,29 @@ is dropped. A row's click is a command (`microjava.revealToken`), not a
 selection listener, so selecting the caret's row (`tokenIndexAt`) cannot jump
 the editor back. Between an edit and the next answer the caret's row can be a
 few characters off.
+
+## Scoped completion
+
+Completion merges the two tiers rather than choosing one, because it fires
+while the line is half typed: exactly when a student's parser is weakest.
+
+- **Where the caret is** comes from ANTLR on the current buffer
+  (`SymbolCollector.methodScopes`). MicroJava methods are global and follow one
+  another, so the caret's method is the last one that starts before it.
+- **What is visible** comes from the compiler: that method's members, then the
+  program's, the chain `Tab.find` walks. Fields are not in scope inside a
+  method; they are offered only after a `.`, by walking the designator's
+  types (`a[i].b.`). A singleton is a `Var` of an unnamed class, so the adapter
+  sends its fields as `members`.
+- **Names the compiler has not seen yet** (typed since its last good analysis)
+  are added from ANTLR, after the compiler's own and never over them.
+
+The table is `CompilerTier.goodAnalysisFor`: the newest analysis with a symbol
+table that neither crashed nor panicked. It is not version-checked, on purpose:
+everything is matched by name, never by offset, so a stale table can at worst
+offer a name just deleted. Rename and semantic tokens, which place edits and
+colours at offsets, cannot make that trade. It is gated at `tab` like
+resolution; below it, or with no good analysis yet, the flat ANTLR list answers.
 
 ## Milestone detection
 
@@ -532,6 +555,7 @@ Java, not their MicroJava:
 | The ANTLR tier emits no diagnostics while a compiler is available | Neutralises the yearly spec change: the grammar may degrade to best effort without ever flagging valid code. Scoped so a student without a compiler still gets syntax errors. |
 | The ANTLR tier may under-report, never over-report | Accepting broken code is harmless when the compiler reports it; flagging valid code is not. Tests pinning such gaps are named `known divergence: ...`. |
 | Configured-but-unprobed counts as available | Otherwise valid code would briefly show grammar errors that are then withdrawn. |
+| Completion merges: scopes from the compiler's last good analysis, position and new names from ANTLR | Completion fires mid-edit, where a student's error recovery is weakest and an analysis is a debounce plus a JVM away. Matching by name makes a stale table safe; the flat ANTLR list stays the fallback. |
 | Goto-def, references, hover and rename belong to the compiler tier | Each needs a name resolved to one declaration; without scope resolution a shadowing local sends the jump to the wrong place. Outline stays in the ANTLR tier. |
 | Derivation tree from `Recorder` + `TracingClassLoader`, not a grammar | It is the student's parser's call structure, so it tracks their compiler and the spec with zero grammar maintenance. |
 | Symbol positions by joining the trace with `Tab` | `Obj` carries no position. Key: a `check(ident)` directly under a declaration rule, scope from rule nesting; measured 100 % in both directions. |
