@@ -7,6 +7,14 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Added
 
+- **Scoped completion from the student's own symbol table.** At the `+ Tab`
+  row, completion offers only what is visible at the caret: the method's
+  parameters and locals, then the globals, with types, constant values and
+  method signatures from the compiler. After a `.` it offers the fields of the
+  class or singleton before it (`list[i].`, `Cfg.`). Scopes come from the last
+  analysis that produced a whole symbol table, so they survive a half-typed line
+  or a crashing parser; names declared since then come from the editor's own
+  parse. Below the row, completion stays the flat list it was.
 - **Token view.** A *MicroJava Tokens* view in the Explorer shows what *your*
   Scanner makes of the open file: each token's kind, value and position, with
   your Scanner's lexical errors in place. Clicking a row selects the token in the

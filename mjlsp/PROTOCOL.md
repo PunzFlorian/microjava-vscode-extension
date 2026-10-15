@@ -6,7 +6,7 @@ today; a stdio LSP server and an agent-facing MCP skin are meant to be further
 clients of the same contract, which is why nothing below mentions documents,
 URIs or ranges.
 
-Protocol version: **4**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
+Protocol version: **5**. Declared in `mjlsp.Main.PROTOCOL_VERSION` and in
 `src/adapter/protocol.ts` (`PROTOCOL_VERSION`), and returned by `mj/probe` as
 `adapter.protocol`. See [Version history](#version-history).
 
@@ -128,7 +128,7 @@ is the default.
 
 ```jsonc
 {
-  "adapter":        { "version": "0.1.0", "protocol": 4 },
+  "adapter":        { "version": "0.1.0", "protocol": 5 },
   "java":           { "version": "26.0.1", "vendor": "Homebrew" },
   "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
                       "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
@@ -272,6 +272,11 @@ advisory — see the threading section.
   "timings": { "parseMs": 3.1, "totalMs": 5.4 }
 }
 ```
+
+`members` holds a program's globals, a class's fields and a method's parameters
+then locals. A singleton is a `Var` whose type has no name (`"type": "class"`),
+so it carries its fields as `members` too; nothing else would name them. A
+stale adapter simply leaves them out, so this needed no version bump.
 
 `errorCount` is the compiler's own count, sent alongside `errors` so a mismatch
 is visible; it is authoritative over the classified lines.

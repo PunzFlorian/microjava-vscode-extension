@@ -34,8 +34,8 @@ import { existsSync, statSync } from 'fs';
 import { dirname, join as joinPath } from 'path';
 import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
-import { SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
-import { buildCompletions, Symbols } from './completions';
+import { MethodScope, SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
+import { buildCompletions, scopedCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
@@ -83,6 +83,8 @@ interface Analysis {
   diagnostics: Diagnostic[];
   symbols: Symbols;
   documentSymbols: DocumentSymbol[];
+  outline: SymbolNode[];
+  methodScopes: MethodScope[];
 }
 
 const SYMBOL_KINDS: Record<SymbolNodeKind, SymbolKind> = {
@@ -172,7 +174,9 @@ function analyze(document: TextDocument): Analysis {
       methods: collector.methods,
       classes: collector.classes
     },
-    documentSymbols: collector.documentSymbols.map(toDocumentSymbol)
+    documentSymbols: collector.documentSymbols.map(toDocumentSymbol),
+    outline: collector.documentSymbols,
+    methodScopes: collector.methodScopes
   };
 
   analysisCache.set(document.uri, analysis);
@@ -457,7 +461,21 @@ connection.onCompletion(
       return [];
     }
 
-    return buildCompletions(analyze(document).symbols);
+    const structure = analyze(document);
+    // Same gate as resolution: below `tab` the symbol table is not the student's.
+    const row = compilerTier?.row;
+    const good = row && supports(row, 'resolution') ? compilerTier?.goodAnalysisFor(document.uri) : null;
+    if (!good?.symtab) {
+      return buildCompletions(structure.symbols);
+    }
+    const caret = params.position;
+    return scopedCompletions({
+      symtab: good.symtab,
+      outline: structure.outline,
+      methods: structure.methodScopes,
+      caret,
+      linePrefix: document.getText({ start: { line: caret.line, character: 0 }, end: caret })
+    });
   }
 );
 
