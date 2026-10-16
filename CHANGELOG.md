@@ -39,6 +39,11 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Fixed
 
+- **Rename no longer captures a name from another scope** (#32). Renaming a
+  local to the name of a global it uses, or a global to the name of a local in
+  a method that uses it, would silently change which declaration those uses
+  mean; renaming to an undeclared name in use would make the error vanish. All
+  three are now refused, naming the use that would change.
 - **The status-bar item opened the general settings page** instead of anything
   MicroJava-specific; it now opens the milestone panel.
 - **Run on the course skeleton's stubs.** With `Code` still a stub, Run said

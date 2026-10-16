@@ -219,6 +219,39 @@ suite('rename', () => {
     assert.ok((result as string).includes('Math'), `the refusal should name the container: ${result}`);
   });
 
+  test('a local renamed to a global it would hide is refused (#32)', () => {
+    // `Structs` uses the global `ii` at 42:23. Renaming its local `i` (39:13)
+    // to `ii` would make that use, and four more, mean the local instead -
+    // a program that still compiles and silently means something else.
+    const result = renameAt(golden('test'), URI, at(39, 13), 'ii');
+    assert.strictEqual(typeof result, 'string');
+    assert.ok((result as string).includes('42:'), `the refusal should point at the captured use: ${result}`);
+  });
+
+  test('a global renamed to a local that would hide it is refused (#32)', () => {
+    // The reverse: `Math` declares a local `i` and uses the global `ii` at
+    // 34:14. Renamed to `i`, that use would mean Math's local.
+    const result = renameAt(golden('test'), URI, at(9, 9), 'i');
+    assert.strictEqual(typeof result, 'string');
+    assert.ok((result as string).includes('34:14') && (result as string).includes('Math'), `${result}`);
+  });
+
+  test('a rename that would make an unresolved use resolve is refused (#32)', () => {
+    // `undefinedVar` at 6:9 is NOT_FOUND today. Renaming `x` to it would make
+    // the error vanish by binding that use to `x` - a different program.
+    const result = renameAt(golden('SemanticError'), URI, at(4, 9), 'undefinedVar');
+    assert.strictEqual(typeof result, 'string');
+    assert.ok((result as string).includes('6:9'), `${result}`);
+  });
+
+  test('shadowing that changes no use is still allowed', () => {
+    // `jj` is used nowhere, so a local `i` hiding it inside Math changes
+    // nothing; neither does `Call`'s local `i` becoming `ii`, since Call
+    // never uses the global. Refusing these would be refusing legal code.
+    assert.deepStrictEqual(edits(renameAt(golden('test'), URI, at(9, 13), 'i')), [{ line: 8, character: 12 }]);
+    assert.notStrictEqual(typeof renameAt(golden('test'), URI, at(59, 13), 'ii'), 'string');
+  });
+
   test('renaming to the same name changes nothing rather than rewriting five spots', () => {
     assert.deepStrictEqual(edits(renameAt(golden('test'), URI, at(24, 9), 'arr')), []);
   });
