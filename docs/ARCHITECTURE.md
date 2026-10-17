@@ -490,7 +490,12 @@ and means something else. It refuses when:
   declaration nor a use (a student rule not in `DECLARATION_RULES`/`USE_RULES`
   consumed it, or it was never reached); the message names the consuming rule;
 - the target is not an identifier, is a keyword or predeclared, or the new
-  name collides in the same container.
+  name collides in the same container;
+- **the new name would change what a use means** through shadowing across the
+  scope chain: a use of another symbol (or an unresolved use) with the new name
+  that the renamed symbol would now be found first for, or a use of the renamed
+  symbol that an inner declaration of the new name would now hide. Shadowing
+  that changes no use stays allowed.
 
 Refusals are LSP `InvalidRequest` errors, raised from `prepareRename` where
 possible so they appear before a name is typed. The row gate (`tab` or above)
