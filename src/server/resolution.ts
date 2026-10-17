@@ -15,7 +15,7 @@ import {
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
 import { buildTraceTree } from '../adapter/trace';
-import { joinAnalysis, joinSymbols, JoinResult } from '../adapter/join';
+import { joinAnalysis, joinSymbols, JoinResult, lookup } from '../adapter/join';
 import { resolveUses, useAt, usesOf, UseBinding } from '../adapter/useResolution';
 import { KEYWORDS } from './completions';
 import { compilerRange } from './ranges';
@@ -254,6 +254,10 @@ export function renameAt(
     if (result.symtab?.predeclared.includes(trimmed)) {
         return `\`${trimmed}\` is predeclared in MicroJava.`;
     }
+    const capture = captureBy(resolved.uses, symbol, container, trimmed);
+    if (capture) {
+        return capture;
+    }
 
     const edits: TextEdit[] = [
         { range: rangeOf(declaration.name, declaration.line, declaration.col), newText: trimmed }
@@ -262,6 +266,39 @@ export function renameAt(
         edits.push({ range: rangeOf(use.name, use.line, use.col), newText: trimmed });
     }
     return { changes: { [uri]: edits } };
+}
+
+/**
+ * A use whose meaning the rename would change, as a refusal. Same-container clashes are
+ * refused before this; what is left is shadowing across the scope chain, in two directions:
+ * another `newName` the renamed symbol would now hide, and a use of the renamed symbol that
+ * an inner `newName` would now hide.
+ */
+function captureBy(
+    uses: readonly UseBinding[],
+    symbol: SymbolInfo,
+    container: SymbolInfo | null,
+    newName: string
+): RenameRefusal | null {
+    for (const use of uses) {
+        const at = container ? use.chain.indexOf(container) : -1;
+        if (at < 0) {
+            continue;
+        }
+        if (use.symbol === symbol) {
+            const inner = use.chain.slice(0, at).find((scope) => lookup(scope, newName));
+            if (inner) {
+                return `\`${use.name}\` at ${use.line}:${use.col} would then mean \`${inner.name}\`'s own \`${newName}\`.`;
+            }
+        } else if (use.name === newName) {
+            // Unresolved today counts too: the rename would silently make it resolve.
+            const current = use.chain.findIndex((scope) => lookup(scope, newName));
+            if (current < 0 || at < current) {
+                return `\`${newName}\` at ${use.line}:${use.col} would then mean the renamed \`${symbol.name}\`.`;
+            }
+        }
+    }
+    return null;
 }
 
 /** Standard LSP names, so every theme colours them; the client indexes into these arrays. */
