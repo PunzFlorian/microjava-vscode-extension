@@ -321,6 +321,24 @@ suite('rename', () => {
     test.tokens = [...test.tokens, { ...ident, val: 'unrelated', line: 999, col: 1 }];
     assert.notStrictEqual(typeof renameAt(test, URI, at(24, 9), 'items'), 'string');
   });
+
+  test('renaming a singleton field rewrites its `S.f` uses, not the global of the same name', () => {
+    // Singleton.mj: `Counter.count` uses resolve through the singleton's own fields;
+    // the global `count` on line 9 is a different symbol.
+    assert.deepStrictEqual(edits(renameAt(golden('Singleton'), URI, at(2, 27), 'total')), [
+      { line: 1, character: 26 },
+      { line: 7, character: 12 },
+      { line: 7, character: 28 },
+      { line: 8, character: 20 }
+    ]);
+  });
+
+  test('a field rename is refused while a same-named field use is unresolved', () => {
+    // UnresolvedField.mj: `m` is undeclared, so `m.next` could be `Node.next`.
+    const result = renameAt(golden('UnresolvedField'), URI, at(2, 20), 'link');
+    assert.strictEqual(typeof result, 'string');
+    assert.ok((result as string).includes('9:7'), `${result}`);
+  });
 });
 
 suite('semantic tokens', () => {

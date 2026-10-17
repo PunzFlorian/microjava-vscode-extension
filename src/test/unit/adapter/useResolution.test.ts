@@ -9,8 +9,8 @@ import { golden } from '../support/files';
 // Recorded `mj/analyze` responses: no JVM or compiler jar needed. Re-record with `npm run record:goldens`.
 
 /** The fixtures the reference compiler accepted with no errors at all. */
-const CLEAN = ['prims', 'test', 'Valid'];
-const ERRORED = ['SyntaxError', 'SemanticError'];
+const CLEAN = ['prims', 'test', 'Valid', 'Singleton'];
+const ERRORED = ['SyntaxError', 'SemanticError', 'UnresolvedField'];
 const DAMAGED = ['Garbage', 'HalfWritten', 'Panic'];
 const ALL = [...CLEAN, ...ERRORED, ...DAMAGED];
 

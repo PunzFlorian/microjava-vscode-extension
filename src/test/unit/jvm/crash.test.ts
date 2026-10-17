@@ -173,6 +173,17 @@ suite('a compiler that throws', () => {
     assert.deepStrictEqual(after.errors.map((error) => error.code), ['MAIN_NOT_FOUND']);
   });
 
+  /** A handout Parser constructor builds Tab and Code: the student's code, so it can throw too. */
+  test('a constructor that throws is a crash answer too, with the tokens', async function () {
+    this.timeout(20000);
+    const result = await adapter!.analyze({ path: '/Explode.mj', source: 'explode' });
+
+    assert.strictEqual(result.crash?.exception, 'java.lang.IllegalStateException');
+    assert.strictEqual(result.crash.frames[0].methodName, '<init>');
+    assert.strictEqual(result.symtab, null);
+    assert.deepStrictEqual(result.tokens.map((token) => token.kind), ['ident', 'eof']);
+  });
+
   /**
    * stdout is the protocol's transport, and a student's compiler runs in the
    * same JVM. A leftover `System.out.println` in their parser - the most
