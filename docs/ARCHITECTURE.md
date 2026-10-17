@@ -468,7 +468,8 @@ Needed because of shadowing (`test.mj`: `arr` is a global `int[]` and a local
 compared by identity, so both directions share one `Symtab` graph.
 
 - Use rules: `Designator` (base through the scope chain, then each `.field` in
-  the previous ident's type), `Type` and `Factor` (type names).
+  the previous ident's type, or in a singleton's own fields), `Type` and
+  `Factor` (type names).
 - `predeclared` (`int`, `len`, `ord`, ...) is an answer: no declaration site
   exists.
 - Every identifier token is either a declaration or a use (measured 109/109
@@ -495,7 +496,9 @@ and means something else. It refuses when:
   scope chain: a use of another symbol (or an unresolved use) with the new name
   that the renamed symbol would now be found first for, or a use of the renamed
   symbol that an inner declaration of the new name would now hide. Shadowing
-  that changes no use stays allowed.
+  that changes no use stays allowed;
+- the target is a field and a `.field` use of the same name is unresolved
+  (`m.next` with `m` undeclared): it may be this field, and nothing says which.
 
 Refusals are LSP `InvalidRequest` errors, raised from `prepareRename` where
 possible so they appear before a name is typed. The row gate (`tab` or above)

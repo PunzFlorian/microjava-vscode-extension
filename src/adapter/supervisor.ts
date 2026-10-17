@@ -313,29 +313,26 @@ class CompilerHost {
         const job = this.queue.shift() as Job;
         this.inFlight = job;
 
-        let settled = false;
+        // Every path that ends a job clears `inFlight` first. A late answer is then ignored,
+        // e.g. the rejection of a killed process's pending request, which lands after the
+        // replacement started: acting on it would clear the new job's timer and pump a second one.
+        const current = () => this.inFlight === job;
         this.timer = setTimeout(() => {
-            if (settled) {
-                return;
+            if (current()) {
+                this.onTimeout(job);
             }
-            settled = true;
-            this.onTimeout(job);
         }, this.options.requestTimeoutMs);
 
         job.run(handle).then(
             (value) => {
-                if (settled) {
-                    return; // the process was already killed for being late
+                if (current()) {
+                    this.onAnswer(job, value);
                 }
-                settled = true;
-                this.onAnswer(job, value);
             },
             (error: unknown) => {
-                if (settled) {
-                    return;
+                if (current()) {
+                    this.onFailure(job, error);
                 }
-                settled = true;
-                this.onFailure(job, error);
             },
         );
     }

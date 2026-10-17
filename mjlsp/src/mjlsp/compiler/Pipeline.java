@@ -82,17 +82,23 @@ public final class Pipeline {
         long startedAt = System.nanoTime();
         Reflect mj = reflect();
 
-        Object scanner = mj.newScanner(source);
-        Object parser = mj.newParser(scanner);
         long parseStartedAt = System.nanoTime();
         // Throwable, not rethrown: a crash is a finding; the errors, tokens and trace
         // are still collected (see {@link Crash}). Errors.PanicMode is answered as `panicked`.
+        // Construction is inside too: the Parser constructor runs the student's Tab and Code ones.
+        Object constructedScanner = null;
+        Object constructedParser = null;
         Throwable crash = null;
         try {
-            mj.parse(parser);
+            constructedScanner = mj.newScanner(source);
+            constructedParser = mj.newParser(constructedScanner);
+            mj.parse(constructedParser);
         } catch (Throwable t) {
             crash = t;
         }
+        // Null only on the crash path, where every step below is guarded.
+        Object scanner = constructedScanner;
+        Object parser = constructedParser;
         long parseFinishedAt = System.nanoTime();
 
         Map<String, Object> result = new LinkedHashMap<>();
