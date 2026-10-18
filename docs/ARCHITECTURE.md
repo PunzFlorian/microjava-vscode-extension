@@ -79,7 +79,7 @@ sequenceDiagram
 | `src/client/` | Extension host: activation, compiler resolution, watchers, status bar, Run command and CodeLens |
 | `src/server/` | Language server: tier policy (`compilerTier.ts`), diagnostics, crash diagnostic, resolution (goto/refs/hover/rename), outline and completion |
 | `src/adapter/` | Node side of `mjlsp`: wire types (`protocol.ts`), one process (`connection.ts`), supervision (`supervisor.ts`), milestone model (`capabilities.ts`), trace tree, symtab join, use resolution |
-| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens` request and `TierState` that client and server agree on |
+| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens` and `microjava/derivation` requests and `TierState` that client and server agree on |
 | `src/grammar/` | `MicroJava.g4` and the generated ANTLR parser (ANTLR tier) |
 | `src/tools/` | Developer scripts (`recordGoldens.ts`) |
 | `mjlsp/src/` | The Java adapter: `Main`, `Rpc`, `Json`, `Worker`; `compiler/` holds everything that touches the compiler reflectively |
@@ -179,6 +179,44 @@ selection listener, so selecting the caret's row (`tokenIndexAt`) cannot jump
 the editor back. Between an edit and the next answer the caret's row can be a
 few characters off.
 
+## Derivation tree
+
+The first feature the `parser` row gets beyond diagnostics: the student's own
+`Parser`'s calls for the open buffer, rebuilt from the recorder trace every
+`mj/analyze` already carries (see "Trace model"). No protocol change and no
+extra JVM call.
+
+The server answers `microjava/derivation` from `CompilerTier.derivation`: the
+last analysis of the document (version-blind, like `analysisFor`), `pending`
+while none exists, or why there is none - below `parser` (gate
+`derivationTree` in `capabilities.ts`), ruled out, or no compiler. It never
+schedules an analysis; the diagnostics pull does. When an analysis lands or
+fails, `onReady` also sends `microjava/analysed {uri}`, so the view re-asks
+once per analysis instead of per keystroke.
+
+The model (`src/client/derivationView.ts`, no `vscode` import) builds the tree
+with `buildTraceTree`:
+
+- Rule nodes carry the student's method name and span; `scan` entries are
+  dropped; `check` leaves are shown unless the view's toggle hides them, in
+  which case their errors move up to the calling rule.
+- Each printed error claims the first trace error with the same position
+  (the lookahead token) and message, in emission order. The rest are the
+  errors `errDist` kept off the printed list, shown dimmed as "not printed"
+  (`Garbage.mj`: 6 printed, 21 not).
+- Unclosed nodes read "never returned": an exception skipped their exit entry
+  (crash or panic mode). A crash adds a node naming the exception.
+- Roots and the path down to every error and unclosed node start expanded.
+  Tree item ids are the trace's uniquified names, so what the student opened
+  stays open across analyses.
+- A click selects the node's span with the width of its last token, from the
+  analysis's token list (trace tokens carry no label to measure). The caret
+  selects `deepestRuleAt`.
+
+The client (`src/client/derivationTree.ts`) asks while the view is visible: on
+editor switch, on `microjava/analysed` for the active file, and on every tier
+notification. A `pending` answer keeps the tree already shown for that file.
+
 ## Scoped completion
 
 Completion merges the two tiers rather than choosing one, because it fires
@@ -257,7 +295,7 @@ compiles, and a stub `Code` reports "No errors." and writes an empty `.obj`
 that the VM calls corrupted. A class the reference jar stands in for runs.
 
 The client shows all of this in the **milestone panel** (`src/client/milestones.ts`,
-an Explorer view the status-bar item opens): every row, what it unlocks, and why
+a view in the MicroJava activity-bar container, which the status-bar item opens): every row, what it unlocks, and why
 the rows above are not reached. It renders the `TierState` the status bar already
 receives, so there is no extra notification.
 

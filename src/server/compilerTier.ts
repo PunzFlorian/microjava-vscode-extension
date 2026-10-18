@@ -38,6 +38,11 @@ type ScanAnswer =
     /** Nothing to scan with; `why` is the status-bar detail, which already says it in the student's terms. */
     | { kind: 'unavailable'; why: string };
 
+type DerivationAnswer =
+    | { kind: 'fresh'; version: number; result: AnalyzeResult }
+    | { kind: 'pending' }
+    | { kind: 'unavailable'; why: string };
+
 interface CompilerTierDeps {
     /** Path passed per call: the supervisor keys processes by it, and only this class knows which is current. */
     probe(compilerPath: string): Promise<ProbeResult>;
@@ -142,6 +147,27 @@ export class CompilerTier {
     /** Which version `analysisFor` answers from; rename needs it, its edits are offsets into that text. */
     analysedVersion(uri: string): number | undefined {
         return this.fresh.get(uri)?.version;
+    }
+
+    /**
+     * The last analysis, for the derivation tree. Like {@link analysisFor} never schedules one
+     * (the diagnostics pull does) and is not version-checked: the view keeps the last tree.
+     */
+    derivation(uri: string): DerivationAnswer {
+        if (this.disposed || !this.compilerPath) {
+            return { kind: 'unavailable', why: this.state.detail };
+        }
+        if (this.milestone !== null && !supports(this.milestone, 'derivationTree')) {
+            return {
+                kind: 'unavailable',
+                why: `The derivation tree shows your own Parser's calls, so it appears once your Parser parses. Now: ${this.state.detail}`
+            };
+        }
+        if (this.ruledOut) {
+            return { kind: 'unavailable', why: this.ruledOut };
+        }
+        const cached = this.fresh.get(uri);
+        return cached ? { kind: 'fresh', ...cached } : { kind: 'pending' };
     }
 
     /** Points the tier at a compiler, or at none, dropping everything the previous one analysed. */

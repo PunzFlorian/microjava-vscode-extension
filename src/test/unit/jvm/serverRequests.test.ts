@@ -6,11 +6,20 @@ import { CompletionItem } from 'vscode-languageserver';
 import { createMessageConnection, MessageConnection, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 
 import { joinEntries } from '../../../adapter/protocol';
-import { TIER_NOTIFICATION, TierState, TOKENS_REQUEST, TokensResponse } from '../../../shared/tier';
+import {
+  ANALYSED_NOTIFICATION,
+  DERIVATION_REQUEST,
+  DerivationResponse,
+  TIER_NOTIFICATION,
+  TierState,
+  TOKENS_REQUEST,
+  TokensResponse
+} from '../../../shared/tier';
 import { REPO_ROOT } from '../support/files';
 import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 
 const SCANNER_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'scanner');
+const PARSER_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'parser');
 const TAB_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'tab');
 
 function canRun(row: string): boolean {
@@ -80,6 +89,46 @@ suite('the token request', () => {
 
     const closed = await connection.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri: 'file:///w/Other.mj' });
     assert.ok('unavailable' in closed);
+  });
+});
+
+/** `microjava/derivation` end to end at the `parser` row, the lowest that has a tree. */
+suite('the derivation request', () => {
+
+  let server: ChildProcess | undefined;
+  let connection: MessageConnection | undefined;
+
+  suiteSetup(function () {
+    if (!canRun(PARSER_ROW)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    connection?.dispose();
+    server?.kill();
+  });
+
+  test('pending until the analysis lands, announced, then the student\'s parser calls', async function () {
+    this.timeout(30000);
+    ({ server, connection } = await startServer(joinEntries([PARSER_ROW, COMPILER_JAR]), 'parser'));
+    const analysed = new Promise<string>(resolve =>
+      connection!.onNotification(ANALYSED_NOTIFICATION, (notification: { uri: string }) => resolve(notification.uri)));
+    const uri = 'file:///w/P.mj';
+    await connection.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'microjava', version: 1, text: 'program P { void main () { } }' }
+    });
+
+    assert.deepStrictEqual(await connection.sendRequest<DerivationResponse>(DERIVATION_REQUEST, { uri }), { pending: true });
+    // A diagnostics pull is what schedules the analysis.
+    await connection.sendRequest('textDocument/diagnostic', { textDocument: { uri } });
+    assert.strictEqual(await analysed, uri);
+
+    const response = await connection.sendRequest<DerivationResponse>(DERIVATION_REQUEST, { uri });
+    assert.ok('analysis' in response, `expected a tree, got ${JSON.stringify(response)}`);
+    assert.strictEqual(response.version, 1);
+    const rules = response.analysis.trace.filter(entry => entry.type === 'custom' && entry.operation === 'enter');
+    assert.deepStrictEqual(rules.map(entry => entry.name.split('$')[0]).slice(0, 2), ['Program', 'MethodDecl']);
   });
 });
 

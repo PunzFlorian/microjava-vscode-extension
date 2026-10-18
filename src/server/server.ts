@@ -54,9 +54,13 @@ import { classDirectoriesOf, findJavaSource } from './javaSource';
 import { supports } from '../adapter/capabilities';
 import {
   AdapterInitOptions,
+  ANALYSED_NOTIFICATION,
   COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
+  DERIVATION_REQUEST,
+  DerivationParams,
+  DerivationResponse,
   TIER_NOTIFICATION,
   TOKENS_REQUEST,
   TokensParams,
@@ -214,7 +218,10 @@ function startCompilerTier(options: AdapterInitOptions): void {
     scan: (compilerPath, request) => activeSupervisor.scan(compilerPath, request),
     recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
     clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
-    onReady: () => refreshCompilerViews(),
+    onReady: (uri) => {
+      refreshCompilerViews();
+      void connection.sendNotification(ANALYSED_NOTIFICATION, { uri });
+    },
     onInvalidated: () => refreshCompilerViews(),
     onTier: (state) => void connection.sendNotification(TIER_NOTIFICATION, state)
   });
@@ -452,6 +459,26 @@ connection.onRequest<TokensResponse, never>(TOKENS_REQUEST, async (params: Token
     source: document.getText()
   });
   return answer.kind === 'tokens' ? { version, scan: answer.result } : { unavailable: answer.why };
+});
+
+connection.onRequest<DerivationResponse, never>(DERIVATION_REQUEST, (params: DerivationParams): DerivationResponse => {
+  if (!documents.get(params.uri)) {
+    return { unavailable: 'Open a MicroJava file to see its derivation tree.' };
+  }
+  if (!compilerTier) {
+    return { unavailable: 'The compiler tier is not running (the adapter jar was not found).' };
+  }
+  const answer = compilerTier.derivation(params.uri);
+  switch (answer.kind) {
+    case 'unavailable':
+      return { unavailable: answer.why };
+    case 'pending':
+      return { pending: true };
+    case 'fresh': {
+      const { trace, errors, tokens, crash, panicked } = answer.result;
+      return { version: answer.version, analysis: { trace, errors, tokens, crash, panicked } };
+    }
+  }
 });
 
 connection.onCompletion(

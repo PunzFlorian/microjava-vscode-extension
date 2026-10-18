@@ -62,18 +62,37 @@
       {
         "command": "microjava.showMilestones",
         "title": "MicroJava: Show Milestones"
+      },
+      {
+        "command": "microjava.toggleDerivationTerminals",
+        "title": "MicroJava: Show or Hide Terminals in the Derivation Tree",
+        "icon": "$(symbol-constant)"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "microjava",
+          "title": "MicroJava",
+          "icon": "media/microjava.svg"
+        }
+      ]
+    },
     "views": {
-      "explorer": [
+      "microjava": [
         {
           "id": "microjava.milestones",
-          "name": "MicroJava Milestones",
+          "name": "Milestones",
           "when": "microjava.active"
         },
         {
           "id": "microjava.tokens",
-          "name": "MicroJava Tokens",
+          "name": "Tokens",
+          "when": "microjava.active"
+        },
+        {
+          "id": "microjava.derivation",
+          "name": "Derivation Tree",
           "when": "microjava.active"
         }
       ]
@@ -95,6 +114,13 @@
       }
     },
     "menus": {
+      "view/title": [
+        {
+          "command": "microjava.toggleDerivationTerminals",
+          "when": "view == microjava.derivation",
+          "group": "navigation"
+        }
+      ],
       "editor/context": [
         {
           "command": "microjava.runFile",
