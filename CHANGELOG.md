@@ -25,7 +25,6 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   milestone row, what each unlocks, and why the rows above are not reached (a
   skeleton stub, a class missing from the build). Clicking the status-bar item
   opens it; it also offers Reload Compiler and the MicroJava settings.
-
 - **Semantic highlighting from the student's own symbol table.** At the `+ Tab`
   row, identifiers are coloured as the compiler declared them (class, method,
   field, parameter, constant, global or local variable). Below it, or while no
@@ -44,6 +43,19 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   a method that uses it, would silently change which declaration those uses
   mean; renaming to an undeclared name in use would make the error vanish. All
   three are now refused, naming the use that would change.
+- **Singleton fields (`Counter.count`) resolved to nothing**, so definition,
+  references, highlighting and rename ignored them; renaming the field rewrote
+  only its declaration. They now resolve, and renaming a field is refused while
+  a same-named field use cannot be resolved (`m.next` with `m` undeclared).
+- **A crashed or killed compiler process could leave the next request without
+  its deadline.** The dead process's request failing late was taken for the
+  new one's answer, so a hanging parse right after a crash was never stopped
+  and two requests could run at once.
+- **A Scanner or Parser constructor that throws** (the handout's Parser
+  constructor builds `Tab` and `Code`) failed the whole analysis instead of
+  being reported as a crash with the tokens kept.
+- **Code after the program's closing `}`** (a stray `}`, a method pasted below)
+  showed no syntax error before the student's own parser was in use.
 - **The status-bar item opened the general settings page** instead of anything
   MicroJava-specific; it now opens the milestone panel.
 - **Run on the course skeleton's stubs.** With `Code` still a stub, Run said

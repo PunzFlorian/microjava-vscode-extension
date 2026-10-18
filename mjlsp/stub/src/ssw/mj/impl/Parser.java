@@ -7,7 +7,8 @@ import ssw.mj.scanner.Token;
  * Test parser that hangs, crashes or prints on demand, standing in for a student's
  * broken one: source containing {@code hang} spins forever, {@code crash} throws an
  * NPE one rule deep, {@code shout} prints to System.out; anything else reports one
- * error and returns. Shaped like the handout skeleton (t, la, sym, scan, check,
+ * error and returns; source starting with {@code explode} throws from the constructor,
+ * where a handout parser builds Tab and Code. Shaped like the handout skeleton (t, la, sym, scan, check,
  * error, recoverDecl) because TracingClassLoader injects into exactly those names.
  */
 public final class Parser {
@@ -17,6 +18,8 @@ public final class Parser {
     private static final String CRASH = "crash";
 
     private static final String SHOUT = "shout";
+
+    private static final String EXPLODE = "explode";
 
     /** Volatile so the busy spin can't be optimised away; Thread.interrupt() does nothing to it. */
     public static volatile long spins;
@@ -28,8 +31,15 @@ public final class Parser {
     public final Scanner scanner;
     public final Tab tab;
 
+    /** Read ahead in the constructor so it can see the source; {@link #parse} starts from it. */
+    private final Token first;
+
     public Parser(Scanner scanner) {
         this.scanner = scanner;
+        this.first = scanner.next();
+        if (EXPLODE.equals(first.val)) {
+            throw new IllegalStateException("the constructor gave up");
+        }
         this.tab = new Tab(this);
     }
 
@@ -59,7 +69,8 @@ public final class Parser {
     }
 
     public void parse() {
-        scan();
+        la = first;
+        sym = la.kind;
         Program();
         check(Token.Kind.eof);
     }

@@ -1,0 +1,12 @@
+program Singleton
+  singleton Counter { int count, step; }
+  int count;
+{
+  void main()
+  {
+    Counter.step = 2;
+    Counter.count = Counter.count + Counter.step;
+    count = Counter.count;
+    print(count);
+  }
+}

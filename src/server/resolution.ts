@@ -258,6 +258,13 @@ export function renameAt(
     if (capture) {
         return capture;
     }
+    // A field's container is a class (`Type`) or a singleton (`Var`); `x.f` with `x` unresolved could be it.
+    if (container?.kind === 'Type' || container?.kind === 'Var') {
+        const unknown = resolved.uses.find((use) => use.kind === 'field' && !use.symbol && use.name === symbol.name);
+        if (unknown) {
+            return `\`${unknown.name}\` at ${unknown.line}:${unknown.col} belongs to something the compiler could not resolve, so it may be this field; fix that error first.`;
+        }
+    }
 
     const edits: TextEdit[] = [
         { range: rangeOf(declaration.name, declaration.line, declaration.col), newText: trimmed }

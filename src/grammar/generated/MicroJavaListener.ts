@@ -1,4 +1,4 @@
-// Generated from src/antlr/MicroJava.g4 by ANTLR 4.9.0-SNAPSHOT
+// Generated from src/grammar/MicroJava.g4 by ANTLR 4.9.0-SNAPSHOT
 
 
 import { ParseTreeListener } from "antlr4ts/tree/ParseTreeListener";
