@@ -5,6 +5,13 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-10-18
+
+The student's own compiler now drives more of the editor: completion offers
+only what is visible at the caret, identifiers are coloured as their symbol
+table declared them, and a token view shows what their Scanner makes of the
+file. A milestone panel explains which row they are on and why.
+
 ### Added
 
 - **Scoped completion from the student's own symbol table.** At the `+ Tab`
