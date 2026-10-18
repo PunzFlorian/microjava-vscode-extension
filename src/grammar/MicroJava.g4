@@ -32,7 +32,7 @@ WS : [ \t\r\n]+ -> skip;
 BLOCK_COMMENT : '/*' ( BLOCK_COMMENT | . )*? '*/' -> skip;
 
 program
-    : 'program' IDENT (constDecl | globalVarDecl | classDecl | singletonDecl)* '{' methodDecl* '}'
+    : 'program' IDENT (constDecl | globalVarDecl | classDecl | singletonDecl)* '{' methodDecl* '}' EOF
     ;
 
 constDecl

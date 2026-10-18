@@ -80,6 +80,8 @@ class FakeAdapter implements AdapterHandle {
   /** Set while an analysis is in flight, to prove requests never overlap. */
   private busy = false;
   overlapped = false;
+  /** Requests still waiting; `kill` rejects them, as disposing a real connection does. */
+  private readonly pending = new Set<(error: Error) => void>();
 
   constructor(
     readonly options: StartAdapterOptions,
@@ -104,9 +106,9 @@ class FakeAdapter implements AdapterHandle {
     try {
       switch (this.behaviour.analyze ?? 'ok') {
         case 'hang':
-          // Never settles: a parser in a loop, which is the case the hard
-          // deadline exists for.
-          return await new Promise<AnalyzeResult>(() => { /* deliberately never */ });
+          // Never answers: a parser in a loop, which is the case the hard
+          // deadline exists for. Only the kill settles it.
+          return await this.pendingRequest();
         case 'reject':
           throw new Error('-32803: something out of the compiler');
         case 'malformed':
@@ -115,9 +117,11 @@ class FakeAdapter implements AdapterHandle {
           return await Promise.resolve(analyzeResult(params.path, UNCLOSED));
         case 'panicked':
           return await Promise.resolve({ ...analyzeResult(params.path, UNCLOSED), panicked: true });
-        case 'exit':
+        case 'exit': {
+          const answer = this.pendingRequest();
           this.die();
-          return await new Promise<AnalyzeResult>(() => { /* the exit answers it */ });
+          return await answer;
+        }
         default:
           return await Promise.resolve(analyzeResult(params.path, BALANCED));
       }
@@ -146,11 +150,20 @@ class FakeAdapter implements AdapterHandle {
   kill(): void {
     this.killed = true;
     this.hasExited = true;
+    // vscode-jsonrpc rejects pending requests on dispose, a microtask after the supervisor moved on.
+    for (const reject of this.pending) {
+      reject(new Error('Pending response rejected since connection got disposed'));
+    }
+    this.pending.clear();
     // A real child reports its own death a tick after the signal, by which
     // time the supervisor has already started the replacement. Firing it here
     // is what makes this fake able to catch a late exit being mistaken for a
     // fresh crash; while `kill` was silent, it could not.
     setTimeout(() => this.options.onExit?.(null, 'SIGKILL'), 0);
+  }
+
+  private pendingRequest(): Promise<AnalyzeResult> {
+    return new Promise<AnalyzeResult>((_, reject) => this.pending.add(reject));
   }
 
   /** Dies the way a crashing JVM does: an exit nobody asked for. */
@@ -493,6 +506,23 @@ suite('adapter supervisor, recycling and restarting', () => {
 
     assert.strictEqual(result.path, 'Test.mj');
     assert.strictEqual(fleet.started.length, 2);
+    await fleetSupervisor.dispose();
+  });
+
+  /**
+   * The dead process's pending request is rejected only after its replacement has started. Taken
+   * as an answer, that rejection cleared the replacement's deadline and started a second job.
+   */
+  test('a late rejection from the dead process does not disarm the next request\'s deadline', async () => {
+    const fleet = new FakeFleet([{ analyze: 'exit' }, { analyze: 'hang' }, {}]);
+    const fleetSupervisor = supervisor(fleet, { requestTimeoutMs: 40 });
+
+    const dying = fleetSupervisor.analyze('/a.jar', SOURCE);
+    const hanging = fleetSupervisor.analyze('/a.jar', SOURCE);
+
+    await assert.rejects(dying, AdapterExitError);
+    await assert.rejects(hanging, AdapterTimeoutError);
+    assert.strictEqual(fleet.started[1].killed, true, 'the hung replacement was killed on its deadline');
     await fleetSupervisor.dispose();
   });
 

@@ -150,7 +150,10 @@ export function resolveUses(
                     continue;
                 }
 
-                const owner = classNamed(program, elementTypeName(previous?.type ?? null));
+                // A singleton is a Var whose unnamed class type carries the fields itself.
+                const owner = previous?.kind === 'Var' && previous.members
+                    ? previous
+                    : classNamed(program, elementTypeName(previous?.type ?? null));
                 const symbol = lookup(owner, ident.name);
                 previous = symbol;
                 out.push({

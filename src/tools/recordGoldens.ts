@@ -26,6 +26,8 @@ export const GOLDEN_FIXTURES = [
     'Garbage.mj',
     'HalfWritten.mj',
     'Panic.mj',
+    'Singleton.mj',
+    'UnresolvedField.mj',
 ];
 
 /** Recorded against the stub compiler, which throws on `crash` (the reference parser never throws). */

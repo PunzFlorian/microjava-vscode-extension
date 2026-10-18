@@ -23,6 +23,13 @@ suite('MicroJava grammar', () => {
     assert.deepStrictEqual(analyze(VALID_PROGRAM).errors, []);
   });
 
+  test('reports anything after the program\'s closing brace', () => {
+    // A stray `}` is a classic slip; without EOF the parse stopped there silently.
+    const result = analyze('program P\n{\n  void main() { }\n}\n}');
+
+    assert.deepStrictEqual(result.errors.map((error) => [error.line, error.col]), [[5, 0]]);
+  });
+
   test('accepts block comments', () => {
     // Verified against the reference jar: /* */ compiles with no errors.
     const result = analyze(`program P

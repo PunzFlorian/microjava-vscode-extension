@@ -1,0 +1,11 @@
+program UnresolvedField
+  class Node { int next; }
+{
+  void main()
+    Node n;
+  {
+    n = new Node;
+    n.next = 1;
+    m.next = 2;
+  }
+}
