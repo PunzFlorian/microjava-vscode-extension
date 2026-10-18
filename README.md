@@ -30,11 +30,18 @@ and a one-click compile-and-run for `.mj` files.
   the local. Rename refuses rather than guesses whenever it cannot see every
   occurrence. They need a compiler that has a working `Tab`; the status bar
   names the milestone row yours reaches.
-- **Token view** — from your first exercise on, the *MicroJava Tokens* view in
-  the Explorer lists what your own Scanner makes of the open file: kind, value
+- **Token view** — from your first exercise on, the *Tokens* view in the
+  MicroJava activity bar lists what your own Scanner makes of the open file: kind, value
   and position of every token, your lexical errors in place, and a note when it
   stops advancing or never reaches the end of the file. Click a row to jump to
   the token; move the caret and the row follows.
+- **Derivation tree** — once your Parser parses, the *Derivation Tree* view
+  shows the calls *your* parser made for the open file: every rule method with
+  the source it covered, the tokens it checked, its errors and recoveries. It
+  also shows the errors your compiler raised but did not print because they
+  came too soon after the previous one, and where a crashing parser threw.
+  Click a node to select its source; move the caret and the innermost rule
+  around it is selected. The view's title-bar button hides the terminals.
 - **Highlighting from your symbol table** — with the same `Tab`, names are
   coloured by what your compiler declared them as: classes, methods, fields,
   parameters, constants, and globals apart from locals. Until then the
@@ -53,8 +60,8 @@ and a one-click compile-and-run for `.mj` files.
   without error recovery yet is noted too - it only ever shows the first
   syntax error. When the reference compiler has to stand in for a class that
   is missing altogether, the status bar turns to the warning colour and says
-  which answers are not yours. Click the status bar for the **MicroJava
-  Milestones** panel in the Explorer: every row, what it unlocks, and why the
+  which answers are not yours. Click the status bar for the **Milestones**
+  panel in the MicroJava activity bar: every row, what it unlocks, and why the
   ones above you are not reached yet.
 - **Rebuild detection** — rebuild your compiler in IntelliJ or with Maven and
   the extension notices, reloads it (the status-bar icon spins meanwhile) and
@@ -194,7 +201,8 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/client/codeLens.ts` | The Run CodeLens |
 | `src/client/milestones.ts` | The milestone panel's rows |
 | `src/client/tokenView.ts`, `tokenTree.ts` | The token view: its rows, and the view that asks for them and follows the caret |
-| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, the token view's `microjava/tokens` |
+| `src/client/derivationView.ts`, `derivationTree.ts` | The derivation tree: its nodes from the parser trace, and the view that asks for them and follows the caret |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, the token view's `microjava/tokens`, the derivation tree's `microjava/derivation` |
 | `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
 | `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
 | `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |
