@@ -38,21 +38,7 @@ export function compilerCandidates(options: CompilerPathOptions): string[] {
     readDirectory = () => []
   } = options;
 
-  const candidates: string[] = [];
-
-  const trimmed = configured?.trim();
-  if (trimmed) {
-    const base = path.isAbsolute(trimmed)
-      ? trimmed
-      : path.join(workspaceRoots[0] ?? '', trimmed);
-    if (base.toLowerCase().endsWith('.jar')) {
-      candidates.push(base);
-    } else {
-      // A directory may hold the jar or be the class output itself; offer both, jar first.
-      candidates.push(path.join(base, JAR_NAME));
-      candidates.push(base);
-    }
-  }
+  const candidates = configuredCandidates(configured, workspaceRoots);
 
   // The edited file's project first: with two projects open, folder order would pick the wrong compiler.
   for (const root of projectRootsAbove(activeFile, workspaceRoots, exists)) {
@@ -73,6 +59,38 @@ export function compilerCandidates(options: CompilerPathOptions): string[] {
   }
 
   return candidates.filter((candidate, index) => candidates.indexOf(candidate) === index);
+}
+
+/**
+ * Where the `microjava.compilerPath` setting points; empty when it is not set. VS Code does not
+ * expand variables in settings, so `${workspaceFolder}` (copied from a launch config) is done here.
+ */
+function configuredCandidates(configured: string | undefined, workspaceRoots: readonly string[]): string[] {
+  const trimmed = configured?.trim().replace(/\$\{workspaceFolder\}/g, workspaceRoots[0] ?? '');
+  if (!trimmed) {
+    return [];
+  }
+  const base = path.isAbsolute(trimmed)
+    ? trimmed
+    : path.join(workspaceRoots[0] ?? '', trimmed);
+  // A directory may hold the jar or be the class output itself; offer both, jar first.
+  return base.toLowerCase().endsWith('.jar') ? [base] : [path.join(base, JAR_NAME), base];
+}
+
+/**
+ * The first candidate that exists. A set `configured` that does not exist is not fallen through:
+ * another compiler would be used while the student believes theirs is.
+ */
+export function findCompiler(options: CompilerPathOptions):
+  { found: string; candidates: string[] } | { searched: string[]; configuredMissing?: true } {
+  const exists = options.exists ?? (() => false);
+  const configured = configuredCandidates(options.configured, options.workspaceRoots ?? []);
+  if (configured.length > 0 && !configured.some(exists)) {
+    return { searched: configured, configuredMissing: true };
+  }
+  const candidates = compilerCandidates(options);
+  const found = candidates.find(exists);
+  return found ? { found, candidates } : { searched: candidates };
 }
 
 /** The class output a student's build tool would have written under `root`. */

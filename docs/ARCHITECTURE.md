@@ -315,7 +315,10 @@ Candidate order (`compilerCandidates` in `src/client/compilerPath.ts`), first
 existing wins:
 
 1. `microjava.compilerPath` (a directory yields `<dir>/MicroJava.jar`, then
-   `<dir>` itself).
+   `<dir>` itself; `${workspaceFolder}` is expanded, VS Code does not do it).
+   If it is set and neither exists, `findCompiler` stops there: the ANTLR
+   tier, and a warning naming the setting. Falling through would analyse with
+   another compiler while the student believes theirs is in use.
 2. Build outputs of project roots walking up from the active `.mj` file
    (markers: `pom.xml`, `target`, `build.gradle(.kts)`, `.idea`; the walk
    stops at a workspace folder or `/`).

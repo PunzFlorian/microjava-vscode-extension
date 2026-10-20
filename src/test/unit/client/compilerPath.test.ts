@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { compilerCandidates, compilerClasspath, compilerWatchTargets, JAR_NAME } from '../../../client/compilerPath';
+import { compilerCandidates, compilerClasspath, compilerWatchTargets, findCompiler, JAR_NAME } from '../../../client/compilerPath';
 
 const WORKSPACE = path.join(path.sep, 'work', 'course');
 const EXTENSION = path.join(path.sep, 'ext', 'microjava-support');
@@ -10,6 +10,36 @@ const MAVEN = path.join('target', 'classes');
 function mavenOutput(root: string): string {
   return path.join(root, MAVEN);
 }
+
+suite('findCompiler', () => {
+
+  const bundled = path.join(EXTENSION, JAR_NAME);
+  const exists = (candidate: string) => candidate === bundled || candidate === mavenOutput(WORKSPACE);
+
+  test('a configured path with nothing there is reported, not fallen through (#42)', () => {
+    const configured = path.join(path.sep, 'typo', 'MicroJva.jar');
+    assert.deepStrictEqual(
+      findCompiler({ configured, workspaceRoots: [WORKSPACE], extensionPath: EXTENSION, exists }),
+      { searched: [configured], configuredMissing: true }
+    );
+  });
+
+  test('a configured path that exists is used; with none set, the search goes on as before', () => {
+    const configured = path.join(path.sep, 'mine', 'out');
+    const found = findCompiler({ configured, workspaceRoots: [WORKSPACE], extensionPath: EXTENSION,
+      exists: (candidate) => candidate === configured || exists(candidate) });
+    assert.strictEqual('found' in found ? found.found : null, configured);
+
+    const searched = findCompiler({ workspaceRoots: [WORKSPACE], extensionPath: EXTENSION, exists });
+    assert.strictEqual('found' in searched ? searched.found : null, mavenOutput(WORKSPACE));
+    assert.deepStrictEqual(findCompiler({ workspaceRoots: [WORKSPACE] }), { searched: [mavenOutput(WORKSPACE), path.join(WORKSPACE, JAR_NAME)] });
+  });
+
+  test('${workspaceFolder} is expanded, which VS Code does not do in settings', () => {
+    const candidates = compilerCandidates({ configured: '${workspaceFolder}/target/classes', workspaceRoots: [WORKSPACE] });
+    assert.deepStrictEqual(candidates.slice(0, 2), [path.join(WORKSPACE, MAVEN, JAR_NAME), path.join(WORKSPACE, MAVEN)]);
+  });
+});
 
 suite('compilerCandidates', () => {
 
