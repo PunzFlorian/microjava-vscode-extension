@@ -806,6 +806,64 @@ suite('compiler tier, a rebuilt compiler', () => {
     assert.deepStrictEqual(test.recycles, ['/w/target/classes']);
   });
 
+  test('two overlapping reloads: the newer probe decides, not the one that answers last (#41)', async () => {
+    // Reload 1 probes a half-written build; a second burst of class files starts reload 2
+    // before that probe answers. Reload 1's stale "Scanner row" must not rule out the compiler.
+    const answers: Array<(result: ProbeResult) => void> = [];
+    let initial = true;
+    const test = harness({
+      probe: () => {
+        if (initial) {
+          initial = false;
+          return Promise.resolve(probeResult(AT_PARSER));
+        }
+        return new Promise(resolve => answers.push(resolve));
+      }
+    });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(answers.length, 2, 'both reloads are probing');
+
+    answers[1](probeResult(AT_PARSER));
+    await test.settle();
+    answers[0](probeResult(AT_SCANNER));
+    await test.settle();
+
+    assert.strictEqual(test.tier.tier, 'compiler');
+    assert.strictEqual(test.tier.row, 'parser');
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending', 'not handed to ANTLR');
+    assert.strictEqual(test.tier.tierState.reloading, undefined);
+  });
+
+  test('a stale reload does not stop the spinner while a newer one is still recycling (#41)', async () => {
+    const recycles: Array<() => void> = [];
+    const test = harness({ recycle: () => new Promise<void>(resolve => recycles.push(resolve)) });
+    test.tier.setCompiler('/w/target/classes');
+    await test.settle();
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+
+    recycles[0]();
+    await test.settle();
+    assert.strictEqual(test.tier.tierState.reloading, true, 'reload 2 is still recycling');
+    recycles[1]();
+    await test.settle();
+    assert.strictEqual(test.tier.tierState.reloading, undefined);
+    assert.strictEqual(test.tier.tier, 'compiler');
+  });
+
   test('a rebuild lifts a rule-out that only the setting could lift before', async () => {
     // A Scanner-row student writes a parser and rebuilds; the rule-out must lift without a setting change.
     const test = harness({
