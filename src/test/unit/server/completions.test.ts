@@ -152,6 +152,16 @@ suite('scoped completions', () => {
     }
   });
 
+  test('a variable retyped since the last good analysis offers its new type\'s fields (#43)', () => {
+    // The recorded table still says `Inner in;`.
+    const retyped = testWith(2, '    class Other { int z; }').replace('        Inner in;', '        Other in;');
+    assert.deepStrictEqual(labels(completeAt(retyped.replace('arr[7].i = 17;', 'in.|'), symtab)), ['z']);
+    assert.strictEqual(item(completeAt(retyped.replace('arr[7].i = 17;', '|'), symtab), 'in').detail, 'Other');
+
+    const toInt = fixtureLines('test').join('\n').replace('        Inner in;', '        int in;');
+    assert.deepStrictEqual(completeAt(toInt.replace('arr[7].i = 17;', 'in.|'), symtab), []);
+  });
+
   test('after a dot nothing for a non-class', () => {
     for (const designator of ['ii.', 'arr.', 'arr[1][2].', 'nope.']) {
       assert.deepStrictEqual(completeAt(testWith(25, `        ${designator}|`), symtab), [], designator);
