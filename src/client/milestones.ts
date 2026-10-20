@@ -13,15 +13,15 @@ export interface MilestoneNode {
     command?: { command: string; arguments?: unknown[] };
 }
 
-/** Only features that exist and are gated by row; the derivation tree joins once built. */
+/** Only features that exist and are gated by row. */
 const UNLOCKS: Partial<Record<Milestone, { what: string; withheld: string }>> = {
     scanner: {
         what: 'the token view',
         withheld: 'Until then, the token view has nothing of yours to show.'
     },
     parser: {
-        what: 'errors from your compiler',
-        withheld: 'Until then, syntax errors come from the extension\'s own grammar.'
+        what: 'errors from your compiler, the derivation tree',
+        withheld: 'Until then, syntax errors come from the extension\'s own grammar, and there is no derivation tree.'
     },
     tab: {
         what: 'go to definition, references, hover, rename, highlighting, scoped completion',

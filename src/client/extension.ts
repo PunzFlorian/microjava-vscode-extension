@@ -17,11 +17,16 @@ import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import { MilestoneNode, milestoneView } from "./milestones";
 import { TokenTree } from "./tokenTree";
+import { DerivationTree } from "./derivationTree";
 import {
   AdapterInitOptions,
+  ANALYSED_NOTIFICATION,
+  AnalysedNotification,
   COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
+  DERIVATION_REQUEST,
+  DerivationResponse,
   Tier,
   TIER_NOTIFICATION,
   TierState,
@@ -33,6 +38,7 @@ let client: LanguageClient;
 let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
 let tokenTree: TokenTree | undefined;
+let derivationTree: DerivationTree | undefined;
 
 /** The milestone panel; re-rendered from every tier notification. */
 class MilestoneTree implements vscode.TreeDataProvider<MilestoneNode> {
@@ -206,8 +212,9 @@ function checkJava(): void {
 function showTier(state: TierState): void {
   runTierChanged(state);
   milestoneTree.show(state);
-  // The row decides whether there are tokens at all, so a new one may change the answer.
+  // The row decides whether there are tokens or a tree at all, so a new one may change the answer.
   tokenTree?.refresh();
+  derivationTree?.refresh();
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
     // Spinner makes a reload visible even when it changes nothing.
@@ -324,6 +331,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(client.onNotification(TIER_NOTIFICATION, (state: TierState) => showTier(state)));
   tokenTree = new TokenTree((uri) => client.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri }));
   context.subscriptions.push(tokenTree);
+  derivationTree = new DerivationTree((uri) => client.sendRequest<DerivationResponse>(DERIVATION_REQUEST, { uri }));
+  context.subscriptions.push(
+    derivationTree,
+    client.onNotification(ANALYSED_NOTIFICATION, (notification: AnalysedNotification) =>
+      derivationTree?.analysed(notification.uri))
+  );
 
   // Re-resolve and tell the server (which re-probes and re-pulls diagnostics).
   const republishCompilerPath = (resolved = resolveCompiler(context)) => {

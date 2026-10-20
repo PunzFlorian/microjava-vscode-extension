@@ -11,7 +11,7 @@ suite('milestone panel', () => {
   test('rows up to the current one are reached, and each names what it unlocks', () => {
     const nodes = byLabel({ tier: 'compiler', milestone: 'tab', detail: '/course/target/classes' });
     assert.strictEqual(nodes.get('Scanner')?.icon, 'pass');
-    assert.strictEqual(nodes.get('+ Parser')?.description, 'errors from your compiler');
+    assert.strictEqual(nodes.get('+ Parser')?.description, 'errors from your compiler, the derivation tree');
     const here = nodes.get('+ Tab (you are here)');
     assert.strictEqual(here?.icon, 'pass-filled');
     assert.match(here?.description ?? '', /rename/);

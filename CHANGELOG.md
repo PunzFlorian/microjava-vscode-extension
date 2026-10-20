@@ -5,6 +5,21 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Derivation tree.** From the `+ Parser` row, a *Derivation Tree* view shows
+  the calls the student's own parser made for the open file: rule methods with
+  their spans, the tokens each checked, errors and recoveries. Errors the
+  compiler raised but kept off its output (`errDist`) are shown dimmed as
+  "not printed", and after a crash the rules that never returned mark where it
+  threw. A click selects the source, the caret selects the innermost rule, and
+  a title-bar button hides the terminals.
+
+### Changed
+
+- **All MicroJava views moved into their own activity-bar container**
+  (Milestones, Tokens, Derivation Tree), out of the Explorer.
+
 ## [0.5.0] — 2026-10-18
 
 The student's own compiler now drives more of the editor: completion offers

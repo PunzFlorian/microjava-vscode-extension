@@ -1,6 +1,6 @@
 // Client/server vocabulary for which tier is answering; shared by both halves,
 // so no `vscode` or LSP imports. See docs/ARCHITECTURE.md "Two tiers & the hard rule".
-import { ScanResult } from '../adapter/protocol';
+import { AnalyzeResult, ScanResult } from '../adapter/protocol';
 
 /** Server -> client: the tier changed. */
 export const TIER_NOTIFICATION = 'microjava/tier';
@@ -26,6 +26,28 @@ export type TokensResponse =
     | { version: number; scan: ScanResult }
     /** Why there are no tokens, in words the view can show as is. */
     | { unavailable: string };
+
+/** Client -> server: the student's own parser calls for one open document, for the derivation tree. */
+export const DERIVATION_REQUEST = 'microjava/derivation';
+
+export interface DerivationParams {
+    uri: string;
+}
+
+export type DerivationResponse =
+    /** The last analysis, which may be of an older version: the view keeps it until the next lands. */
+    | { version: number; analysis: Pick<AnalyzeResult, 'trace' | 'errors' | 'tokens' | 'crash' | 'panicked'> }
+    /** An analysis is coming; {@link ANALYSED_NOTIFICATION} says when. */
+    | { pending: true }
+    /** Why there is no tree, in words the view can show as is. */
+    | { unavailable: string };
+
+/** Server -> client: an analysis of `uri` landed (or failed); the derivation tree re-asks. */
+export const ANALYSED_NOTIFICATION = 'microjava/analysed';
+
+export interface AnalysedNotification {
+    uri: string;
+}
 
 export type Tier = 'antlr' | 'compiler';
 
