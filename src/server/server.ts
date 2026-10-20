@@ -35,7 +35,7 @@ import { dirname, join as joinPath } from 'path';
 import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
 import { MethodScope, SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
-import { buildCompletions, scopedCompletions, Symbols } from './completions';
+import { fallbackCompletions, scopedCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
@@ -501,17 +501,16 @@ connection.onCompletion(
     // Same gate as resolution: below `tab` the symbol table is not the student's.
     const row = compilerTier?.row;
     const good = row && supports(row, 'resolution') ? compilerTier?.goodAnalysisFor(document.uri) : null;
-    if (!good?.symtab) {
-      return buildCompletions(structure.symbols);
-    }
     const caret = params.position;
-    return scopedCompletions({
-      symtab: good.symtab,
+    const input = {
       outline: structure.outline,
       methods: structure.methodScopes,
       caret,
       linePrefix: document.getText({ start: { line: caret.line, character: 0 }, end: caret })
-    });
+    };
+    return good?.symtab
+      ? scopedCompletions({ ...input, symtab: good.symtab })
+      : fallbackCompletions(structure.symbols, input);
   }
 );
 

@@ -129,6 +129,16 @@ export function scopedCompletions(input: ScopedInput): CompletionItem[] {
   return items;
 }
 
+/**
+ * Without the compiler's table (below `tab`, or before a good analysis): the flat list, but
+ * after a `.` the fields ANTLR's own declarations give, since every name but those is wrong there.
+ */
+export function fallbackCompletions(symbols: Symbols, input: Omit<ScopedInput, 'symtab'>): CompletionItem[] {
+  return MEMBER_ACCESS.test(input.linePrefix)
+    ? scopedCompletions({ ...input, symtab: { predeclared: [], program: null } })
+    : buildCompletions(symbols);
+}
+
 /** Methods follow one another, so the caret's method is the last one starting before it. */
 function enclosingMethod(methods: readonly MethodScope[], caret: SymbolPosition): MethodScope | undefined {
   let found: MethodScope | undefined;

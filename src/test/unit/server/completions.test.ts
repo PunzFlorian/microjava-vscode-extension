@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { CompletionItem } from 'vscode-languageserver';
 
 import { Symtab } from '../../../adapter/protocol';
-import { buildCompletions, KEYWORDS, scopedCompletions } from '../../../server/completions';
+import { buildCompletions, fallbackCompletions, KEYWORDS, scopedCompletions } from '../../../server/completions';
 import { analyze } from '../support/analyzeHelper';
 import { symtabOf } from '../support/analyzeResult';
 import { fixtureLines, golden } from '../support/files';
@@ -85,6 +85,33 @@ function completeAt(source: string, symtab: Symtab): CompletionItem[] {
   const { documentSymbols, methodScopes } = analyze(text);
   return scopedCompletions({ symtab, outline: documentSymbols, methods: methodScopes, caret, linePrefix: before[before.length - 1] });
 }
+
+suite('completion without the compiler\'s table', () => {
+
+  function fallbackAt(source: string): CompletionItem[] {
+    const offset = source.indexOf('|');
+    const text = source.slice(0, offset) + source.slice(offset + 1);
+    const before = text.slice(0, offset).split('\n');
+    const { variables, methods, classes, documentSymbols, methodScopes } = analyze(text);
+    return fallbackCompletions({ variables, methods, classes }, {
+      outline: documentSymbols,
+      methods: methodScopes,
+      caret: { line: before.length - 1, character: before[before.length - 1].length },
+      linePrefix: before[before.length - 1]
+    });
+  }
+
+  test('after a dot, the fields of the class from the editor\'s own parse, not every name (#40)', () => {
+    const source = 'program P class Node { int val; Node next; } Node head; { void main () { head.| } }';
+    assert.deepStrictEqual(labels(fallbackAt(source)).sort(), ['next', 'val']);
+    assert.deepStrictEqual(fallbackAt(source.replace('head.|', 'main.|')), [], 'not a class');
+  });
+
+  test('elsewhere the flat list, keywords included', () => {
+    const items = labels(fallbackAt('program P int x; { void main () { | } }'));
+    assert.ok(items.includes('x') && items.includes('while'));
+  });
+});
 
 /** `test.mj` with `insert` placed after the 1-based `line`. */
 function testWith(line: number, insert: string): string {

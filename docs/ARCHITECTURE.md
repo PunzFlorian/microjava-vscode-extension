@@ -242,7 +242,9 @@ table that neither crashed nor panicked. It is not version-checked, on purpose:
 everything is matched by name, never by offset, so a stale table can at worst
 offer a name just deleted. Rename and semantic tokens, which place edits and
 colours at offsets, cannot make that trade. It is gated at `tab` like
-resolution; below it, or with no good analysis yet, the flat ANTLR list answers.
+resolution; below it, or with no good analysis yet, the flat ANTLR list answers,
+except after a `.`: there the same field walk runs over ANTLR's declarations
+alone (`fallbackCompletions`), since every name but a field is wrong there.
 
 ## Milestone detection
 
