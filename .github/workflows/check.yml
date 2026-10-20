@@ -20,8 +20,8 @@ jobs:
     env:
       # Expected counts on a runner without MicroJava.jar. Jar-dependent suites skip with exit 0,
       # so asserting the counts catches a suite that silently stopped running. Update with the tests.
-      EXPECTED_PASSING: 332
-      EXPECTED_PENDING: 65
+      EXPECTED_PASSING: 342
+      EXPECTED_PENDING: 66
       EXPECTED_JAVA_CHECKS: 72
       # CrashSelfTest needs no compiler, so it must actually run here.
       EXPECTED_CRASH_CHECKS: 16
