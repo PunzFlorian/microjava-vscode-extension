@@ -15,6 +15,23 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   threw. A click selects the source, the caret selects the innermost rule, and
   a title-bar button hides the terminals.
 
+### Fixed
+
+- Definition, references, hover and rename find the name when the caret is
+  right after it, where double-click and F2 leave it (#38).
+- Definition, references and hover answer only from an analysis of the buffer
+  as it is, not from older positions that can land on another name (#39).
+- A `microjava.compilerPath` that points at nothing is reported, with only
+  syntax checked, instead of silently using another compiler;
+  `${workspaceFolder}` in it is expanded (#42).
+- Overlapping reloads during a long build no longer leave the compiler ruled
+  out while the status bar shows it in use (#41).
+- The first probe after starting the JVM gets 20 s instead of 5 s, so a slow
+  lab machine is not ruled out at startup (#33).
+- Completion after `.` follows a variable's edited type rather than the one
+  in the last good analysis (#43), and without the compiler's table offers
+  the class's fields instead of every name (#40).
+
 ### Changed
 
 - **All MicroJava views moved into their own activity-bar container**

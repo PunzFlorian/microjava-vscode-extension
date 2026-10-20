@@ -35,7 +35,7 @@ import { dirname, join as joinPath } from 'path';
 import { MicroJavaLexer } from '../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
 import { MethodScope, SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
-import { buildCompletions, scopedCompletions, Symbols } from './completions';
+import { fallbackCompletions, scopedCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
 import { toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
@@ -368,20 +368,29 @@ function resolvableAnalysis(uri: string): AnalyzeResult | null {
   return compilerTier?.analysisFor(uri) ?? null;
 }
 
+/**
+ * Like `resolvableAnalysis`, but only of the buffer as it is: positions from an older version
+ * can land on another name. Null meanwhile, and after a failed analysis until one succeeds.
+ */
+function currentAnalysis(uri: string): AnalyzeResult | null {
+  const result = resolvableAnalysis(uri);
+  return result && compilerTier?.analysedVersion(uri) === documents.get(uri)?.version ? result : null;
+}
+
 connection.onDefinition((params: DefinitionParams): Location | null => {
-  const result = resolvableAnalysis(params.textDocument.uri);
+  const result = currentAnalysis(params.textDocument.uri);
   return result ? definitionAt(result, params.textDocument.uri, params.position) : null;
 });
 
 connection.onReferences((params: ReferenceParams): Location[] => {
-  const result = resolvableAnalysis(params.textDocument.uri);
+  const result = currentAnalysis(params.textDocument.uri);
   return result
     ? referencesAt(result, params.textDocument.uri, params.position, params.context.includeDeclaration)
     : [];
 });
 
 connection.onHover((params: HoverParams): Hover | null => {
-  const result = resolvableAnalysis(params.textDocument.uri);
+  const result = currentAnalysis(params.textDocument.uri);
   return result ? hoverAt(result, params.position) : null;
 });
 
@@ -492,17 +501,16 @@ connection.onCompletion(
     // Same gate as resolution: below `tab` the symbol table is not the student's.
     const row = compilerTier?.row;
     const good = row && supports(row, 'resolution') ? compilerTier?.goodAnalysisFor(document.uri) : null;
-    if (!good?.symtab) {
-      return buildCompletions(structure.symbols);
-    }
     const caret = params.position;
-    return scopedCompletions({
-      symtab: good.symtab,
+    const input = {
       outline: structure.outline,
       methods: structure.methodScopes,
       caret,
       linePrefix: document.getText({ start: { line: caret.line, character: 0 }, end: caret })
-    });
+    };
+    return good?.symtab
+      ? scopedCompletions({ ...input, symtab: good.symtab })
+      : fallbackCompletions(structure.symbols, input);
   }
 );
 
