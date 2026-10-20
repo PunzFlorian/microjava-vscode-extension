@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { CompletionItem } from 'vscode-languageserver';
 
 import { Symtab } from '../../../adapter/protocol';
-import { buildCompletions, KEYWORDS, scopedCompletions } from '../../../server/completions';
+import { buildCompletions, fallbackCompletions, KEYWORDS, scopedCompletions } from '../../../server/completions';
 import { analyze } from '../support/analyzeHelper';
 import { symtabOf } from '../support/analyzeResult';
 import { fixtureLines, golden } from '../support/files';
@@ -86,6 +86,33 @@ function completeAt(source: string, symtab: Symtab): CompletionItem[] {
   return scopedCompletions({ symtab, outline: documentSymbols, methods: methodScopes, caret, linePrefix: before[before.length - 1] });
 }
 
+suite('completion without the compiler\'s table', () => {
+
+  function fallbackAt(source: string): CompletionItem[] {
+    const offset = source.indexOf('|');
+    const text = source.slice(0, offset) + source.slice(offset + 1);
+    const before = text.slice(0, offset).split('\n');
+    const { variables, methods, classes, documentSymbols, methodScopes } = analyze(text);
+    return fallbackCompletions({ variables, methods, classes }, {
+      outline: documentSymbols,
+      methods: methodScopes,
+      caret: { line: before.length - 1, character: before[before.length - 1].length },
+      linePrefix: before[before.length - 1]
+    });
+  }
+
+  test('after a dot, the fields of the class from the editor\'s own parse, not every name (#40)', () => {
+    const source = 'program P class Node { int val; Node next; } Node head; { void main () { head.| } }';
+    assert.deepStrictEqual(labels(fallbackAt(source)).sort(), ['next', 'val']);
+    assert.deepStrictEqual(fallbackAt(source.replace('head.|', 'main.|')), [], 'not a class');
+  });
+
+  test('elsewhere the flat list, keywords included', () => {
+    const items = labels(fallbackAt('program P int x; { void main () { | } }'));
+    assert.ok(items.includes('x') && items.includes('while'));
+  });
+});
+
 /** `test.mj` with `insert` placed after the 1-based `line`. */
 function testWith(line: number, insert: string): string {
   const lines = fixtureLines('test');
@@ -150,6 +177,16 @@ suite('scoped completions', () => {
       assert.deepStrictEqual(labels(items).sort(), ['a', 'ch', 'i'], designator);
       assert.strictEqual(item(items, 'a').detail, 'char[]');
     }
+  });
+
+  test('a variable retyped since the last good analysis offers its new type\'s fields (#43)', () => {
+    // The recorded table still says `Inner in;`.
+    const retyped = testWith(2, '    class Other { int z; }').replace('        Inner in;', '        Other in;');
+    assert.deepStrictEqual(labels(completeAt(retyped.replace('arr[7].i = 17;', 'in.|'), symtab)), ['z']);
+    assert.strictEqual(item(completeAt(retyped.replace('arr[7].i = 17;', '|'), symtab), 'in').detail, 'Other');
+
+    const toInt = fixtureLines('test').join('\n').replace('        Inner in;', '        int in;');
+    assert.deepStrictEqual(completeAt(toInt.replace('arr[7].i = 17;', 'in.|'), symtab), []);
   });
 
   test('after a dot nothing for a non-class', () => {

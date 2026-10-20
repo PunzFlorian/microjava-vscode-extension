@@ -55,7 +55,15 @@ interface Occurrence {
     col: number;
 }
 
+/**
+ * A caret right after a name counts as on it, as in VS Code's own word lookup: double-click and
+ * F2 leave the caret there. Only when nothing starts at the caret, so `a|+b` stays `a`, `foo|(` `foo`.
+ */
 function occurrenceAt(resolved: Resolved, line: number, col: number): Occurrence | null {
+    return occurrenceCovering(resolved, line, col) ?? (col > 1 ? occurrenceCovering(resolved, line, col - 1) : null);
+}
+
+function occurrenceCovering(resolved: Resolved, line: number, col: number): Occurrence | null {
     for (const binding of resolved.join.bindings) {
         if (binding.line === line && col >= binding.col && col <= binding.col + binding.name.length - 1) {
             return { symbol: binding.symbol, name: binding.name, line: binding.line, col: binding.col };

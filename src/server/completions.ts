@@ -129,6 +129,16 @@ export function scopedCompletions(input: ScopedInput): CompletionItem[] {
   return items;
 }
 
+/**
+ * Without the compiler's table (below `tab`, or before a good analysis): the flat list, but
+ * after a `.` the fields ANTLR's own declarations give, since every name but those is wrong there.
+ */
+export function fallbackCompletions(symbols: Symbols, input: Omit<ScopedInput, 'symtab'>): CompletionItem[] {
+  return MEMBER_ACCESS.test(input.linePrefix)
+    ? scopedCompletions({ ...input, symtab: { predeclared: [], program: null } })
+    : buildCompletions(symbols);
+}
+
 /** Methods follow one another, so the caret's method is the last one starting before it. */
 function enclosingMethod(methods: readonly MethodScope[], caret: SymbolPosition): MethodScope | undefined {
   let found: MethodScope | undefined;
@@ -141,10 +151,21 @@ function enclosingMethod(methods: readonly MethodScope[], caret: SymbolPosition)
   return found;
 }
 
-/** The compiler's symbols, then the parsed ones it has not seen yet. */
+/**
+ * The compiler's symbols, then the parsed ones it has not seen yet. A variable whose type was
+ * edited since (`Node n;` -> `Tree n;`) is the parsed one: the last good table can be old.
+ */
 function mergeByName(compiled: readonly SymbolInfo[], parsed: readonly SymbolInfo[]): SymbolInfo[] {
+  const byName = new Map(parsed.map(s => [s.name, s]));
+  const merged = compiled.map(symbol => {
+    const now = byName.get(symbol.name);
+    // Not a singleton: its compiled type is not written in the source, and only the compiler knows its fields' details.
+    const retyped = now && symbol.kind === 'Var' && now.kind === 'Var' && !symbol.members && !now.members
+      && now.type && now.type.replace(/\s/g, '') !== symbol.type;
+    return retyped ? now : symbol;
+  });
   const names = new Set(compiled.map(s => s.name));
-  return [...compiled, ...parsed.filter(s => !names.has(s.name))];
+  return [...merged, ...parsed.filter(s => !names.has(s.name))];
 }
 
 function variable(name: string, type: string, parameter = false): SymbolInfo {

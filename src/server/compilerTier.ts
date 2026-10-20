@@ -70,7 +70,7 @@ interface CompilerTierDeps {
 const DEFAULT_DEBOUNCE_MS = 300;
 
 // Probing mid-build reads a half-old, half-new directory. Long builds that outrun
-// this fire a second reload, which is fine: the last one decides.
+// this fire a second reload, which is fine: the newest one decides (`generation`).
 const DEFAULT_RELOAD_DEBOUNCE_MS = 500;
 
 interface Pending {
@@ -104,6 +104,11 @@ export class CompilerTier {
     private readonly pending = new Map<string, Pending>();
     private reloadTimer: Cancellable | undefined;
     private reloading = false;
+    /**
+     * Bumped by every compiler change and every reload, so only the newest probe decides.
+     * The path alone cannot tell two reloads of the same compiler apart.
+     */
+    private generation = 0;
     private disposed = false;
 
     constructor(deps: CompilerTierDeps) {
@@ -177,6 +182,7 @@ export class CompilerTier {
             return;
         }
         this.configured = true;
+        this.generation++;
         this.compilerPath = compilerPath;
         this.searched = searched;
         this.ruledOut = undefined;
@@ -276,6 +282,7 @@ export class CompilerTier {
         if (this.disposed || !compilerPath) {
             return;
         }
+        const generation = ++this.generation;
         this.ruledOut = undefined;
         this.scannable = false;
         this.backfilled = [];
@@ -292,14 +299,14 @@ export class CompilerTier {
         } catch {
             // The supervisor replaces a process it cannot recycle, which also gives a fresh loader.
         }
-        if (this.disposed || this.compilerPath !== compilerPath) {
-            return; // disposed, or the setting moved while we were recycling
+        if (this.disposed || this.generation !== generation) {
+            return; // disposed, or the setting moved or a newer reload started while we were recycling
         }
 
         // Before the probe: `checkCompiler` publishes the final state, which must not show the spinner.
         this.reloading = false;
         await this.checkCompiler(compilerPath);
-        if (this.disposed || this.compilerPath !== compilerPath) {
+        if (this.disposed || this.generation !== generation) {
             return;
         }
         // The client still holds answers `clearWork` dropped. `ruleOut` already invalidated, so skip then.
@@ -379,10 +386,12 @@ export class CompilerTier {
     }
 
     private async checkCompiler(compilerPath: string): Promise<void> {
+        const generation = this.generation;
+        const stale = () => this.disposed || this.generation !== generation;
         try {
             const probe = await this.deps.probe(compilerPath);
-            if (this.disposed || this.compilerPath !== compilerPath) {
-                return; // the setting changed while we were asking
+            if (stale()) {
+                return; // the setting changed, or a newer reload is probing, while we were asking
             }
             const capabilities = capabilitiesOf(probe);
             if (capabilities.missingInfrastructure.length > 0) {
@@ -413,9 +422,10 @@ export class CompilerTier {
                 this.ruleOut(`${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}`);
                 return;
             }
+            this.ruledOut = undefined;
             this.publish('compiler', primaryOf(compilerPath));
         } catch (error) {
-            if (this.disposed || this.compilerPath !== compilerPath) {
+            if (stale()) {
                 return;
             }
             const detail = error instanceof Error ? error.message : String(error);

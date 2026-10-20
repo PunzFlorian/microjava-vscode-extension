@@ -231,14 +231,20 @@ while the line is half typed: exactly when a student's parser is weakest.
   types (`a[i].b.`). A singleton is a `Var` of an unnamed class, so the adapter
   sends its fields as `members`.
 - **Names the compiler has not seen yet** (typed since its last good analysis)
-  are added from ANTLR, after the compiler's own and never over them.
+  are added from ANTLR, after the compiler's own and never over them. The
+  one exception is a variable whose type was edited since (`Node n;` to
+  `Tree n;`): ANTLR's declaration replaces the compiled one, or `n.` would
+  keep offering `Node`'s fields until a clean analysis lands. Singletons are
+  left alone (their compiled type is not written in the source).
 
 The table is `CompilerTier.goodAnalysisFor`: the newest analysis with a symbol
 table that neither crashed nor panicked. It is not version-checked, on purpose:
 everything is matched by name, never by offset, so a stale table can at worst
 offer a name just deleted. Rename and semantic tokens, which place edits and
 colours at offsets, cannot make that trade. It is gated at `tab` like
-resolution; below it, or with no good analysis yet, the flat ANTLR list answers.
+resolution; below it, or with no good analysis yet, the flat ANTLR list answers,
+except after a `.`: there the same field walk runs over ANTLR's declarations
+alone (`fallbackCompletions`), since every name but a field is wrong there.
 
 ## Milestone detection
 
@@ -315,7 +321,10 @@ Candidate order (`compilerCandidates` in `src/client/compilerPath.ts`), first
 existing wins:
 
 1. `microjava.compilerPath` (a directory yields `<dir>/MicroJava.jar`, then
-   `<dir>` itself).
+   `<dir>` itself; `${workspaceFolder}` is expanded, VS Code does not do it).
+   If it is set and neither exists, `findCompiler` stops there: the ANTLR
+   tier, and a warning naming the setting. Falling through would analyse with
+   another compiler while the student believes theirs is in use.
 2. Build outputs of project roots walking up from the active `.mj` file
    (markers: `pom.xml`, `target`, `build.gradle(.kts)`, `.idea`; the walk
    stops at a workspace folder or `/`).
@@ -367,6 +376,11 @@ last event because probing mid-build reads half old, half new classes:
    kept failing is tried again.
 4. `recycle`: queued in the supervisor, behind any in-flight analysis.
 5. Clear `reloading`, probe deep, re-pull diagnostics.
+
+A build that outlasts the debounce starts a second reload while the first is
+still recycling or probing. Every reload and compiler change bumps
+`generation`; a reload or probe that finds it moved on drops its result, so
+the newest probe decides, not the one that answers last.
 
 A rebuild is the only event besides a config change that can undo a rule-out.
 
@@ -421,8 +435,10 @@ classpath string:
   server already debounces; a queue that silently drops requests is wrong for
   a non-editor client.
 - **Deadlines**: soft (2 s) is only reported by the adapter (`mj/status
-  deadline-exceeded`) and passed on, never acted on; hard (5 s) is enforced by
-  killing the process. Soft must be below hard (checked in the constructor).
+  deadline-exceeded`) and passed on, never acted on; hard is enforced by
+  killing the process: 5 s for analyses and scans, 20 s for the handshake and
+  the probe, which follow a cold JVM start (slow on NFS lab machines). Soft
+  must be below both (checked in the constructor).
   Timed-out requests are not retried: the same source would hang again.
 - **Restart budget**: timeouts, unexpected exits (any code) and desyncs kill
   the process and count a failure; more than 3 within 60 s gives up

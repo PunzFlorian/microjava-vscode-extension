@@ -12,7 +12,7 @@ import {
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { registerRun, runTierChanged, stopActiveRun } from "./run";
 import { javaExecutable, javaMajorVersion, MIN_JAVA } from "./javaCommand";
-import { compilerCandidates, compilerClasspath, compilerWatchTargets, ResolvedCompiler } from "./compilerPath";
+import { compilerClasspath, compilerWatchTargets, findCompiler, ResolvedCompiler } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import { MilestoneNode, milestoneView } from "./milestones";
@@ -86,7 +86,7 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
   const workspaceRoots = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) ?? [];
   const active = vscode.window.activeTextEditor?.document;
 
-  const searched = compilerCandidates({
+  const lookup = findCompiler({
     configured,
     workspaceRoots,
     extensionPath: context.extensionPath,
@@ -94,21 +94,42 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
     exists: candidate => fs.existsSync(candidate),
     readDirectory: directory => entriesOf(directory, 'directory')
   });
-
-  const found = searched.find((candidate: string) => fs.existsSync(candidate));
-  if (!found) {
-    return { searched };
+  if ('searched' in lookup) {
+    if (lookup.configuredMissing) {
+      warnCompilerPathMissing(configured ?? '');
+    }
+    return { searched: lookup.searched };
   }
+  const { found, candidates } = lookup;
+  warnedCompilerPath = undefined; // a fixed setting broken again later warns again
 
   const entries = compilerClasspath({
     found,
-    candidates: searched,
+    candidates,
     isDirectory,
     exists: candidate => fs.existsSync(candidate),
     listFiles: directory => entriesOf(directory, 'file')
   });
 
   return { classpath: joinEntries(entries), entries };
+}
+
+/** The setting value last warned about, so resolving again on every editor switch does not repeat it. */
+let warnedCompilerPath: string | undefined;
+
+function warnCompilerPathMissing(configured: string): void {
+  if (configured === warnedCompilerPath) {
+    return;
+  }
+  warnedCompilerPath = configured;
+  const problem = `microjava.compilerPath is set to "${configured}", but nothing is there,` +
+    ' so only syntax is checked. Point it at MicroJava.jar or your class output, or clear it to search automatically.';
+  outputChannel.appendLine(problem);
+  void vscode.window.showWarningMessage(problem, 'Open Settings').then(choice => {
+    if (choice) {
+      void vscode.commands.executeCommand('workbench.action.openSettings', 'microjava.compilerPath');
+    }
+  });
 }
 
 function isDirectory(candidate: string): boolean {
