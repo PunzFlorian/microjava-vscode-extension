@@ -67,6 +67,19 @@ suite('MicroJava extension', () => {
     );
   });
 
+  test('the derivation tree is contributed, and a node selects its whole span', async () => {
+    // As above: `microjava.derivation.focus` exists only if the view was contributed.
+    await vscode.commands.executeCommand('microjava.derivation.focus');
+    const document = await openFixture('Valid.mj');
+    await vscode.commands.executeCommand('microjava.revealDerivation', document.uri.toString(),
+      { startLine: 1, startCol: 9, endLine: 2, endCol: 4 });
+    const selection = vscode.window.activeTextEditor?.selection;
+    assert.deepStrictEqual(
+      [selection?.start.line, selection?.start.character, selection?.end.line, selection?.end.character],
+      [0, 8, 1, 3]
+    );
+  });
+
   test('the language server reports a syntax error, and says which tier found it', async function () {
     // Proves the server process came up (without its antlr4ts runtime it crashes on load).
     // Either tier may answer, so the source is asserted per case.

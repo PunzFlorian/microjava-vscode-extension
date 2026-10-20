@@ -1089,6 +1089,49 @@ suite('compiler tier, the token view', () => {
   });
 });
 
+suite('compiler tier, the derivation tree', () => {
+
+  test('pending until an analysis lands, then the last one, even after the buffer moved on', async () => {
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    assert.strictEqual(test.tier.derivation(document().uri).kind, 'pending');
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    const fresh = test.tier.derivation(document().uri);
+    assert.strictEqual(fresh.kind === 'fresh' ? fresh.version : null, 1);
+
+    // Version 2 is typed but not analysed yet: the view keeps version 1's tree meanwhile.
+    test.tier.requestDiagnostics(document({ version: 2 }));
+    const kept = test.tier.derivation(document().uri);
+    assert.strictEqual(kept.kind === 'fresh' ? kept.version : null, 1);
+  });
+
+  test('below the Parser row it says why, and nothing is analysed', async () => {
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    const answer = test.tier.derivation(document().uri);
+    assert.match(answer.kind === 'unavailable' ? answer.why : '', /once your Parser parses/);
+    assert.strictEqual(test.analyses.length, 0);
+  });
+
+  test('without a compiler, or with a broken classpath, the status bar\'s reason is the answer', async () => {
+    const none = harness();
+    none.tier.setCompiler(null);
+    assert.deepStrictEqual(none.tier.derivation(document().uri), { kind: 'unavailable', why: 'no compiler configured' });
+
+    const broken = harness({ probe: () => Promise.resolve(probeResult({}, false)) });
+    broken.tier.setCompiler('/a.jar');
+    await broken.settle();
+    const answer = broken.tier.derivation(document().uri);
+    assert.match(answer.kind === 'unavailable' ? answer.why : '', /missing/);
+  });
+});
+
 suite('compiler tier, the analysis completion scopes from', () => {
 
   test('a crash or a panic does not replace the last whole symbol table, and a new compiler drops it', async () => {
