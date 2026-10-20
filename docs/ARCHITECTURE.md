@@ -371,6 +371,11 @@ last event because probing mid-build reads half old, half new classes:
 4. `recycle`: queued in the supervisor, behind any in-flight analysis.
 5. Clear `reloading`, probe deep, re-pull diagnostics.
 
+A build that outlasts the debounce starts a second reload while the first is
+still recycling or probing. Every reload and compiler change bumps
+`generation`; a reload or probe that finds it moved on drops its result, so
+the newest probe decides, not the one that answers last.
+
 A rebuild is the only event besides a config change that can undo a rule-out.
 
 **Adapter.** `mjlsp` reuses one class loader across requests: `Recorder.reset()`
