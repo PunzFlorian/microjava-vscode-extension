@@ -231,7 +231,11 @@ while the line is half typed: exactly when a student's parser is weakest.
   types (`a[i].b.`). A singleton is a `Var` of an unnamed class, so the adapter
   sends its fields as `members`.
 - **Names the compiler has not seen yet** (typed since its last good analysis)
-  are added from ANTLR, after the compiler's own and never over them.
+  are added from ANTLR, after the compiler's own and never over them. The
+  one exception is a variable whose type was edited since (`Node n;` to
+  `Tree n;`): ANTLR's declaration replaces the compiled one, or `n.` would
+  keep offering `Node`'s fields until a clean analysis lands. Singletons are
+  left alone (their compiled type is not written in the source).
 
 The table is `CompilerTier.goodAnalysisFor`: the newest analysis with a symbol
 table that neither crashed nor panicked. It is not version-checked, on purpose:
