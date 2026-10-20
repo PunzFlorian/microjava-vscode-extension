@@ -60,6 +60,11 @@ interface SupervisorOptions {
     javaExecutable?: string;
     /** Hard deadline: the process is killed after this. */
     requestTimeoutMs?: number;
+    /**
+     * The hard deadline for the handshake and the probe instead. They run right after a cold
+     * JVM start, which on a slow lab machine (classes over NFS) can take longer than an analysis.
+     */
+    probeTimeoutMs?: number;
     /** Advisory deadline the adapter reports on; must be shorter so "still compiling" arrives before the kill. */
     softDeadlineMs?: number;
     /** Restarts allowed inside `restartWindowMs` before a host gives up. */
@@ -72,6 +77,7 @@ interface SupervisorOptions {
 
 const DEFAULTS = {
     requestTimeoutMs: 5000,
+    probeTimeoutMs: 20_000,
     softDeadlineMs: 2000,
     maxRestarts: 3,
     restartWindowMs: 60_000,
@@ -130,10 +136,11 @@ export class AdapterSupervisor {
 
     constructor(options: SupervisorOptions) {
         this.options = { ...DEFAULTS, startAdapter: AdapterConnection.start, ...options };
-        if (this.options.softDeadlineMs >= this.options.requestTimeoutMs) {
+        const hardest = Math.min(this.options.requestTimeoutMs, this.options.probeTimeoutMs);
+        if (this.options.softDeadlineMs >= hardest) {
             throw new Error(
                 `softDeadlineMs (${this.options.softDeadlineMs}) must be below` +
-                ` requestTimeoutMs (${this.options.requestTimeoutMs}), or the adapter's` +
+                ` requestTimeoutMs and probeTimeoutMs (${hardest}), or the adapter's` +
                 ' report always loses the race against the kill',
             );
         }
@@ -321,7 +328,7 @@ class CompilerHost {
             if (current()) {
                 this.onTimeout(job);
             }
-        }, this.options.requestTimeoutMs);
+        }, this.timeoutOf(job));
 
         job.run(handle).then(
             (value) => {
@@ -438,11 +445,16 @@ class CompilerHost {
     }
 
     /** The hard deadline: kill and replace the process. Not retried - the same source would hang again. */
+    private timeoutOf(job: Job): number {
+        return job.kind === 'handshake' || job.kind === 'probe' ? this.options.probeTimeoutMs : this.options.requestTimeoutMs;
+    }
+
     private onTimeout(job: Job): void {
+        const timeoutMs = this.timeoutOf(job);
         this.inFlight = undefined;
-        this.emit('deadline-exceeded', `${job.method} passed ${this.options.requestTimeoutMs} ms; killing`);
-        job.reject(new AdapterTimeoutError(job.method, this.options.requestTimeoutMs, this.compilerPath));
-        this.restart('timeout', `${job.method} did not answer in ${this.options.requestTimeoutMs} ms`);
+        this.emit('deadline-exceeded', `${job.method} passed ${timeoutMs} ms; killing`);
+        job.reject(new AdapterTimeoutError(job.method, timeoutMs, this.compilerPath));
+        this.restart('timeout', `${job.method} did not answer in ${timeoutMs} ms`);
     }
 
     /** A soft deadline report: passed on only, the hard timer already owns the kill. */

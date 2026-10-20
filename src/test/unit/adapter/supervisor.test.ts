@@ -31,6 +31,8 @@ interface Behaviour {
   /** What the adapter claims to speak. A mismatch is fatal, not transient. */
   protocol?: number;
   analyze?: AnalyzeBehaviour;
+  /** How long a probe (the handshake included) takes to answer, like a cold JVM on a slow machine. */
+  probeDelayMs?: number;
 }
 
 function probeResult(protocol = PROTOCOL_VERSION): ProbeResult {
@@ -93,7 +95,9 @@ class FakeAdapter implements AdapterHandle {
 
   probe(deep = false, deadlineMs?: number): Promise<ProbeResult> {
     this.calls.push(`probe(deep=${deep},deadline=${deadlineMs ?? 'none'})`);
-    return Promise.resolve(probeResult(this.behaviour.protocol));
+    const result = probeResult(this.behaviour.protocol);
+    const delay = this.behaviour.probeDelayMs;
+    return delay ? new Promise((resolve) => setTimeout(() => resolve(result), delay)) : Promise.resolve(result);
   }
 
   async analyze(params: AnalyzeParams): Promise<AnalyzeResult> {
@@ -203,6 +207,7 @@ class FakeFleet {
 
 function supervisor(fleet: FakeFleet, overrides: Partial<{
   requestTimeoutMs: number;
+  probeTimeoutMs: number;
   softDeadlineMs: number;
   maxRestarts: number;
   restartWindowMs: number;
@@ -211,6 +216,7 @@ function supervisor(fleet: FakeFleet, overrides: Partial<{
   return new AdapterSupervisor({
     adapterJar: '/fake/mjlsp.jar',
     requestTimeoutMs: 60,
+    probeTimeoutMs: 60,
     softDeadlineMs: 20,
     startAdapter: fleet.start,
     ...overrides
@@ -359,6 +365,18 @@ suite('adapter supervisor, the hard kill', () => {
     );
 
     assert.strictEqual(fleet.started[0].killed, true, 'a hung JVM can only be ended from outside');
+    await fleetSupervisor.dispose();
+  });
+
+  test('a probe after a slow cold start gets its own, longer deadline; an analysis does not (#33)', async () => {
+    // The handshake and the probe each take 60 ms: past the analysis deadline, inside the probe one.
+    const fleet = new FakeFleet([{ probeDelayMs: 60, analyze: 'hang' }, {}]);
+    const fleetSupervisor = supervisor(fleet, { requestTimeoutMs: 40, probeTimeoutMs: 500 });
+
+    const probe = await fleetSupervisor.probe('/a.jar', true);
+    assert.ok(probe.adapter);
+    assert.strictEqual(fleet.started.length, 1, 'not killed');
+    await assert.rejects(() => fleetSupervisor.analyze('/a.jar', SOURCE), AdapterTimeoutError);
     await fleetSupervisor.dispose();
   });
 

@@ -429,8 +429,10 @@ classpath string:
   server already debounces; a queue that silently drops requests is wrong for
   a non-editor client.
 - **Deadlines**: soft (2 s) is only reported by the adapter (`mj/status
-  deadline-exceeded`) and passed on, never acted on; hard (5 s) is enforced by
-  killing the process. Soft must be below hard (checked in the constructor).
+  deadline-exceeded`) and passed on, never acted on; hard is enforced by
+  killing the process: 5 s for analyses and scans, 20 s for the handshake and
+  the probe, which follow a cold JVM start (slow on NFS lab machines). Soft
+  must be below both (checked in the constructor).
   Timed-out requests are not retried: the same source would hang again.
 - **Restart budget**: timeouts, unexpected exits (any code) and desyncs kill
   the process and count a failure; more than 3 within 60 s gives up
