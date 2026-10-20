@@ -61,11 +61,25 @@ suite('goto-definition and references', () => {
   test('a caret on nothing, on a predeclared name, or on an undeclared one gives no jump', () => {
     const test = golden('test');
     assert.strictEqual(definitionAt(test, URI, at(23, 1)), null, 'a line with no identifier');
-    assert.strictEqual(definitionAt(test, URI, at(24, 12)), null, 'the column just past a name');
+    assert.strictEqual(definitionAt(test, URI, at(24, 13)), null, 'two columns past a name');
     // `int` at 20:9 is predeclared: it exists, and it exists nowhere in the file.
     assert.strictEqual(definitionAt(test, URI, at(20, 9)), null, 'a predeclared type name');
     // The compiler rejects this name too, so inventing a target would be worse.
     assert.strictEqual(definitionAt(golden('SemanticError'), URI, at(6, 9)), null, 'an undeclared name');
+  });
+
+  test('a caret right after a name, where double-click and F2 leave it, still finds it (#38)', () => {
+    const test = golden('test');
+    // `arr` is 24:9-11; 24:12 is the space after it.
+    assert.deepStrictEqual(definitionAt(test, URI, at(24, 12))?.range.start, { line: 21, character: 16 });
+    assert.strictEqual(referencesAt(test, URI, at(24, 12), false).length, 4);
+    assert.ok(hoverAt(test, at(24, 12)));
+    assert.deepStrictEqual(prepareRenameAt(test, at(24, 12)), {
+      start: { line: 23, character: 8 },
+      end: { line: 23, character: 11 }
+    });
+    // A field too: `.i` is 26:16, 26:17 the space after it.
+    assert.deepStrictEqual(definitionAt(test, URI, at(26, 17))?.range.start, { line: 3, character: 12 });
   });
 
   test('references finds every use, from a use or from the declaration', () => {
