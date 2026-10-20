@@ -196,3 +196,50 @@ suite('completion over the compiler', () => {
     assert.deepStrictEqual(await edit(3, 'Cfg.'), ['width'], "the singleton's fields, which only the adapter's members carry");
   });
 });
+
+/** Definition, references and hover end to end at the `tab` row: only from an analysis of the buffer as it is (#39). */
+suite('resolution over the compiler', () => {
+
+  let server: ChildProcess | undefined;
+  let connection: MessageConnection | undefined;
+
+  suiteSetup(function () {
+    if (!canRun(TAB_ROW)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    connection?.dispose();
+    server?.kill();
+  });
+
+  test('an edit the compiler has not analysed yet gives no answer rather than one from old positions', async function () {
+    this.timeout(30000);
+    ({ server, connection } = await startServer(joinEntries([TAB_ROW, COMPILER_JAR]), 'tab'));
+    const uri = 'file:///w/P.mj';
+    const text = 'program P\n  int a, b;\n{\n  void main () { a = b; }\n}';
+    await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'microjava', version: 1, text } });
+
+    // `b` in `a = b;` is 4:22.
+    const ask = (method: string) =>
+      connection!.sendRequest<unknown>(method, { textDocument: { uri }, position: { line: 3, character: 21 }, context: { includeDeclaration: true } });
+    const deadline = Date.now() + 20000;
+    let definition: unknown = null;
+    while (!definition && Date.now() < deadline) {
+      await connection.sendRequest('textDocument/diagnostic', { textDocument: { uri } });
+      definition = await ask('textDocument/definition');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.deepStrictEqual((definition as { range: { start: unknown } } | null)?.range.start, { line: 1, character: 9 });
+
+    // Swapped declarations: with version 1's positions, 4:22 would still answer `b` at 2:10, now wrong.
+    await connection.sendNotification('textDocument/didChange', {
+      textDocument: { uri, version: 2 },
+      contentChanges: [{ text: 'program P\n  int bb, a;\n{\n  void main () { a = bb; }\n}' }]
+    });
+    assert.strictEqual(await ask('textDocument/definition'), null);
+    assert.deepStrictEqual(await ask('textDocument/references'), []);
+    assert.strictEqual(await ask('textDocument/hover'), null);
+  });
+});
