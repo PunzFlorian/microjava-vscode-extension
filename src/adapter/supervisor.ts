@@ -430,8 +430,14 @@ class CompilerHost {
                     this.kill();
                 }
             },
-            reject: () => {
-                // No caller waits on the handshake; the failure path reports it.
+            reject: (error) => {
+                // A timeout, exit or desync is already a restart; an error answer is the adapter
+                // refusing, which a restart reproduces, so it is fatal like a mismatch.
+                if (['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError', 'AdapterUnavailableError'].includes(error.name)) {
+                    return;
+                }
+                this.giveUp(`it refused the version handshake: ${error.message}`);
+                this.kill();
             },
         };
     }

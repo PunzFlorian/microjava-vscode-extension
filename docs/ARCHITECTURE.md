@@ -430,8 +430,9 @@ per keystroke.
 classpath string:
 
 - **Handshake**: on each process start an `mj/probe` job goes to the front of
-  the queue. A protocol mismatch gives up for good, since a stale `mjlsp.jar`
-  reproduces it on every restart.
+  the queue. A protocol mismatch, or an error answer to the handshake, gives up
+  for good, since a stale `mjlsp.jar` reproduces it on every restart. A
+  handshake that times out or dies is an ordinary restart.
 - **Serialised, no coalescing**: matches the adapter's single worker. The
   server already debounces; a queue that silently drops requests is wrong for
   a non-editor client. A caller may withdraw its own queued analysis: `wanted()`

@@ -34,6 +34,8 @@ interface Behaviour {
   analyze?: AnalyzeBehaviour;
   /** How long a probe (the handshake included) takes to answer, like a cold JVM on a slow machine. */
   probeDelayMs?: number;
+  /** Answers every probe, the handshake included, with an error. */
+  probeRejects?: boolean;
 }
 
 function probeResult(protocol = PROTOCOL_VERSION): ProbeResult {
@@ -96,6 +98,9 @@ class FakeAdapter implements AdapterHandle {
 
   probe(deep = false, deadlineMs?: number): Promise<ProbeResult> {
     this.calls.push(`probe(deep=${deep},deadline=${deadlineMs ?? 'none'})`);
+    if (this.behaviour.probeRejects) {
+      return Promise.reject(new Error('-32603: the probe threw'));
+    }
     const result = probeResult(this.behaviour.protocol);
     const delay = this.behaviour.probeDelayMs;
     return delay ? new Promise((resolve) => setTimeout(() => resolve(result), delay)) : Promise.resolve(result);
@@ -632,6 +637,19 @@ suite('adapter supervisor, giving up', () => {
     // And it stays refused, without starting anything.
     await assert.rejects(() => fleetSupervisor.analyze('/a.jar', SOURCE), AdapterUnavailableError);
     assert.strictEqual(fleet.started.length, 1);
+    await fleetSupervisor.dispose();
+  });
+
+  test('a handshake answered with an error is fatal too, and says so (#36)', async () => {
+    const fleet = new FakeFleet([{ probeRejects: true }]);
+    const fleetSupervisor = supervisor(fleet);
+
+    await assert.rejects(
+      () => fleetSupervisor.analyze('/a.jar', SOURCE),
+      (error: Error) => error instanceof AdapterUnavailableError && /refused the version handshake: -32603/.test(error.message)
+    );
+    assert.deepStrictEqual(fleet.started[0].calls, ['probe(deep=false,deadline=none)'], 'nothing runs on an unverified adapter');
+    assert.strictEqual(fleet.started[0].killed, true);
     await fleetSupervisor.dispose();
   });
 
