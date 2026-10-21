@@ -125,7 +125,7 @@ interface Harness {
   clock: ManualScheduler;
   tiers: TierState[];
   ready: string[];
-  analyses: Array<{ compilerPath: string; path: string; source: string }>;
+  analyses: Array<{ compilerPath: string; path: string; source: string; wanted: () => boolean }>;
   probes: string[];
   recycles: string[];
   clearedFailures: string[];
@@ -164,8 +164,8 @@ function harness(options: {
       calls.push(`probe ${compilerPath}`);
       return (options.probe ?? (() => Promise.resolve(probeResult())))(compilerPath);
     },
-    analyze: (compilerPath, request) => {
-      analyses.push({ compilerPath, ...request });
+    analyze: (compilerPath, request, wanted) => {
+      analyses.push({ compilerPath, ...request, wanted });
       calls.push(`analyze ${compilerPath}`);
       return (options.analyze ?? ((_p, r) => Promise.resolve(analyzeResult(r.path))))(compilerPath, request);
     },
@@ -395,6 +395,21 @@ suite('compiler tier, the debounce', () => {
 
     assert.deepStrictEqual(test.ready, [], 'a superseded answer must not be announced');
     assert.strictEqual(test.tier.requestDiagnostics(document({ version: 2 })).kind, 'pending');
+  });
+
+  test('a newer version withdraws the analysis still queued for the older one (#34)', async () => {
+    const test = harness({ analyze: () => new Promise<AnalyzeResult>(() => { /* queued behind a hanging parse */ }) });
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document({ version: 1 }));
+    test.clock.fire();
+    assert.strictEqual(test.analyses[0].wanted(), true);
+    test.tier.requestDiagnostics(document({ version: 2 }));
+    test.clock.fire();
+
+    assert.strictEqual(test.analyses[0].wanted(), false, 'the supervisor skips it instead of running it');
+    assert.strictEqual(test.analyses[1].wanted(), true);
   });
 
   test('the compiler path reaches the analysis, so the right process answers', async () => {

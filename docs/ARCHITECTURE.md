@@ -141,8 +141,9 @@ the only feedback for a student with no compiler, so:
 Diagnostics use the pull model. While a compiler answer is pending, the server
 returns `unchanged` with the previous `resultId` (no flicker); when the answer
 lands it calls `diagnostics.refresh()`. A newer document version supersedes a
-pending analysis: the adapter-side parse is not cancelled (it is milliseconds),
-its result is discarded. Timeouts, exits and desyncs drop the pending entry so
+pending analysis: a parse already running is not cancelled (it is milliseconds),
+its result is discarded; one still queued is withdrawn (`wanted`) and never runs,
+so behind a hanging parse only the newest version spends the restart budget. Timeouts, exits and desyncs drop the pending entry so
 the next pull retries, bounded by the supervisor's restart budget; any other
 failure leaves the JVM up and is not retried, since retrying would loop.
 
@@ -433,7 +434,9 @@ classpath string:
   reproduces it on every restart.
 - **Serialised, no coalescing**: matches the adapter's single worker. The
   server already debounces; a queue that silently drops requests is wrong for
-  a non-editor client.
+  a non-editor client. A caller may withdraw its own queued analysis: `wanted()`
+  is asked when the job reaches the front, and `false` rejects it with
+  `AdapterSupersededError` without running it.
 - **Deadlines**: soft (2 s) is only reported by the adapter (`mj/status
   deadline-exceeded`) and passed on, never acted on; hard is enforced by
   killing the process: 5 s for analyses and scans, 20 s for the handshake and

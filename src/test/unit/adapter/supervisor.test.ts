@@ -17,6 +17,7 @@ import {
   AdapterExitError,
   AdapterHandle,
   AdapterSupervisor,
+  AdapterSupersededError,
   AdapterTimeoutError,
   AdapterUnavailableError,
   StartAdapter,
@@ -315,6 +316,23 @@ suite('adapter supervisor, the queue', () => {
       ['one.mj', 'two.mj', 'three.mj'],
       'the queue is FIFO - callers get the order they asked in'
     );
+    await fleetSupervisor.dispose();
+  });
+
+  test('a queued analysis its caller no longer wants is skipped, not run (#34)', async () => {
+    // Behind a hanging parse, each superseded version would be one more timeout against the restart budget.
+    const fleet = new FakeFleet([{ analyze: 'hang' }, {}]);
+    const fleetSupervisor = supervisor(fleet, { requestTimeoutMs: 40 });
+
+    const hung = fleetSupervisor.analyze('/a.jar', { path: 'v1.mj', source: 'a' });
+    const superseded = fleetSupervisor.analyze('/a.jar', { path: 'v2.mj', source: 'b' }, () => false);
+    const latest = fleetSupervisor.analyze('/a.jar', { path: 'v3.mj', source: 'c' }, () => true);
+
+    await assert.rejects(hung, AdapterTimeoutError);
+    await assert.rejects(superseded, AdapterSupersededError);
+    assert.strictEqual((await latest).path, 'v3.mj');
+    assert.deepStrictEqual(fleet.started.flatMap((adapter) => adapter.analyzed.map((params) => params.path)), ['v1.mj', 'v3.mj']);
+    assert.strictEqual(fleet.started.length, 2, 'one timeout, one restart');
     await fleetSupervisor.dispose();
   });
 
