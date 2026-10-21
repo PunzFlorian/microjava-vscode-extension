@@ -31,6 +31,15 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 - Completion after `.` follows a variable's edited type rather than the one
   in the last good analysis (#43), and without the compiler's table offers
   the class's fields instead of every name (#40).
+- While a hanging parse runs, the versions typed meanwhile are skipped rather
+  than each timing out in turn, so a few pauses while typing no longer rule
+  the compiler out (#34).
+- A first build's output (`target/classes`, `out/production`) is picked up
+  without switching editors, and a `mvn clean` is noticed (#35).
+- An adapter that answers the version handshake with an error is reported
+  instead of being used unverified (#36).
+- The adapter stops when its output pipe breaks, and answers a deeply nested
+  message with a parse error instead of dying (#44).
 
 ### Changed
 
