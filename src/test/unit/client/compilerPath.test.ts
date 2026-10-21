@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { compilerCandidates, compilerClasspath, compilerWatchTargets, findCompiler, JAR_NAME } from '../../../client/compilerPath';
+import { compilerCandidates, compilerClasspath, compilerSearchWatchTargets, compilerWatchTargets, findCompiler, JAR_NAME } from '../../../client/compilerPath';
 
 const WORKSPACE = path.join(path.sep, 'work', 'course');
 const EXTENSION = path.join(path.sep, 'ext', 'microjava-support');
@@ -370,6 +370,14 @@ suite('compilerWatchTargets', () => {
 
   test('no compiler is nothing to watch', () => {
     assert.deepStrictEqual(compilerWatchTargets([], () => true), []);
+  });
+
+  test('a searched project is watched from its root, so a first build and a clean are noticed (#35)', () => {
+    // The output does not exist before the first build, and a watcher cannot sit on a missing folder.
+    const targets = compilerSearchWatchTargets([CLASSES, path.join(WORKSPACE, 'out', 'production', 'mj'), JAR]);
+
+    assert.deepStrictEqual(targets.map(target => target.base), [WORKSPACE]);
+    assert.match(targets[0].pattern, /^\{target,target\/classes,out,out\/production,out\/production\/\*,MicroJava\.jar\}$/);
   });
 });
 

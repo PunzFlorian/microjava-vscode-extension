@@ -360,8 +360,12 @@ milestone may move.
 **Client.** Every classpath entry is watched: a directory via `**/*.class`
 below it, a jar via its parent folder for that file name (catches
 write-temp-then-rename). Create, change and delete all count (deleting
-`Tab.class` moves the row down). Watchers are re-armed where the compiler-path
-notification is built, so they always watch what was last resolved. The
+`Tab.class` moves the row down). The root of every searched project is watched
+too, for its build output directories and `MicroJava.jar` appearing or going
+(`compilerSearchWatchTargets`): the output of a first build does not exist yet,
+and `mvn clean` deletes it. Such an event re-resolves, and republishes only if
+the answer changed. Watchers are re-armed on every resolution, also one whose
+answer did not change, so they always watch what was last searched. The
 client sends only a thin notification:
 
 - `microjava/compilerPath`: a different compiler. The server drops all
