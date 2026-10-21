@@ -12,7 +12,7 @@ import {
 import { MicroJavaCodeLensProvider } from "./codeLens";
 import { registerRun, runTierChanged, stopActiveRun } from "./run";
 import { javaExecutable, javaMajorVersion, MIN_JAVA } from "./javaCommand";
-import { compilerClasspath, compilerWatchTargets, findCompiler, ResolvedCompiler } from "./compilerPath";
+import { compilerClasspath, compilerSearchWatchTargets, CompilerWatchTarget, compilerWatchTargets, findCompiler, ResolvedCompiler } from "./compilerPath";
 import { joinEntries } from "../adapter/protocol";
 import { milestoneLabel } from "../adapter/capabilities";
 import { MilestoneNode, milestoneView } from "./milestones";
@@ -111,7 +111,7 @@ function resolveCompiler(context: vscode.ExtensionContext): ResolvedCompiler {
     listFiles: directory => entriesOf(directory, 'file')
   });
 
-  return { classpath: joinEntries(entries), entries };
+  return { classpath: joinEntries(entries), entries, candidates };
 }
 
 /** The setting value last warned about, so resolving again on every editor switch does not repeat it. */
@@ -152,8 +152,8 @@ function entriesOf(directory: string, want: 'file' | 'directory'): string[] {
 }
 
 /** Turns a resolution into the server notification and re-arms the watchers on it (single call site keeps them in sync). */
-function compilerPathNotification(resolved: ResolvedCompiler): CompilerPathNotification {
-  watchCompiler('classpath' in resolved ? resolved.entries : []);
+function compilerPathNotification(resolved: ResolvedCompiler, onSearchChanged: () => void): CompilerPathNotification {
+  watchResolution(resolved, onSearchChanged);
   return 'classpath' in resolved
     ? { compilerPath: resolved.classpath }
     : { compilerPath: null, searched: resolved.searched };
@@ -162,20 +162,21 @@ function compilerPathNotification(resolved: ResolvedCompiler): CompilerPathNotif
 /**
  * Watches the resolved compiler so a rebuild (e.g. in IntelliJ) reaches the server.
  * Deletes count too: removing `Tab.class` moves the milestone back. Coalescing and recycle live in `CompilerTier`.
+ * Also watches every searched project root: `onSearchChanged` runs when an output appears or goes
+ * (a first build, a `mvn clean`), which may change what resolves.
  */
-function watchCompiler(entries: readonly string[]): void {
+function watchResolution(resolved: ResolvedCompiler, onSearchChanged: () => void): void {
+  const entries = 'classpath' in resolved ? resolved.entries : [];
+  const searched = 'classpath' in resolved ? resolved.candidates : resolved.searched;
   disposeCompilerWatchers();
-  for (const target of compilerWatchTargets(entries, isDirectory)) {
+  const watch = (target: CompilerWatchTarget, onEvent: () => void) => {
     const watcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(target.base), target.pattern)
     );
-    compilerWatchers.push(
-      watcher,
-      watcher.onDidCreate(() => notifyCompilerChanged()),
-      watcher.onDidChange(() => notifyCompilerChanged()),
-      watcher.onDidDelete(() => notifyCompilerChanged())
-    );
-  }
+    compilerWatchers.push(watcher, watcher.onDidCreate(onEvent), watcher.onDidChange(onEvent), watcher.onDidDelete(onEvent));
+  };
+  compilerWatchTargets(entries, isDirectory).forEach(target => watch(target, notifyCompilerChanged));
+  compilerSearchWatchTargets(searched).forEach(target => watch(target, onSearchChanged));
 }
 
 function disposeCompilerWatchers(): void {
@@ -328,7 +329,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const adapterJar = path.join(context.extensionPath, 'mjlsp', 'mjlsp.jar');
   // A function: re-read on every server (re)start so it picks up a fresh resolution.
   const initializationOptions = (): AdapterInitOptions => {
-    const initial = compilerPathNotification(resolveCompiler(context));
+    const initial = compilerPathNotification(resolveCompiler(context), () => republishIfCompilerMoved());
     publishedCompilerPath = initial.compilerPath;
     return {
       adapterJar: fs.existsSync(adapterJar) ? adapterJar : null,
@@ -361,7 +362,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Re-resolve and tell the server (which re-probes and re-pulls diagnostics).
   const republishCompilerPath = (resolved = resolveCompiler(context)) => {
-    const notification = compilerPathNotification(resolved);
+    const notification = compilerPathNotification(resolved, () => republishIfCompilerMoved());
     publishedCompilerPath = notification.compilerPath;
     // Rejects only when the client is stopped or failed to start.
     client.sendNotification(COMPILER_PATH_NOTIFICATION, notification)
@@ -377,6 +378,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const compilerPath = 'classpath' in resolved ? resolved.classpath : null;
     if (compilerPath !== publishedCompilerPath) {
       republishCompilerPath(resolved);
+    } else {
+      // Same compiler, but another file can mean other places searched (#35).
+      watchResolution(resolved, () => republishIfCompilerMoved());
     }
   };
 
