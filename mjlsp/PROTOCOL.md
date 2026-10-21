@@ -532,7 +532,7 @@ failed and the user should be told":
 
 | Code | Meaning here |
 |---|---|
-| `-32700` | the frame was not JSON |
+| `-32700` | the frame was not JSON, or nested too deeply to read |
 | `-32601` | no such method |
 | `-32602` | the parameters were not usable |
 | `-32803` | the request failed — a probe or recycle that threw, or a defect in the adapter's own post-parse code |

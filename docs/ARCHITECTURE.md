@@ -462,7 +462,9 @@ classpath string:
 **Java side** (`mjlsp/src/mjlsp`; details in PROTOCOL.md "Threading"):
 
 - `System.out` is redirected to stderr at startup, so a debugging `println` in
-  the student's compiler cannot corrupt a frame.
+  the student's compiler cannot corrupt a frame. The channel writes to the raw
+  stdout descriptor, not a `PrintStream`, so a broken pipe is an `IOException`
+  that stops the adapter.
 - The read loop answers shallow `mj/probe` and `mj/shutdown` (so shutdown works
   during a hung parse) and rejects bad parameters at once. Deep probe,
   `mj/analyze` and `mj/recycle` run on one daemon worker thread. Java cannot

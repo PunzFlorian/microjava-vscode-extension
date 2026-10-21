@@ -28,6 +28,8 @@ public final class SelfTest {
         jsonReads();
         jsonRejects();
         rpcEnvelopes();
+        deepNestingIsAParseError();
+        brokenStdoutEndsTheAdapter();
         framingRoundTrip();
         workerOrdersAndReports();
         workerDeadlines();
@@ -123,6 +125,43 @@ public final class SelfTest {
         Map<String, Object> result = Json.asMap(Json.parse(Rpc.result("id-1", List.of(1))));
         eq("id-1", result.get("id"), "a string id survives a result envelope");
         eq("2.0", result.get("jsonrpc"), "the envelope declares JSON-RPC 2.0");
+    }
+
+    /** A frame nested ~10k deep overflowed the recursive reader, and the adapter died (#44). */
+    private static void deepNestingIsAParseError() {
+        checks++;
+        try {
+            Rpc.decode("[".repeat(1_000_000));
+            failures.add("a frame nested a million deep should not decode");
+        } catch (Json.JsonException expected) {
+            // answered -32700 by Main.handle
+        } catch (Throwable t) {
+            failures.add("a frame nested a million deep threw " + t.getClass().getName() + ", not a parse error");
+        }
+    }
+
+    /** Writes to a closed stdout must end the adapter, not vanish into a PrintStream (#44). */
+    private static void brokenStdoutEndsTheAdapter() {
+        checks++;
+        try {
+            Process adapter = new ProcessBuilder(
+                    Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp", System.getProperty("java.class.path"), "mjlsp.Main", "--compiler", "/nonexistent")
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            adapter.getInputStream().close(); // the client is gone
+            byte[] body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"no/such\"}".getBytes(StandardCharsets.UTF_8);
+            // stdin stays open: only the failed write can end it.
+            adapter.getOutputStream().write(("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            adapter.getOutputStream().write(body);
+            adapter.getOutputStream().flush();
+            if (!adapter.waitFor(10, TimeUnit.SECONDS)) {
+                adapter.destroyForcibly();
+                failures.add("the adapter kept running after its stdout broke");
+            }
+        } catch (IOException | InterruptedException e) {
+            failures.add("could not run the adapter: " + e);
+        }
     }
 
     private static void framingRoundTrip() {

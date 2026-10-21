@@ -3,7 +3,10 @@ package mjlsp;
 import mjlsp.compiler.Pipeline;
 import mjlsp.compiler.Probe;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -70,7 +73,8 @@ public final class Main {
 
         // stdout is the transport now; a stray println (e.g. in the student's
         // compiler) would corrupt it, so System.out becomes stderr for everyone else.
-        PrintStream transport = System.out;
+        // The raw descriptor, not System.out: a PrintStream swallows the IOException of a broken pipe.
+        OutputStream transport = new FileOutputStream(FileDescriptor.out);
         System.setOut(System.err);
         Main adapter = new Main(new Rpc.Channel(System.in, transport), compilerEntries);
         adapter.serve();
