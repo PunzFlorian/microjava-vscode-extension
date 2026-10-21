@@ -214,7 +214,7 @@ function startCompilerTier(options: AdapterInitOptions): void {
   compilerTier = new CompilerTier({
     // Deep: on the handout stubs only behaviour tells rows apart (see ARCHITECTURE.md "Milestone detection").
     probe: (compilerPath) => activeSupervisor.probe(compilerPath, true),
-    analyze: (compilerPath, request) => activeSupervisor.analyze(compilerPath, request),
+    analyze: (compilerPath, request, wanted) => activeSupervisor.analyze(compilerPath, request, wanted),
     scan: (compilerPath, request) => activeSupervisor.scan(compilerPath, request),
     recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
     clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
