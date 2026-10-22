@@ -187,7 +187,7 @@ function projectRootOf(output: string): string | undefined {
   return undefined;
 }
 
-interface CompilerWatchTarget {
+export interface CompilerWatchTarget {
   base: string;
   /** Glob relative to `base`. */
   pattern: string;
@@ -207,5 +207,18 @@ export function compilerWatchTargets(
     : { base: path.dirname(entry), pattern: path.basename(entry) });
 }
 
-/** A resolved compiler, or the list of places that were looked in. */
-export type ResolvedCompiler = { classpath: string; entries: string[] } | { searched: string[] };
+/**
+ * Where a first build, or a `mvn clean`, would change which compiler is found: the project
+ * root of every searched build output. The root, because the output itself may not exist yet.
+ */
+export function compilerSearchWatchTargets(searched: readonly string[]): CompilerWatchTarget[] {
+  const suffix = path.sep + MAVEN_OUTPUT;
+  // Directories and the jar only: a rebuild of the output in use is `compilerWatchTargets`' job.
+  const pattern = `{target,target/classes,out,out/production,out/production/*,${JAR_NAME}}`;
+  return searched
+    .filter(candidate => candidate.endsWith(suffix))
+    .map(candidate => ({ base: candidate.slice(0, -suffix.length), pattern }));
+}
+
+/** A resolved compiler (with every candidate considered), or the list of places that were looked in. */
+export type ResolvedCompiler = { classpath: string; entries: string[]; candidates: string[] } | { searched: string[] };

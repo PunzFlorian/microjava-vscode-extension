@@ -112,6 +112,14 @@ export class AdapterUnavailableError extends Error {
     }
 }
 
+/** The caller stopped wanting this request before it reached the adapter; it never ran. */
+export class AdapterSupersededError extends Error {
+    constructor(readonly method: string) {
+        super(`${method} was superseded before it ran`);
+        this.name = 'AdapterSupersededError';
+    }
+}
+
 /** The process died while this request was in flight. */
 export class AdapterExitError extends Error {
     constructor(readonly method: string, detail: string) {
@@ -126,6 +134,8 @@ interface Job {
     kind: JobKind;
     method: string;
     run(handle: AdapterHandle): Promise<unknown>;
+    /** Asked when the job reaches the front; `false` skips it without running. */
+    wanted?(): boolean;
     resolve(value: unknown): void;
     reject(error: Error): void;
 }
@@ -151,8 +161,9 @@ export class AdapterSupervisor {
         return this.host(compilerPath).probe(deep);
     }
 
-    analyze(compilerPath: string, params: AnalyzeParams): Promise<AnalyzeResult> {
-        return this.host(compilerPath).analyze(params);
+    /** `wanted` lets a caller drop a queued analysis it no longer needs, so a newer version need not wait behind it. */
+    analyze(compilerPath: string, params: AnalyzeParams, wanted?: () => boolean): Promise<AnalyzeResult> {
+        return this.host(compilerPath).analyze(params, wanted);
     }
 
     scan(compilerPath: string, params: ScanParams): Promise<ScanResult> {
@@ -204,6 +215,7 @@ export class AdapterSupervisor {
 /**
  * One compiler, one process, one plain FIFO queue.
  * No coalescing here: the language server debounces, and a queue that drops requests is wrong for other clients.
+ * A caller may withdraw its own queued request (`wanted`), which is how a superseded version is skipped.
  */
 class CompilerHost {
     private handle: AdapterHandle | undefined;
@@ -245,10 +257,11 @@ class CompilerHost {
         });
     }
 
-    analyze(params: AnalyzeParams): Promise<AnalyzeResult> {
+    analyze(params: AnalyzeParams, wanted?: () => boolean): Promise<AnalyzeResult> {
         return this.enqueue<AnalyzeResult>({
             kind: 'analyze',
             method: 'mj/analyze',
+            wanted,
             run: (handle) => handle.analyze({ ...params, deadlineMs: this.options.softDeadlineMs }),
         });
     }
@@ -318,6 +331,12 @@ class CompilerHost {
         }
 
         const job = this.queue.shift() as Job;
+        if (job.wanted?.() === false) {
+            // Skipped, not run: with a hanging parser every superseded run would be a timeout against the restart budget.
+            job.reject(new AdapterSupersededError(job.method));
+            this.pump();
+            return;
+        }
         this.inFlight = job;
 
         // Every path that ends a job clears `inFlight` first. A late answer is then ignored,
@@ -411,8 +430,14 @@ class CompilerHost {
                     this.kill();
                 }
             },
-            reject: () => {
-                // No caller waits on the handshake; the failure path reports it.
+            reject: (error) => {
+                // A timeout, exit or desync is already a restart; an error answer is the adapter
+                // refusing, which a restart reproduces, so it is fatal like a mismatch.
+                if (['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError', 'AdapterUnavailableError'].includes(error.name)) {
+                    return;
+                }
+                this.giveUp(`it refused the version handshake: ${error.message}`);
+                this.kill();
             },
         };
     }

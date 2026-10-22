@@ -44,7 +44,13 @@ final class Rpc {
     }
 
     static Incoming decode(String body) {
-        Object parsed = Json.parse(body);
+        Object parsed;
+        try {
+            parsed = Json.parse(body);
+        } catch (StackOverflowError e) {
+            // The reader recurses per level; a frame nested this deep is garbage, not a reason to die.
+            throw new Json.JsonException("a message nested too deeply to read");
+        }
         if (!(parsed instanceof Map)) {
             throw new Json.JsonException("a JSON-RPC message must be an object");
         }
