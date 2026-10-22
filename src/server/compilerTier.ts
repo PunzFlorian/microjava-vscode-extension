@@ -46,7 +46,8 @@ type DerivationAnswer =
 interface CompilerTierDeps {
     /** Path passed per call: the supervisor keys processes by it, and only this class knows which is current. */
     probe(compilerPath: string): Promise<ProbeResult>;
-    analyze(compilerPath: string, request: { path: string; source: string }): Promise<AnalyzeResult>;
+    /** `wanted` turns false once a newer version or a compiler change supersedes the request. */
+    analyze(compilerPath: string, request: { path: string; source: string }, wanted: () => boolean): Promise<AnalyzeResult>;
     scan(compilerPath: string, request: { path: string; source: string; limit?: number }): Promise<ScanResult>;
     /** Drops the compiler's class loader. Rejecting is survivable: the process is replaced, with a fresh loader. */
     recycle?(compilerPath: string): Promise<void>;
@@ -344,7 +345,7 @@ export class CompilerTier {
             const result = await this.deps.analyze(compilerPath, {
                 path: document.path,
                 source: document.source
-            });
+            }, current);
             if (!current()) {
                 return;
             }

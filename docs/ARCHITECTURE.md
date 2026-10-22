@@ -141,8 +141,9 @@ the only feedback for a student with no compiler, so:
 Diagnostics use the pull model. While a compiler answer is pending, the server
 returns `unchanged` with the previous `resultId` (no flicker); when the answer
 lands it calls `diagnostics.refresh()`. A newer document version supersedes a
-pending analysis: the adapter-side parse is not cancelled (it is milliseconds),
-its result is discarded. Timeouts, exits and desyncs drop the pending entry so
+pending analysis: a parse already running is not cancelled (it is milliseconds),
+its result is discarded; one still queued is withdrawn (`wanted`) and never runs,
+so behind a hanging parse only the newest version spends the restart budget. Timeouts, exits and desyncs drop the pending entry so
 the next pull retries, bounded by the supervisor's restart budget; any other
 failure leaves the JVM up and is not retried, since retrying would loop.
 
@@ -359,8 +360,12 @@ milestone may move.
 **Client.** Every classpath entry is watched: a directory via `**/*.class`
 below it, a jar via its parent folder for that file name (catches
 write-temp-then-rename). Create, change and delete all count (deleting
-`Tab.class` moves the row down). Watchers are re-armed where the compiler-path
-notification is built, so they always watch what was last resolved. The
+`Tab.class` moves the row down). The root of every searched project is watched
+too, for its build output directories and `MicroJava.jar` appearing or going
+(`compilerSearchWatchTargets`): the output of a first build does not exist yet,
+and `mvn clean` deletes it. Such an event re-resolves, and republishes only if
+the answer changed. Watchers are re-armed on every resolution, also one whose
+answer did not change, so they always watch what was last searched. The
 client sends only a thin notification:
 
 - `microjava/compilerPath`: a different compiler. The server drops all
@@ -429,11 +434,14 @@ per keystroke.
 classpath string:
 
 - **Handshake**: on each process start an `mj/probe` job goes to the front of
-  the queue. A protocol mismatch gives up for good, since a stale `mjlsp.jar`
-  reproduces it on every restart.
+  the queue. A protocol mismatch, or an error answer to the handshake, gives up
+  for good, since a stale `mjlsp.jar` reproduces it on every restart. A
+  handshake that times out or dies is an ordinary restart.
 - **Serialised, no coalescing**: matches the adapter's single worker. The
   server already debounces; a queue that silently drops requests is wrong for
-  a non-editor client.
+  a non-editor client. A caller may withdraw its own queued analysis: `wanted()`
+  is asked when the job reaches the front, and `false` rejects it with
+  `AdapterSupersededError` without running it.
 - **Deadlines**: soft (2 s) is only reported by the adapter (`mj/status
   deadline-exceeded`) and passed on, never acted on; hard is enforced by
   killing the process: 5 s for analyses and scans, 20 s for the handshake and
@@ -454,7 +462,9 @@ classpath string:
 **Java side** (`mjlsp/src/mjlsp`; details in PROTOCOL.md "Threading"):
 
 - `System.out` is redirected to stderr at startup, so a debugging `println` in
-  the student's compiler cannot corrupt a frame.
+  the student's compiler cannot corrupt a frame. The channel writes to the raw
+  stdout descriptor, not a `PrintStream`, so a broken pipe is an `IOException`
+  that stops the adapter.
 - The read loop answers shallow `mj/probe` and `mj/shutdown` (so shutdown works
   during a hung parse) and rejects bad parameters at once. Deep probe,
   `mj/analyze` and `mj/recycle` run on one daemon worker thread. Java cannot

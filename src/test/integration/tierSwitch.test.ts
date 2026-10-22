@@ -337,6 +337,53 @@ suite('a rebuilt compiler in the editor', () => {
 });
 
 /** The Run button with a directory compiler (classpath, so `-cp` not `-jar`). */
+suite('a first build in the editor', () => {
+
+  const scannerOnly = milestoneRow('scanner');
+  let workspace: string | undefined;
+
+  suiteSetup(function () {
+    if (!scannerOnly || !jarIsPresent()) {
+      this.skip();
+    }
+  });
+
+  teardown(async () => {
+    await closeAllEditors();
+    if (workspace) {
+      fs.rmSync(workspace, { recursive: true, force: true });
+      workspace = undefined;
+    }
+  });
+
+  test('build output that appears after the file was opened is picked up without switching editors (#35)', async function () {
+    this.timeout(120000);
+
+    // A Maven project with no build yet: the search falls back to the reference jar.
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-first-build-'));
+    fs.writeFileSync(path.join(workspace, 'pom.xml'), '<project/>');
+    const file = path.join(workspace, 'SyntaxError.mj');
+    fs.copyFileSync(fixture('SyntaxError.mj').fsPath, file);
+    await useCompiler(undefined);
+    const document = await vscode.workspace.openTextDocument(file);
+    await vscode.window.showTextDocument(document);
+    await waitFor(
+      'the reference compiler to answer before the first build',
+      () => diagnosticsFrom(document.uri, 'microjava').length > 0 || undefined,
+      40000
+    );
+
+    // The first build: a Scanner-only compiler, so the grammar takes the file back once it is found.
+    fs.cpSync(scannerOnly!, path.join(workspace, 'target', 'classes'), { recursive: true });
+
+    await waitFor(
+      'the new build output to be found',
+      () => diagnosticsFrom(document.uri, 'antlr').length > 0 || undefined,
+      60000
+    );
+  });
+});
+
 suite('running a student`s own compiler', () => {
 
   const fullRow = milestoneRow('code');
