@@ -5,6 +5,13 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-10-27
+
+A derivation tree shows the calls the student's own parser made for the open
+file, and every view now lives in its own activity-bar container. Eleven
+fixes make the editor follow the buffer more closely and hold up on slow lab
+machines, hanging parsers and first builds.
+
 ### Added
 
 - **Derivation tree.** From the `+ Parser` row, a *Derivation Tree* view shows
