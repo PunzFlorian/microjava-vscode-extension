@@ -87,8 +87,8 @@ function runLog() {
   const f = logFile(n => /MicroJava\.log$/.test(n) && !n.includes('Language Server'));
   return f ? fs.readFileSync(f, 'utf8') : '';
 }
-function paramsAfter(text, from) {
-  const start = text.indexOf('{', text.indexOf('Params:', from));
+function paramsAfter(text, from, label = 'Params:') {
+  const start = text.indexOf('{', text.indexOf(label, from));
   if (start < 0) return null;
   let depth = 0;
   for (let i = start; i < text.length; i++) {
@@ -492,6 +492,34 @@ if (PHASE === 'main') suite('D-H - fixtures + reference jar (installed build)', 
       const lines = all.map(d => `${d.line}:${d.message.split('\n')[0]}`);
       assert.strictEqual(new Set(keys).size, keys.length, 'duplicate squiggle');
       assert.strictEqual(new Set(lines).size, lines.length, 'same error twice at different columns');
+    }));
+  });
+
+  suite('I - derivation tree', () => {
+    // The tree view cannot be read by any API; the server's answer to it can, from the trace.
+    function derivationAnswers() {
+      const text = traceText();
+      const answers = [];
+      let i = -1;
+      while ((i = text.indexOf("Received response 'microjava/derivation", i + 1)) >= 0) {
+        const p = paramsAfter(text, i, 'Result:');
+        if (p) answers.push(p);
+      }
+      return answers;
+    }
+
+    test('I1 the view shows the parser calls for the open file', () => step('I1', async ev => {
+      await useCompiler(path.join(ROWS, 'parser'));
+      const doc = await open(M('Valid.mj'));
+      await waitFor('compiler tier live', () => tierStates().slice(-1).find(x => x.tier === 'compiler' && !x.reloading), 40000);
+      const since = derivationAnswers().length;
+      await vscode.commands.executeCommand('microjava.derivation.focus');
+      await vscode.window.showTextDocument(doc);
+      const answer = await waitFor('a derivation with parser calls',
+        () => derivationAnswers().slice(since).reverse().find(a => a.analysis && a.analysis.trace.length), 40000);
+      const rules = answer.analysis.trace.filter(e => e.operation === 'enter' && e.type === 'custom').map(e => e.name.split('$')[0]);
+      ev.version = answer.version; ev.entries = answer.analysis.trace.length; ev.firstRules = rules.slice(0, 5);
+      assert.strictEqual(rules[0], 'Program', 'the tree does not start at Program');
     }));
   });
 });
