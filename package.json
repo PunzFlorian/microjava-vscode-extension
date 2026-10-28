@@ -17,7 +17,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In Restricted Mode only syntax highlighting, the outline and syntax errors are available: the compiler tier and Run execute code found in the workspace."
+      "description": "In Restricted Mode only syntax highlighting, the outline, completion and syntax errors are available: the compiler tier and Run execute code found in the workspace."
     }
   },
   "activationEvents": [

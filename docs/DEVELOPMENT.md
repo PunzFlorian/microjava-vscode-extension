@@ -131,7 +131,7 @@ handout is in place. Results land in
 | `src/shared/tier.ts` | What the client and server say to each other: the active tier and milestone, and the view requests |
 | `src/adapter/` | The client half of the `mjlsp` bridge: wire contract, one process, supervision, trace and symbol join, milestone capabilities, use resolution |
 | `src/grammar/MicroJava.g4` | MicroJava grammar, transcribed from the official EBNF |
-| `src/tools/` | Developer scripts: golden recording, spikes |
+| `src/tools/` | Developer scripts: `recordGoldens.ts` re-records `goldens/` |
 | `tools/acceptance/` | The acceptance protocol, automated against a packaged `.vsix` |
 | `mjlsp/` | The `mjlsp` Java adapter and its wire contract |
 | `syntaxes/` | TextMate grammars for MicroJava and its bytecode listing |
