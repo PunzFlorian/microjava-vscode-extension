@@ -26,6 +26,10 @@ const UNLOCKS: Partial<Record<Milestone, { what: string; withheld: string }>> = 
     tab: {
         what: 'go to definition, references, hover, rename, highlighting, scoped completion',
         withheld: 'Withheld until then: below it, the reference compiler\'s Tab would answer, not yours.'
+    },
+    code: {
+        what: 'the bytecode view',
+        withheld: 'Until then, the bytecode view has none of your code to show.'
     }
 };
 

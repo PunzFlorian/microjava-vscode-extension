@@ -55,6 +55,10 @@ import { supports } from '../adapter/capabilities';
 import {
   AdapterInitOptions,
   ANALYSED_NOTIFICATION,
+  BYTECODE_REQUEST,
+  BytecodeMethod,
+  BytecodeParams,
+  BytecodeResponse,
   COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
@@ -489,6 +493,43 @@ connection.onRequest<DerivationResponse, never>(DERIVATION_REQUEST, (params: Der
     }
   }
 });
+
+connection.onRequest<BytecodeResponse, never>(BYTECODE_REQUEST, (params: BytecodeParams): BytecodeResponse => {
+  const document = documents.get(params.uri);
+  if (!document) {
+    return { unavailable: 'Open a MicroJava file to see its bytecode.' };
+  }
+  if (!compilerTier) {
+    return { unavailable: 'The compiler tier is not running (the adapter jar was not found).' };
+  }
+  const answer = compilerTier.bytecode(params.uri);
+  switch (answer.kind) {
+    case 'unavailable':
+      return { unavailable: answer.why };
+    case 'pending':
+      return { pending: true };
+    case 'fresh': {
+      const { code, symtab, errorCount } = answer.result;
+      if (!code) {
+        // Null only after a crash or panic: the protocol version rules out an adapter that omits it.
+        return { unavailable: 'Your compiler stopped before the end of the program, so there is no code to show.' };
+      }
+      // Source positions only for the version analysed: an older one's lines can point anywhere.
+      const outline = answer.version === document.version ? analyze(document).outline : null;
+      return { version: answer.version, errorCount, code, methods: bytecodeMethods(symtab, outline) };
+    }
+  }
+});
+
+/** The student's methods with their code address, joined to their names in the source (MicroJava has no overloading). */
+function bytecodeMethods(symtab: AnalyzeResult['symtab'], outline: SymbolNode[] | null): BytecodeMethod[] {
+  return (symtab?.program?.members ?? [])
+    .filter(member => member.kind === 'Meth' && member.adr !== undefined)
+    .map(member => {
+      const declared = outline?.find(symbol => symbol.kind === 'method' && symbol.name === member.name);
+      return { name: member.name, adr: member.adr!, at: declared?.selectionRange.start ?? null };
+    });
+}
 
 connection.onCompletion(
   (params: TextDocumentPositionParams): CompletionItem[] => {

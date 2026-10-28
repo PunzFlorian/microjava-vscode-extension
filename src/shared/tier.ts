@@ -1,6 +1,6 @@
 // Client/server vocabulary for which tier is answering; shared by both halves,
 // so no `vscode` or LSP imports. See docs/ARCHITECTURE.md "Two tiers & the hard rule".
-import { AnalyzeResult, ScanResult } from '../adapter/protocol';
+import { AnalyzeResult, GeneratedCode, ScanResult } from '../adapter/protocol';
 
 /** Server -> client: the tier changed. */
 export const TIER_NOTIFICATION = 'microjava/tier';
@@ -42,7 +42,29 @@ export type DerivationResponse =
     /** Why there is no tree, in words the view can show as is. */
     | { unavailable: string };
 
-/** Server -> client: an analysis of `uri` landed (or failed); the derivation tree re-asks. */
+/** Client -> server: the code the student's own compiler generated for one open document. */
+export const BYTECODE_REQUEST = 'microjava/bytecode';
+
+export interface BytecodeParams {
+    uri: string;
+}
+
+/** A method's code starts at `adr`; `at` is its name in the source (0-based), null while the source has moved on. */
+export interface BytecodeMethod {
+    name: string;
+    adr: number;
+    at: { line: number; character: number } | null;
+}
+
+export type BytecodeResponse =
+    /** The last analysis, which may be of an older version, like {@link DerivationResponse}. */
+    | { version: number; errorCount: number; code: GeneratedCode; methods: BytecodeMethod[] }
+    /** An analysis is coming; {@link ANALYSED_NOTIFICATION} says when. */
+    | { pending: true }
+    /** Why there is no code, in words the view can show as is. */
+    | { unavailable: string };
+
+/** Server -> client: an analysis of `uri` landed (or failed); the derivation tree and bytecode view re-ask. */
 export const ANALYSED_NOTIFICATION = 'microjava/analysed';
 
 export interface AnalysedNotification {

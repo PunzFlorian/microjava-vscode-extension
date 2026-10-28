@@ -127,8 +127,13 @@ suite('milestone capabilities', () => {
     assert.strictEqual(supports('code', 'resolution'), true);
   });
 
+  test('the bytecode view is gated at code: below it the generated code is the reference jar\'s', () => {
+    assert.strictEqual(requires('bytecode'), 'code');
+    assert.strictEqual(supports('tab', 'bytecode'), false);
+  });
+
   test('every feature is unavailable at every row below the one it needs', () => {
-    const features = ['tokens', 'diagnostics', 'derivationTree', 'resolution'] as const;
+    const features = ['tokens', 'diagnostics', 'derivationTree', 'resolution', 'bytecode'] as const;
     for (const feature of features) {
       const needed = MILESTONES.indexOf(requires(feature));
       MILESTONES.forEach((row, index) => {

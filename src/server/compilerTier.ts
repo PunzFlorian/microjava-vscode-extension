@@ -38,7 +38,7 @@ type ScanAnswer =
     /** Nothing to scan with; `why` is the status-bar detail, which already says it in the student's terms. */
     | { kind: 'unavailable'; why: string };
 
-type DerivationAnswer =
+type LastAnalysisAnswer =
     | { kind: 'fresh'; version: number; result: AnalyzeResult }
     | { kind: 'pending' }
     | { kind: 'unavailable'; why: string };
@@ -159,15 +159,23 @@ export class CompilerTier {
      * The last analysis, for the derivation tree. Like {@link analysisFor} never schedules one
      * (the diagnostics pull does) and is not version-checked: the view keeps the last tree.
      */
-    derivation(uri: string): DerivationAnswer {
+    derivation(uri: string): LastAnalysisAnswer {
+        return this.lastAnalysis(uri, 'derivationTree',
+            "The derivation tree shows your own Parser's calls, so it appears once your Parser parses.");
+    }
+
+    /** The last analysis, for the bytecode view; as {@link derivation}. */
+    bytecode(uri: string): LastAnalysisAnswer {
+        return this.lastAnalysis(uri, 'bytecode',
+            'The bytecode view shows the code your own Code class generates, so it appears at + Code.');
+    }
+
+    private lastAnalysis(uri: string, feature: 'derivationTree' | 'bytecode', belowRow: string): LastAnalysisAnswer {
         if (this.disposed || !this.compilerPath) {
             return { kind: 'unavailable', why: this.state.detail };
         }
-        if (this.milestone !== null && !supports(this.milestone, 'derivationTree')) {
-            return {
-                kind: 'unavailable',
-                why: `The derivation tree shows your own Parser's calls, so it appears once your Parser parses. Now: ${this.state.detail}`
-            };
+        if (this.milestone !== null && !supports(this.milestone, feature)) {
+            return { kind: 'unavailable', why: `${belowRow} Now: ${this.state.detail}` };
         }
         if (this.ruledOut) {
             return { kind: 'unavailable', why: this.ruledOut };

@@ -129,6 +129,8 @@ public final class Pipeline {
         result.put("trace", guarded(crashed,
                 () -> new Json.Raw(mj.traceJson(mj.trace(mj.recorder()))), new Json.Raw("[]")));
         result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
+        // Code generated before a crash is a fragment of nothing, so there is none to show.
+        result.put("code", crashed ? null : code(mj, parser));
         result.put("messageWarnings", new ArrayList<>(messages.warnings()));
         if (panicked) {
             result.put("panicked", true);
@@ -183,6 +185,36 @@ public final class Pipeline {
         timings.put("totalMs", millis(System.nanoTime() - startedAt));
         result.put("timings", timings);
         return result;
+    }
+
+    /**
+     * The generated code as the student's own {@code Decoder} lists it. Their {@code Code} and
+     * the Decoder can both throw on a broken buffer; that is a finding, reported as {@code error}.
+     */
+    private static Map<String, Object> code(Reflect mj, Object parser) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        try {
+            int[] counters = mj.codeCounters(parser);
+            String listing = mj.decode(parser);
+            json.put("pc", counters[0]);
+            json.put("mainpc", counters[1]);
+            List<Object> instructions = new ArrayList<>();
+            for (String line : listing.split("\n")) {
+                int colon = line.indexOf(": ");
+                if (colon < 0) {
+                    continue;
+                }
+                Map<String, Object> instruction = new LinkedHashMap<>();
+                instruction.put("adr", Integer.parseInt(line.substring(0, colon)));
+                instruction.put("text", line.substring(colon + 2));
+                instructions.add(instruction);
+            }
+            json.put("instructions", instructions);
+        } catch (Throwable t) {
+            json.clear();
+            json.put("error", t instanceof Reflect.CouplingException ? t.getMessage() : Reflect.rootCause(t));
+        }
+        return json;
     }
 
     /** What a step produced, or the fallback if it was allowed to fail and did. */
