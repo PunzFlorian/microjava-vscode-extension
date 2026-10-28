@@ -31,8 +31,9 @@ investigated.
    related issues per branch.
 2. **Plan first** for anything larger than a fix: protocol change, adapter,
    server, view, tests, docs.
-3. **Build and test** as you go (commands below). `npm test` is the quick
-   loop; run `test:java`, `test:jvm` and `test:integration` before pushing.
+3. **Build and test** as you go (commands below). `npm test` runs every unit
+   suite, the JVM ones included; run `test:java` and `test:integration` too
+   before pushing.
 4. **Check the new tests can fail**: break the code they cover and watch them
    go red. Back up the source file and restore it afterwards. Never
    `git checkout` a test file that holds uncommitted work.
@@ -49,8 +50,8 @@ investigated.
 **A protocol change** (any change to what `mj/*` sends) bumps
 `PROTOCOL_VERSION` in both `mjlsp/src/mjlsp/Main.java` and
 `src/adapter/protocol.ts`, adds a row to the version history in
-`PROTOCOL.md`, and needs `npm run build:java`. A stale jar is refused
-outright, which reads like a different bug if the rebuild is forgotten.
+`PROTOCOL.md`, and needs `npm run build:java`. Forget the rebuild and the
+stale jar is refused, which looks like a different bug.
 
 ## Releases
 
@@ -88,7 +89,8 @@ npm run antlr4ts          # regenerate src/grammar/generated/ from src/grammar/M
 
 `test:acceptance` installs the newest `microjava-support-*.vsix` in the
 repository root into an isolated profile (`~/.mj-accept-ext`, never your own
-VS Code) and drives it through four workspace layouts. Results land in
+VS Code) and drives it through four workspace layouts, five when the course
+handout is in place. Results land in
 `tools/acceptance/results/`.
 
 ## Things that bite

@@ -90,23 +90,26 @@ To update, install the newer `.vsix` the same way; it replaces the old one.
 
 ## Requirements
 
-A JDK 21 or newer on `PATH` (or set `microjava.javaPath` to the `java`
-executable; changing it restarts the language server), and either the course's skeleton project (which
-carries everything your compiler needs to run) or `MicroJava.jar` (the
-reference compiler and MicroJava VM, supplied by the course - neither is part
-of this repository). Without a compiler the extension still highlights,
-outlines and completes, and reports syntax errors - the status bar says so.
+- A JDK 21 or newer on `PATH`, or `microjava.javaPath` set to the `java`
+  executable (changing it restarts the language server).
+- A compiler: the course's skeleton project, which carries everything your
+  compiler needs to run, or `MicroJava.jar`, the reference compiler and
+  MicroJava VM. The course supplies both; neither is in this repository.
+
+Without a compiler the extension still highlights, outlines, completes and
+reports syntax errors, and the status bar says so.
 
 Which compiler answers is found in this order, first hit wins:
 
-1. `microjava.compilerPath` - `MicroJava.jar` itself, the folder it is in, or
-   your class output directory. A relative path resolves against the first
-   workspace folder.
+1. `microjava.compilerPath`: `MicroJava.jar` itself, the folder it is in, or
+   your class output directory. A relative path, or `${workspaceFolder}`,
+   resolves against the first workspace folder. If nothing is there, the
+   extension checks syntax only instead of falling back to another compiler.
 2. Your own build output: `target/classes` (Maven) or `out/production/*`
-   (IntelliJ) in the nearest project root above the open `.mj` file (a folder
-   with `pom.xml`, `target`, `build.gradle` or `.idea` - the course skeleton is
-   an IntelliJ project), then in the workspace folders, the one holding the
-   open file first.
+   (IntelliJ) in each project root above the open `.mj` file, nearest first,
+   then in the workspace folders, the one holding the open file first. A
+   project root is a folder with `pom.xml`, `target`, `build.gradle(.kts)` or
+   `.idea`; the course skeleton is an IntelliJ project.
 3. `MicroJava.jar` in a workspace folder, then next to the extension.
 
 Your own classes always win over the reference jar. The jars in your
@@ -119,8 +122,8 @@ java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Compiler Program.mj   # c
 java -cp <your classes>:lib/*.jar:MicroJava.jar ssw.mj.Run Program.obj       # run
 ```
 
-(`;` instead of `:` on Windows; each part is there only when it exists - with
-the reference jar alone the classpath is just `MicroJava.jar`.)
+(`;` instead of `:` on Windows. Each part is there only when it exists, so
+with the reference jar alone the classpath is just `MicroJava.jar`.)
 
 ## Usage
 
@@ -135,9 +138,9 @@ previous one if it is still going.
 
 ## Language notes
 
-MicroJava supports block comments (`/* … */`) only. `//` is *not* a comment and
-is reported as a syntax error — this matches the reference compiler, so neither
-the highlighting nor the comment-toggle command offers it.
+MicroJava has block comments (`/* … */`) only. `//` is *not* a comment: the
+reference compiler reports it as a syntax error, so neither the highlighting
+nor the comment-toggle command offers it.
 
 ## Known limitations
 
