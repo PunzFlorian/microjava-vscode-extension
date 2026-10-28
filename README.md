@@ -42,6 +42,12 @@ and a one-click compile-and-run for `.mj` files.
   came too soon after the previous one, and where a crashing parser threw.
   Click a node to select its source; move the caret and the innermost rule
   around it is selected. The view's title-bar button hides the terminals.
+- **Bytecode view** — once your code generator works (`+ Code`), the
+  *Show Bytecode* button in the editor title opens the code *your* compiler
+  generated for the file, beside it, grouped by method, as your handout's
+  `Decoder` lists it. Calls name the method they land in; Ctrl+click
+  (Cmd+click) a method name to go to its declaration; move the caret into a
+  method and the listing scrolls to it. It updates as you type.
 - **Highlighting from your symbol table** — with the same `Tab`, names are
   coloured by what your compiler declared them as: classes, methods, fields,
   parameters, constants, and globals apart from locals. Until then the
@@ -202,7 +208,8 @@ Press <kbd>F5</kbd> to launch an Extension Development Host.
 | `src/client/milestones.ts` | The milestone panel's rows |
 | `src/client/tokenView.ts`, `tokenTree.ts` | The token view: its rows, and the view that asks for them and follows the caret |
 | `src/client/derivationView.ts`, `derivationTree.ts` | The derivation tree: its nodes from the parser trace, and the view that asks for them and follows the caret |
-| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, the token view's `microjava/tokens`, the derivation tree's `microjava/derivation` |
+| `src/client/bytecodeView.ts`, `bytecodeDocument.ts` | The bytecode view: the listing grouped by method, and the document beside the source that links back and follows the caret |
+| `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, the token view's `microjava/tokens`, the derivation tree's `microjava/derivation`, the bytecode view's `microjava/bytecode` |
 | `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |
 | `src/server/diagnostics.ts` | The compiler's errors as LSP diagnostics, placed on the token they are about |
 | `src/server/crashDiagnostic.ts` | A crashing compiler as a diagnostic on the `.mj` line that provoked it |

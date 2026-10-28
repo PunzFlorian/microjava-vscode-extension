@@ -8,6 +8,8 @@ import { createMessageConnection, MessageConnection, StreamMessageReader, Stream
 import { joinEntries } from '../../../adapter/protocol';
 import {
   ANALYSED_NOTIFICATION,
+  BYTECODE_REQUEST,
+  BytecodeResponse,
   DERIVATION_REQUEST,
   DerivationResponse,
   TIER_NOTIFICATION,
@@ -21,6 +23,7 @@ import { ADAPTER_JAR, COMPILER_JAR, javaIsPresent } from '../support/jvm';
 const SCANNER_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'scanner');
 const PARSER_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'parser');
 const TAB_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'tab');
+const CODE_ROW = path.join(REPO_ROOT, 'mjlsp', 'milestones', 'code');
 
 function canRun(row: string): boolean {
   return fs.existsSync(ADAPTER_JAR) && fs.existsSync(COMPILER_JAR) && fs.existsSync(row) && javaIsPresent();
@@ -129,6 +132,56 @@ suite('the derivation request', () => {
     assert.strictEqual(response.version, 1);
     const rules = response.analysis.trace.filter(entry => entry.type === 'custom' && entry.operation === 'enter');
     assert.deepStrictEqual(rules.map(entry => entry.name.split('$')[0]).slice(0, 2), ['Program', 'MethodDecl']);
+  });
+});
+
+/** `microjava/bytecode` end to end at the `code` row: the student's code, methods joined to their names in the source. */
+suite('the bytecode request', () => {
+
+  let server: ChildProcess | undefined;
+  let connection: MessageConnection | undefined;
+
+  suiteSetup(function () {
+    if (!canRun(CODE_ROW)) {
+      this.skip();
+    }
+  });
+
+  teardown(() => {
+    connection?.dispose();
+    server?.kill();
+  });
+
+  test('each method\'s start address, its name in the source, and the decoded instructions', async function () {
+    this.timeout(30000);
+    ({ server, connection } = await startServer(joinEntries([CODE_ROW, COMPILER_JAR]), 'code'));
+    const analysed = new Promise<string>(resolve =>
+      connection!.onNotification(ANALYSED_NOTIFICATION, (notification: { uri: string }) => resolve(notification.uri)));
+    const uri = 'file:///w/P.mj';
+    const text = 'program P\n{\n  void foo () { }\n  void main () { foo(); }\n}';
+    await connection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'microjava', version: 1, text } });
+    await connection.sendRequest('textDocument/diagnostic', { textDocument: { uri } });
+    assert.strictEqual(await analysed, uri);
+
+    const response = await connection.sendRequest<BytecodeResponse>(BYTECODE_REQUEST, { uri });
+    assert.ok('code' in response && !('error' in response.code), `expected code, got ${JSON.stringify(response)}`);
+    assert.deepStrictEqual(response.methods.map(method => [method.name, method.at]), [
+      ['foo', { line: 2, character: 7 }],
+      ['main', { line: 3, character: 7 }]
+    ]);
+    const main = response.methods[1].adr;
+    assert.strictEqual(main, response.code.mainpc);
+    // main's first call is the static initialiser's; foo's comes after.
+    const calls = response.code.instructions.filter(instruction => instruction.adr > main && instruction.text.startsWith('call'));
+    assert.ok(calls.some(call => call.text.endsWith(`(=${response.methods[0].adr})`)), `main calls foo: ${JSON.stringify(calls)}`);
+
+    // Edited but not analysed yet: the code stays, the source positions do not.
+    await connection.sendNotification('textDocument/didChange', {
+      textDocument: { uri, version: 2 }, contentChanges: [{ text: `\n${text}` }]
+    });
+    const stale = await connection.sendRequest<BytecodeResponse>(BYTECODE_REQUEST, { uri });
+    assert.ok('code' in stale);
+    assert.deepStrictEqual(stale.methods.map(method => method.at), [null, null]);
   });
 });
 

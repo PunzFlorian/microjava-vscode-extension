@@ -6,7 +6,7 @@
 import * as path from 'path';
 
 /** Bumped whenever the wire format changes incompatibly; history in mjlsp/PROTOCOL.md. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Requests the adapter answers. */
 export const AdapterMethod = {
@@ -159,7 +159,7 @@ export interface SymbolInfo {
     level: number;
     /** Constants only. */
     value?: number;
-    /** Variables only. */
+    /** Variables: their address. Methods: the code address they start at. */
     adr?: number;
     /** Set on a method's first `parameterCount` members. */
     parameter?: boolean;
@@ -231,6 +231,8 @@ export interface AnalyzeResult {
     trace: TraceEntry[];
     /** Null when the parse crashed before the symbol table could be walked, or walking it threw. */
     symtab: Symtab | null;
+    /** The generated code; null after a crash or panic. A stale adapter omits it (protocol 6). */
+    code?: GeneratedCode | null;
     /** Ambiguities hit while classifying errors. Normally empty. */
     messageWarnings: string[];
     /** The compiler threw out of `parse()`; other fields hold the partial result. */
@@ -239,6 +241,17 @@ export interface AnalyzeResult {
     panicked?: true;
     timings: { parseMs: number; totalMs: number };
 }
+
+/** One instruction as the handout's `Decoder` lists it: `{adr: 8, text: "call -8 (=0)"}`. */
+export interface Instruction {
+    adr: number;
+    text: string;
+}
+
+/** `Code.pc`/`mainpc` and the decoded buffer, or why the student's `Code`/`Decoder` could not give them. */
+export type GeneratedCode =
+    | { pc: number; mainpc: number; instructions: Instruction[] }
+    | { error: string };
 
 /** `mj/scan`: the scanner alone, for the token view - it works below the `parser` row. */
 export interface ScanResult {

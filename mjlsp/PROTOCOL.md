@@ -268,10 +268,21 @@ advisory — see the threading section.
     "program": { "name": "Test", "kind": "Prog", "type": null, "level": 0,
                  "members": [ /* SymbolInfo */ ] }
   },
+  "code": { "pc": 22, "mainpc": 5,
+            "instructions": [ { "adr": 0, "text": "enter 0, 0" }, { "adr": 8, "text": "call -8 (=0)" } ] },
   "messageWarnings": [],
   "timings": { "parseMs": 3.1, "totalMs": 5.4 }
 }
 ```
+
+`code` is the generated code: `Code.pc`, `Code.mainpc`, and the student's own
+`ssw.mj.codegen.Decoder` listing of the buffer, one `{adr, text}` per line it
+printed (its text verbatim, `--error--` included). When their `Code` or the
+Decoder throws, it is `{ "error": "<root cause>" }` instead, a finding about
+their code generator. It is null after a crash or panic, where the buffer is a
+fragment. Below the `code` row it is the reference jar's code or the stub's
+empty buffer; the client gates on the row, the adapter does not know it. A
+`Meth` in `symtab` carries `adr`, the address its code starts at.
 
 `members` holds a program's globals, a class's fields and a method's parameters
 then locals. A singleton is a `Var` whose type has no name (`"type": "class"`),
@@ -611,6 +622,7 @@ stale jar would say the same thing on every restart.
 
 | Version | Change | Why a stale adapter is refused |
 |---|---|---|
+| **6** | `mj/analyze`: `code`, the decoded code buffer; `Meth` symbols carry `adr`. `ssw.mj.codegen.Decoder` joins the probed infrastructure. | It omits `code`, and the bytecode view would read that as a compiler that generated nothing. |
 | **5** | `mj/scan`, the scanner alone. | It answers `mj/scan` with method-not-found, and the token view would read that as a broken compiler. |
 | **4** | `mj/analyze`: a parser throwing `Errors.PanicMode` is answered with `panicked: true` instead of `crash`. A deep `mj/probe` answers `behaviour`. | It would report every syntax error of a student without error recovery as a crash, and leave every student on the course handout at the `code` row. |
 | **3** | `mj/analyze`: a parser that throws is answered, with `crash`, instead of rejected with `-32803`; `symtab` became nullable. | Not misread, but it would degrade silently in exactly the case the change targets: a student debugging a crashing compiler. |

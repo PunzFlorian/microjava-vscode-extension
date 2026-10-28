@@ -18,10 +18,13 @@ import { milestoneLabel } from "../adapter/capabilities";
 import { MilestoneNode, milestoneView } from "./milestones";
 import { TokenTree } from "./tokenTree";
 import { DerivationTree } from "./derivationTree";
+import { BytecodeDocuments } from "./bytecodeDocument";
 import {
   AdapterInitOptions,
   ANALYSED_NOTIFICATION,
   AnalysedNotification,
+  BYTECODE_REQUEST,
+  BytecodeResponse,
   COMPILER_CHANGED_NOTIFICATION,
   COMPILER_PATH_NOTIFICATION,
   CompilerPathNotification,
@@ -39,6 +42,7 @@ let outputChannel: vscode.OutputChannel;
 let tierStatus: vscode.StatusBarItem;
 let tokenTree: TokenTree | undefined;
 let derivationTree: DerivationTree | undefined;
+let bytecodeDocuments: BytecodeDocuments | undefined;
 
 /** The milestone panel; re-rendered from every tier notification. */
 class MilestoneTree implements vscode.TreeDataProvider<MilestoneNode> {
@@ -237,6 +241,7 @@ function showTier(state: TierState): void {
   // The row decides whether there are tokens or a tree at all, so a new one may change the answer.
   tokenTree?.refresh();
   derivationTree?.refresh();
+  bytecodeDocuments?.refresh();
   const row = state.milestone ? milestoneLabel(state.milestone) : null;
   if (state.tier === 'compiler') {
     // Spinner makes a reload visible even when it changes nothing.
@@ -354,10 +359,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   tokenTree = new TokenTree((uri) => client.sendRequest<TokensResponse>(TOKENS_REQUEST, { uri }));
   context.subscriptions.push(tokenTree);
   derivationTree = new DerivationTree((uri) => client.sendRequest<DerivationResponse>(DERIVATION_REQUEST, { uri }));
+  bytecodeDocuments = new BytecodeDocuments((uri) => client.sendRequest<BytecodeResponse>(BYTECODE_REQUEST, { uri }));
   context.subscriptions.push(
     derivationTree,
-    client.onNotification(ANALYSED_NOTIFICATION, (notification: AnalysedNotification) =>
-      derivationTree?.analysed(notification.uri))
+    bytecodeDocuments,
+    client.onNotification(ANALYSED_NOTIFICATION, (notification: AnalysedNotification) => {
+      derivationTree?.analysed(notification.uri);
+      bytecodeDocuments?.analysed(notification.uri);
+    })
   );
 
   // Re-resolve and tell the server (which re-probes and re-pulls diagnostics).

@@ -31,6 +31,7 @@ final class Reflect {
     private static final String OBJ = "ssw.mj.symtab.Obj";
     private static final String STRUCT = "ssw.mj.symtab.Struct";
     private static final String SCOPE = "ssw.mj.symtab.Scope";
+    private static final String DECODER = "ssw.mj.codegen.Decoder";
 
     /** The recorder field the tracing loader injects into the parser. */
     private static final String RECORDER_FIELD = "__recorder__";
@@ -307,6 +308,20 @@ final class Reflect {
                 (Integer) get(field(codeClass, "pc"), code),
                 (Integer) get(field(codeClass, "mainpc"), code),
         };
+    }
+
+    /**
+     * The handout's {@code Decoder} listing of the generated code, one "adr: instruction" per
+     * line. Resolved per call like {@link #codeCounters}: a missing Decoder fails only `code`.
+     */
+    String decode(Object parser) {
+        Object code = get(field(parser.getClass(), "code"), parser);
+        if (code == null) {
+            throw new CouplingException("the parser's code field is null after parsing", null);
+        }
+        Class<?> decoderClass = load(DECODER);
+        Object decoder = construct(constructor(decoderClass));
+        return (String) invoke(method(decoderClass, "decode", code.getClass()), decoder, code);
     }
 
     Object nextToken(Object scanner) {

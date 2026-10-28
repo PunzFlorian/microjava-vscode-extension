@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "MicroJava Bytecode",
+  "scopeName": "source.microjava-bytecode",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.microjava-bytecode",
+      "match": "^//.*$"
+    },
+    {
+      "comment": "A method header: its name at the start of a line.",
+      "match": "^(\\S+)(.*)$",
+      "captures": {
+        "1": { "name": "entity.name.function.microjava-bytecode" },
+        "2": { "name": "comment.line.microjava-bytecode" }
+      }
+    },
+    {
+      "comment": "An instruction: `  8: call -8 (=0)   → main`.",
+      "match": "^\\s+(\\d+)(:)\\s+([a-z_0-9]+)([^→]*)(→\\s*(\\S+))?",
+      "captures": {
+        "1": { "name": "constant.numeric.address.microjava-bytecode" },
+        "2": { "name": "punctuation.separator.microjava-bytecode" },
+        "3": { "name": "keyword.other.opcode.microjava-bytecode" },
+        "4": {
+          "patterns": [
+            { "name": "constant.numeric.microjava-bytecode", "match": "-?\\d+" }
+          ]
+        },
+        "5": { "name": "comment.line.microjava-bytecode" },
+        "6": { "name": "entity.name.function.microjava-bytecode" }
+      }
+    }
+  ]
+}
