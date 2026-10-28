@@ -21,7 +21,7 @@ public final class Main {
 
     static final String VERSION = "0.1.0";
     /** Bumped whenever the wire format changes incompatibly. See PROTOCOL.md. */
-    static final int PROTOCOL_VERSION = 5;
+    static final int PROTOCOL_VERSION = 6;
 
     /** `mj/scan`'s default: a token view, not a file dump; see the 200,000-token backstop in Tokens. */
     private static final long SCAN_LIMIT = 10_000;

@@ -38,6 +38,7 @@ public final class Probe {
             "ssw/mj/symtab/Obj.class",
             "ssw/mj/symtab/Scope.class",
             "ssw/mj/symtab/Struct.class",
+            "ssw/mj/codegen/Decoder.class",
     };
 
     /**

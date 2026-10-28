@@ -36,6 +36,15 @@
           ".mj"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "microjava-bytecode",
+        "aliases": [
+          "MicroJava Bytecode"
+        ],
+        "extensions": [
+          ".mjbc"
+        ]
       }
     ],
     "grammars": [
@@ -43,6 +52,11 @@
         "language": "microjava",
         "scopeName": "source.microjava",
         "path": "./syntaxes/microjava.tmLanguage.json"
+      },
+      {
+        "language": "microjava-bytecode",
+        "scopeName": "source.microjava-bytecode",
+        "path": "./syntaxes/microjava-bytecode.tmLanguage.json"
       }
     ],
     "configurationDefaults": {
@@ -67,6 +81,11 @@
         "command": "microjava.toggleDerivationTerminals",
         "title": "MicroJava: Show or Hide Terminals in the Derivation Tree",
         "icon": "$(symbol-constant)"
+      },
+      {
+        "command": "microjava.showBytecode",
+        "title": "MicroJava: Show Bytecode",
+        "icon": "$(file-binary)"
       }
     ],
     "viewsContainers": {
@@ -119,6 +138,19 @@
           "command": "microjava.toggleDerivationTerminals",
           "when": "view == microjava.derivation",
           "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "microjava.showBytecode",
+          "when": "resourceLangId == microjava && microjava.active",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "microjava.showBytecode",
+          "when": "editorLangId == microjava"
         }
       ],
       "editor/context": [

@@ -85,6 +85,7 @@ final class Symtab {
                 }
                 break;
             case "Meth":
+                json.put("adr", reflect.objAdr(obj));
                 json.put("parameterCount", reflect.objNPars(obj));
                 json.put("members", methodMembers(obj));
                 break;

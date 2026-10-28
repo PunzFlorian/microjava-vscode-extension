@@ -161,6 +161,14 @@ public final class CompilerSelfTest {
                 eq(true, members != null && !members.isEmpty(), name + " has global declarations");
                 eq(false, mentions(members, "<clinit>"),
                         name + " leaves the synthetic <clinit> out");
+                Map<?, ?> main = find(members, "main");
+                Map<?, ?> code = (Map<?, ?>) result.get("code");
+                eq(true, main != null && code != null && main.get("adr").equals(code.get("mainpc")),
+                        name + "'s main starts where the code says main starts");
+                List<?> instructions = code == null ? null : (List<?>) code.get("instructions");
+                eq(true, instructions != null && !instructions.isEmpty()
+                        && "enter".equals(String.valueOf(((Map<?, ?>) instructions.get(0)).get("text")).split(" ")[0]),
+                        name + " is listed by the Decoder, starting with an enter");
             }
         }
     }
