@@ -521,6 +521,17 @@ if (PHASE === 'main') suite('D-H - fixtures + reference jar (installed build)', 
       ev.version = answer.version; ev.entries = answer.analysis.trace.length; ev.firstRules = rules.slice(0, 5);
       assert.strictEqual(rules[0], 'Program', 'the tree does not start at Program');
     }));
+
+    test('I2 the bytecode listing opens beside the source at + Code', () => step('I2', async ev => {
+      await useCompiler(path.join(ROWS, 'code'));
+      await open(M('Valid.mj'));
+      await waitFor('compiler tier at + Code', () => tierStates().slice(-1).find(x => x.milestone === 'code' && !x.reloading), 40000);
+      await vscode.commands.executeCommand('microjava.showBytecode');
+      const listing = await waitFor('a bytecode listing with main', () => vscode.window.visibleTextEditors
+        .map(e => e.document).find(d => d.uri.scheme === 'microjava-bytecode' && /^main$/m.test(d.getText())), 40000);
+      ev.lines = listing.lineCount; ev.head = listing.getText().split('\n').slice(0, 2);
+      assert.match(listing.getText(), /^ {2}\d+: print$/m, 'no print instruction in main');
+    }));
   });
 });
 

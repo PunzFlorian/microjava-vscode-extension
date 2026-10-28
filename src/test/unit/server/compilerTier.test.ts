@@ -1205,6 +1205,37 @@ suite('compiler tier, the derivation tree', () => {
   });
 });
 
+suite('compiler tier, the bytecode view', () => {
+
+  test('at the Parser row the derivation tree is there and the bytecode says why it is not', async () => {
+    const test = harness({
+      probe: () => Promise.resolve({
+        ...probeResult(),
+        behaviour: { scanner: true, parser: true, recovery: true, tab: false, code: false, details: {} }
+      })
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.derivation(document().uri).kind, 'pending');
+    const answer = test.tier.bytecode(document().uri);
+    assert.match(answer.kind === 'unavailable' ? answer.why : '', /at \+ Code/);
+  });
+
+  test('at the Code row it answers from the last analysis, as the derivation tree does', async () => {
+    const test = harness();
+    test.tier.setCompiler('/a.jar');
+    await test.settle();
+
+    assert.strictEqual(test.tier.bytecode(document().uri).kind, 'pending');
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    const fresh = test.tier.bytecode(document().uri);
+    assert.strictEqual(fresh.kind === 'fresh' ? fresh.version : null, 1);
+  });
+});
+
 suite('compiler tier, the analysis completion scopes from', () => {
 
   test('a crash or a panic does not replace the last whole symbol table, and a new compiler drops it', async () => {

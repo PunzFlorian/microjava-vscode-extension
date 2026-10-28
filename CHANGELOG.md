@@ -5,6 +5,16 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Bytecode view.** From the `+ Code` row, *MicroJava: Show Bytecode* (an
+  editor title button) opens the code the student's own compiler generated
+  for the file beside it, listed by their handout `Decoder` and grouped by
+  method. Calls name their target, method names link to their declaration,
+  and the caret in the source scrolls the listing to its method. Compile
+  errors are flagged as making the code incomplete. Needs the rebuilt adapter
+  (protocol 6).
+
 ## [0.6.0] — 2026-10-27
 
 A derivation tree shows the calls the student's own parser made for the open

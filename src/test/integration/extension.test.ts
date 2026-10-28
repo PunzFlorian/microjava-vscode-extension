@@ -250,6 +250,25 @@ suite('MicroJava extension', () => {
     assert.ok(inserted(find('Math')).includes('('), 'a method should still insert a call');
   });
 
+  test('the bytecode opens beside the source, and main links back to its declaration', async function () {
+    if (!jarIsPresent()) {
+      return this.skip();
+    }
+    const source = await openFixture('Valid.mj');
+    await vscode.commands.executeCommand('microjava.showBytecode');
+    const listing = await waitFor('the bytecode listing', () => {
+      const shown = vscode.window.visibleTextEditors.find(editor => editor.document.uri.scheme === 'microjava-bytecode');
+      return shown && /^main$/m.test(shown.document.getText()) ? shown.document : undefined;
+    }, 20000);
+    assert.strictEqual(listing.languageId, 'microjava-bytecode');
+    assert.match(listing.getText(), /^ {2}\d+: print$/m);
+
+    const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>('vscode.executeLinkProvider', listing.uri);
+    const main = links.find(link => listing.getText(link.range) === 'main');
+    // `void main()` is on line 6 of Valid.mj, its name at column 8.
+    assert.strictEqual(main?.target?.toString(), source.uri.with({ fragment: 'L6,8' }).toString());
+  });
+
   test('the compiler tier reports a semantic error the grammar cannot see', async function () {
     if (!jarIsPresent()) {
       return this.skip();

@@ -79,7 +79,7 @@ sequenceDiagram
 | `src/client/` | Extension host: activation, compiler resolution, watchers, status bar, Run command and CodeLens |
 | `src/server/` | Language server: tier policy (`compilerTier.ts`), diagnostics, crash diagnostic, resolution (goto/refs/hover/rename), outline and completion |
 | `src/adapter/` | Node side of `mjlsp`: wire types (`protocol.ts`), one process (`connection.ts`), supervision (`supervisor.ts`), milestone model (`capabilities.ts`), trace tree, symtab join, use resolution |
-| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens` and `microjava/derivation` requests and `TierState` that client and server agree on |
+| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens`, `microjava/derivation` and `microjava/bytecode` requests and `TierState` that client and server agree on |
 | `src/grammar/` | `MicroJava.g4` and the generated ANTLR parser (ANTLR tier) |
 | `src/tools/` | Developer scripts (`recordGoldens.ts`) |
 | `mjlsp/src/` | The Java adapter: `Main`, `Rpc`, `Json`, `Worker`; `compiler/` holds everything that touches the compiler reflectively |
@@ -217,6 +217,45 @@ with `buildTraceTree`:
 The client (`src/client/derivationTree.ts`) asks while the view is visible: on
 editor switch, on `microjava/analysed` for the active file, and on every tier
 notification. A `pending` answer keeps the tree already shown for that file.
+
+## Bytecode view
+
+The `code` row's feature: the code the student's own `Code` generated for the
+open buffer, listed by their handout `ssw.mj.codegen.Decoder` and shown as a
+read-only document beside the source (`microjava.showBytecode`, an editor
+title button). The Decoder is in every student build, so no reference jar is
+needed.
+
+`mj/analyze` carries `code` (protocol 6): `Code.pc`, `Code.mainpc` and the
+Decoder's `adr: instruction` lines, split into pairs; `{error}` when the
+student's `Code` or the Decoder throws; null after a crash or panic. Methods
+carry `adr` in the symtab, their start address.
+
+The server answers `microjava/bytecode` from `CompilerTier.bytecode`, the same
+last-analysis lookup as the derivation tree but gated at `code` (gate
+`bytecode` in `capabilities.ts`: below it the reference jar's `Code`
+generates). It joins each `Meth` to its ANTLR declaration by name (MicroJava
+has no overloading), and only when the analysis is of the current version: an
+older version's lines can point at another method.
+
+The model (`src/client/bytecodeView.ts`, no `vscode` import) groups the
+instructions by method start, in code order, with whatever precedes the first
+method as the synthetic `<clinit>` (the symtab filters it out). A `call` names
+the method it lands in. Methods that share an address each get a header, so
+an `adr` never set shows as empty methods rather than vanishing. Compile
+errors add a "probably incomplete" line.
+
+`src/client/bytecodeDocument.ts` serves the `microjava-bytecode:` documents
+(language `microjava-bytecode`, a small TextMate grammar), re-asks on
+`microjava/analysed` for their source and on every tier notification, and keeps
+the last listing over a `pending` answer. Method names are document links to
+the declaration (`#L<line>,<col>`); the source caret scrolls a visible listing
+to its method, once per method entered.
+
+**The mapping is per method, not per statement.** `Code` keeps no line table,
+and the trace comes from the course's `Recorder`, which never sees `code.pc`.
+Per-statement mapping would mean patching course classes in javassist's pool,
+the area of the stale-parser bug (see "Rebuild/recycle flow").
 
 ## Scoped completion
 
