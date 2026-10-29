@@ -80,6 +80,17 @@ suite('MicroJava extension', () => {
     );
   });
 
+  test('the derivation tree opens as a graph beside the source', async () => {
+    const document = await openFixture('Valid.mj');
+    await vscode.commands.executeCommand('microjava.showDerivationGraph');
+    const tab = await waitFor('the graph panel', () => vscode.window.tabGroups.all.flatMap((group) => group.tabs)
+      .find((candidate) => candidate.input instanceof vscode.TabInputWebview
+        && candidate.input.viewType.endsWith('microjava.derivationGraph')));
+    // Beside, and without taking the focus from the source.
+    assert.strictEqual(vscode.window.activeTextEditor?.document, document);
+    assert.notStrictEqual(tab.group.viewColumn, vscode.window.activeTextEditor?.viewColumn);
+  });
+
   test('the language server reports a syntax error, and says which tier found it', async function () {
     // Proves the server process came up (without its antlr4ts runtime it crashes on load).
     // Either tier may answer, so the source is asserted per case.

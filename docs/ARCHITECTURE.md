@@ -221,6 +221,24 @@ The client (`src/client/derivationTree.ts`) asks while the view is visible: on
 editor switch, on `microjava/analysed` for the active file, and on every tier
 notification. A `pending` answer keeps the tree already shown for that file.
 
+The graph (*Show Derivation Tree as Graph*) draws the same nodes in a webview
+panel beside the source. `derivationTree.ts` stays the only one asking: it asks
+while the view **or** the panel is visible, and both show its one `derivation`,
+so the terminals toggle covers both. The layout and the SVG are built in the
+extension (`src/client/derivationGraph.ts`, no `vscode` import): a parent
+centred over its children, a subtree moved right as a whole when it would
+overlap what is placed at any of its depths. Box widths come from label length,
+which works because the page's font is 12px monospace. Status nodes (flag
+`status` in the model) become lines above the drawing.
+
+The page itself only shows what it is sent and posts clicks back: `select`
+(the host selects the span in the source editor's column), `toggle` (the host
+flips the node's open state and redraws) and `ready` (a hidden webview is
+discarded and reloads when shown again, so the host redraws then). Open states
+the student set are kept by node id per file; the caret's rule is highlighted
+and the path to it opened. Labels are escaped before they reach the page, and
+its CSP lets only the nonce'd script run.
+
 ## Bytecode view
 
 The `code` row's feature: the code the student's own `Code` generated for the
