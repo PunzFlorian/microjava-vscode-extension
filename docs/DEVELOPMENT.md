@@ -118,7 +118,7 @@ handout is in place. Results land in
 | `src/client/codeLens.ts` | The Run CodeLens |
 | `src/client/milestones.ts` | The milestone panel's rows |
 | `src/client/tokenView.ts`, `tokenTree.ts` | The token view: its rows, and the view that asks for them and follows the caret |
-| `src/client/derivationView.ts`, `derivationTree.ts` | The derivation tree: its nodes from the parser trace, and the view that asks for them and follows the caret |
+| `src/client/derivationView.ts`, `derivationTree.ts`, `derivationGraph.ts` | The derivation tree: its nodes from the parser trace, the view that asks for them and follows the caret, and the same tree drawn as a graph |
 | `src/client/bytecodeView.ts`, `bytecodeDocument.ts` | The bytecode view: the listing grouped by method, and the document beside the source that links back and follows the caret |
 | `src/server/server.ts` | Language server: diagnostics, completion, outline, definition, references, hover, rename, semantic tokens, and the requests behind the three views |
 | `src/server/compilerTier.ts` | Which tier answers, the debounce in front of the compiler, reloads on rebuild |

@@ -1,13 +1,18 @@
 // The derivation tree: asks the server for the active file's parser calls while the view is
 // visible and whenever an analysis lands, selects a node's source on click, and selects the
-// rule under the caret. See docs/ARCHITECTURE.md "Derivation tree".
+// rule under the caret. The same tree can also be drawn as a graph in a panel beside the source
+// (derivationGraph.ts). See docs/ARCHITECTURE.md "Derivation tree".
+import { randomBytes } from 'crypto';
+import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { DerivationResponse } from '../shared/tier';
+import { derivationGraph, findNode, graphPage } from './derivationGraph';
 import { Derivation, DerivationNode, derivationView } from './derivationView';
 
 const REVEAL_COMMAND = 'microjava.revealDerivation';
 const TOGGLE_COMMAND = 'microjava.toggleDerivationTerminals';
+const GRAPH_COMMAND = 'microjava.showDerivationGraph';
 
 export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, vscode.Disposable {
     private derivation: Derivation = derivationView({ pending: true });
@@ -21,6 +26,11 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChangeTreeData = this.changed.event;
     private readonly view: vscode.TreeView<DerivationNode>;
+    private graph: vscode.WebviewPanel | undefined;
+    /** Nodes the student opened or closed in the graph, by id; the rest follow the model's `expanded`. */
+    private readonly opened = new Map<string, boolean>();
+    /** The graph's highlighted rule: the one under the caret. */
+    private selected: string | undefined;
     private readonly disposables: vscode.Disposable[];
 
     constructor(private readonly request: (uri: string) => Promise<DerivationResponse>) {
@@ -37,7 +47,8 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
                 if (this.response) {
                     this.show(this.shownUri, this.response);
                 }
-            })
+            }),
+            vscode.commands.registerCommand(GRAPH_COMMAND, () => this.showGraph())
         ];
     }
 
@@ -48,9 +59,9 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
         }
     }
 
-    /** Re-asks for the active file's tree; a no-op while the view is hidden. */
+    /** Re-asks for the active file's tree; a no-op while both the view and the graph are hidden. */
     refresh(): void {
-        if (!this.view.visible) {
+        if (!this.view.visible && !this.graph?.visible) {
             return;
         }
         const editor = vscode.window.activeTextEditor;
@@ -109,31 +120,95 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
     }
 
     dispose(): void {
+        this.graph?.dispose();
         this.disposables.forEach((disposable) => disposable.dispose());
     }
 
     private show(uri: string | undefined, response: DerivationResponse): void {
+        if (uri !== this.shownUri) {
+            this.opened.clear();
+            this.selected = undefined;
+        }
         this.shownUri = uri;
         this.response = response;
         this.derivation = derivationView(response, this.showTerminals);
         this.changed.fire();
+        this.draw();
     }
 
     /** Selects the innermost rule under the caret. Off by the edits since the last analysis until the next one lands. */
     private follow(editor: vscode.TextEditor): void {
-        if (!this.view.visible || editor.document.uri.toString() !== this.shownUri) {
+        if (editor.document.uri.toString() !== this.shownUri) {
             return;
         }
         const caret = editor.selection.active;
         const node = this.derivation.ruleAt(caret.line + 1, caret.character + 1);
-        if (node && this.view.selection[0] !== node) {
+        if (!node) {
+            return;
+        }
+        if (this.view.visible && this.view.selection[0] !== node) {
             this.view.reveal(node, { select: true, focus: false })
                 .then(undefined, () => { /* the tree re-rendered in between; the next caret move retries */ });
         }
+        if (this.graph?.visible && this.selected !== node.id) {
+            this.selected = node.id;
+            for (let up = node.parent; up; up = up.parent) {
+                this.opened.set(up.id, true);
+            }
+            this.draw(true);
+        }
+    }
+
+    private showGraph(): void {
+        if (this.graph) {
+            this.graph.reveal(undefined, true);
+            return;
+        }
+        const panel = vscode.window.createWebviewPanel('microjava.derivationGraph', 'Derivation Tree',
+            { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
+        panel.webview.html = graphPage(randomBytes(16).toString('base64'));
+        // A hidden webview is thrown away and reloads when shown again; it says `ready` each time.
+        panel.webview.onDidReceiveMessage((message: { ready?: true; toggle?: string; select?: string }) => {
+            if (message.ready) {
+                this.draw(true);
+            } else if (message.toggle) {
+                const node = findNode(this.derivation.nodes, message.toggle);
+                if (node) {
+                    this.opened.set(node.id, !this.isOpen(node));
+                    this.draw();
+                }
+            } else if (message.select) {
+                const at = findNode(this.derivation.nodes, message.select)?.at;
+                if (at && this.shownUri) {
+                    const source = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === this.shownUri);
+                    void revealSpan(this.shownUri, at, source?.viewColumn ?? vscode.ViewColumn.One);
+                }
+            }
+        });
+        panel.onDidChangeViewState(() => this.refresh());
+        panel.onDidDispose(() => { this.graph = undefined; });
+        this.graph = panel;
+        this.refresh();
+    }
+
+    private isOpen(node: DerivationNode): boolean {
+        return this.opened.get(node.id) ?? node.expanded === true;
+    }
+
+    /** Sends the graph its new drawing; `reveal` scrolls the highlighted rule into sight. */
+    private draw(reveal = false): void {
+        if (!this.graph) {
+            return;
+        }
+        this.graph.title = this.shownUri ? `Derivation: ${path.basename(vscode.Uri.parse(this.shownUri).path)}` : 'Derivation Tree';
+        void this.graph.webview.postMessage({
+            ...derivationGraph(this.derivation.nodes, (node) => this.isOpen(node), this.selected),
+            reveal
+        });
     }
 }
 
-async function revealSpan(uri: string, at: NonNullable<DerivationNode['at']>): Promise<void> {
+async function revealSpan(uri: string, at: NonNullable<DerivationNode['at']>, viewColumn?: vscode.ViewColumn): Promise<void> {
     const range = new vscode.Range(at.startLine - 1, at.startCol - 1, at.endLine - 1, at.endCol - 1);
-    await vscode.window.showTextDocument(vscode.Uri.parse(uri), { selection: range });
+    await vscode.window.showTextDocument(vscode.Uri.parse(uri), { selection: range, viewColumn });
 }

@@ -15,6 +15,12 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   the listing to that method. When the compiler reported errors, the listing
   says the code is probably incomplete. Needs the rebuilt adapter
   (protocol 6).
+- **Derivation tree as a graph.** *MicroJava: Show Derivation Tree as Graph*
+  (a button in the Derivation Tree view's title) draws the tree top-down in a
+  panel beside the source, like the course's `Visualizer`. Errors are red, the
+  ones the compiler did not print dimmed; `+`/`−` opens and closes a rule,
+  clicking a node selects its source, and the rule under the caret is
+  highlighted. It follows the view's terminals toggle.
 
 ## [0.6.0] — 2026-10-27
 

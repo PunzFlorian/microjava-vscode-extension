@@ -83,6 +83,11 @@
         "icon": "$(symbol-constant)"
       },
       {
+        "command": "microjava.showDerivationGraph",
+        "title": "MicroJava: Show Derivation Tree as Graph",
+        "icon": "$(type-hierarchy)"
+      },
+      {
         "command": "microjava.showBytecode",
         "title": "MicroJava: Show Bytecode",
         "icon": "$(file-binary)"
@@ -135,6 +140,11 @@
     "menus": {
       "view/title": [
         {
+          "command": "microjava.showDerivationGraph",
+          "when": "view == microjava.derivation",
+          "group": "navigation"
+        },
+        {
           "command": "microjava.toggleDerivationTerminals",
           "when": "view == microjava.derivation",
           "group": "navigation"
@@ -148,6 +158,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "microjava.showDerivationGraph",
+          "when": "editorLangId == microjava"
+        },
         {
           "command": "microjava.showBytecode",
           "when": "editorLangId == microjava"
