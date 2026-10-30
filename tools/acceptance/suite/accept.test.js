@@ -532,6 +532,20 @@ if (PHASE === 'main') suite('D-H - fixtures + reference jar (installed build)', 
       ev.lines = listing.lineCount; ev.head = listing.getText().split('\n').slice(0, 2);
       assert.match(listing.getText(), /^ {2}\d+: print$/m, 'no print instruction in main');
     }));
+
+    test('I3 the graph asks for the tree on its own, with the view hidden', () => step('I3', async ev => {
+      const doc = await open(M('Valid.mj'));
+      await vscode.commands.executeCommand('workbench.action.closeSidebar');
+      const since = derivationAnswers().length;
+      await vscode.commands.executeCommand('microjava.showDerivationGraph');
+      const answer = await waitFor('a derivation asked for by the graph',
+        () => derivationAnswers().slice(since).find(a => a.analysis && a.analysis.trace.length), 40000);
+      const tab = vscode.window.tabGroups.all.flatMap(g => g.tabs)
+        .find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('microjava.derivationGraph'));
+      ev.version = answer.version; ev.panelColumn = tab && tab.group.viewColumn;
+      assert.ok(tab, 'no graph panel');
+      assert.strictEqual(vscode.window.activeTextEditor && vscode.window.activeTextEditor.document, doc, 'the graph took the focus');
+    }));
   });
 });
 

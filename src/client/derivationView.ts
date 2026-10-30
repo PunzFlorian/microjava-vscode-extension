@@ -22,6 +22,8 @@ export interface DerivationNode {
     parent?: DerivationNode;
     /** Open from the start: the roots, and the way down to every error and to where a crash happened. */
     expanded?: true;
+    /** A line about the whole file (error count, crash, why there is no tree), not a parser call. */
+    status?: true;
 }
 
 export interface Derivation {
@@ -34,10 +36,10 @@ type Analysis = Extract<DerivationResponse, { analysis: unknown }>['analysis'];
 
 export function derivationView(response: DerivationResponse, showTerminals = true): Derivation {
     if ('unavailable' in response) {
-        return flat({ id: 'message', label: response.unavailable, tooltip: response.unavailable, icon: 'info', children: [] });
+        return flat({ id: 'message', label: response.unavailable, tooltip: response.unavailable, icon: 'info', children: [], status: true });
     }
     if ('pending' in response) {
-        return flat({ id: 'message', label: 'Waiting for your compiler to analyse this file…', icon: 'sync~spin', children: [] });
+        return flat({ id: 'message', label: 'Waiting for your compiler to analyse this file…', icon: 'sync~spin', children: [], status: true });
     }
     return build(response.analysis, showTerminals);
 }
@@ -168,7 +170,8 @@ function statusNodes(analysis: Analysis, suppressed: number): DerivationNode[] {
         tooltip: 'What your Parser called for this file. Errors marked "not printed" came too soon after' +
             ' the one before (errDist); your compiler raised them but kept them off its output.',
         icon: count === 0 ? 'pass' : 'warning',
-        children: []
+        children: [],
+        status: true
     }];
     if (analysis.crash) {
         const frame = analysis.crash.frames[0];
@@ -180,7 +183,8 @@ function statusNodes(analysis: Analysis, suppressed: number): DerivationNode[] {
                 (frame ? `\n  at ${frame.className}.${frame.methodName}(${frame.fileName ?? '?'}:${frame.line ?? '?'})` : '') +
                 '\nThe tree below is what was recorded before; the rules marked "never returned" are where it threw.',
             icon: 'error',
-            children: []
+            children: [],
+            status: true
         });
     } else if (analysis.panicked) {
         nodes.push({
@@ -188,7 +192,8 @@ function statusNodes(analysis: Analysis, suppressed: number): DerivationNode[] {
             label: 'Your parser stopped at the first error',
             tooltip: 'It is still in panic mode, so the tree ends at the first error.',
             icon: 'info',
-            children: []
+            children: [],
+            status: true
         });
     }
     return nodes;
