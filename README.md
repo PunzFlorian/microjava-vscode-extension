@@ -44,7 +44,9 @@ the caret, and clicking an entry selects its source.
 - **Derivation tree**: the rule methods your parser called, with the source
   each covered, the tokens it checked, its errors and recoveries. It also shows
   the errors your compiler suppressed because they came too close to the
-  previous one, and where a crashing parser threw.
+  previous one, and where a crashing parser threw. The button in its title bar
+  draws the same tree as a graph beside the source, like the course's
+  `Visualizer`.
 - **Bytecode view**: grouped by method, as your handout's `Decoder` lists it.
   Calls name the method they land in; Ctrl+click (Cmd+click) a method name to
   go to its declaration.
