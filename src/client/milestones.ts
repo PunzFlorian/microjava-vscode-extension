@@ -16,8 +16,8 @@ export interface MilestoneNode {
 /** Only features that exist and are gated by row. */
 const UNLOCKS: Partial<Record<Milestone, { what: string; withheld: string }>> = {
     scanner: {
-        what: 'the token view',
-        withheld: 'Until then, the token view has nothing of yours to show.'
+        what: 'your lexical errors, the token view',
+        withheld: 'Until then, lexical errors come from the extension\'s own grammar, and the token view has nothing of yours to show.'
     },
     parser: {
         what: 'errors from your compiler, the derivation tree',
