@@ -247,6 +247,18 @@ if (PHASE === 'main') suite('D-H - fixtures + reference jar (installed build)', 
     });
   }
 
+  test('D6 at the Scanner row, lexical errors come from the student\'s scanner', () => step('D6', async ev => {
+    const doc = await open(M('Lexical.mj'));
+    const since = tierStates().length;
+    await useCompiler(path.join(ROWS, 'scanner'));
+    await nextState('tier state for row scanner', x => x.milestone === 'scanner' && !x.reloading, since, 40000);
+    const lexical = await waitFor('a lexical error from the scanner', () => diags(doc.uri, 'microjava')[0], 30000);
+    ev.diagnostics = diags(doc.uri).map(brief);
+    assert.strictEqual(brief(lexical).line, 6, 'not on the line with the #');
+    assert.ok(!ev.diagnostics.some(x => /token recognition/.test(x.message)), 'ANTLR still reports the lexical error too');
+    assert.ok(diags(doc.uri, 'antlr').length > 0, 'ANTLR no longer reports the syntax error after the rejected #');
+  }));
+
   suite('E - resolution at + Tab', () => {
     suiteSetup(async () => {
       const since = tierStates().length;

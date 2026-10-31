@@ -37,7 +37,7 @@ import { MicroJavaParser } from '../grammar/generated/MicroJavaParser';
 import { MethodScope, SymbolCollector, SymbolNode, SymbolNodeKind } from './symbols';
 import { fallbackCompletions, scopedCompletions, Symbols } from './completions';
 import { AdapterSupervisor } from '../adapter/supervisor';
-import { toDiagnostics } from './diagnostics';
+import { errorDiagnostics, toDiagnostics } from './diagnostics';
 import { CompilerTier } from './compilerTier';
 import {
   definitionAt,
@@ -89,6 +89,8 @@ let compilerTier: CompilerTier | undefined;
 interface Analysis {
   version: number;
   diagnostics: Diagnostic[];
+  /** `diagnostics` without the lexer's: what ANTLR adds when the student's scanner reports the lexical errors. */
+  syntaxDiagnostics: Diagnostic[];
   symbols: Symbols;
   documentSymbols: DocumentSymbol[];
   outline: SymbolNode[];
@@ -161,22 +163,24 @@ function analyze(document: TextDocument): Analysis {
 
   const inputStream = CharStreams.fromString(document.getText());
   const lexer = new MicroJavaLexer(inputStream);
-  const listener = new DiagnosticErrorListener();
+  const lexerListener = new DiagnosticErrorListener();
+  const parserListener = new DiagnosticErrorListener();
 
   lexer.removeErrorListeners();
-  lexer.addErrorListener(listener);
+  lexer.addErrorListener(lexerListener);
 
   const tokenStream = new CommonTokenStream(lexer);
   const parser = new MicroJavaParser(tokenStream);
   parser.removeErrorListeners();
-  parser.addErrorListener(listener);
+  parser.addErrorListener(parserListener);
 
   const collector = new SymbolCollector();
   collector.visitProgram(parser.program());
 
   const analysis: Analysis = {
     version: document.version,
-    diagnostics: listener.diagnostics,
+    diagnostics: [...lexerListener.diagnostics, ...parserListener.diagnostics],
+    syntaxDiagnostics: parserListener.diagnostics,
     symbols: {
       variables: collector.variables,
       methods: collector.methods,
@@ -299,7 +303,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
 });
 
 /**
- * Diagnostics from whichever tier may speak (ANTLR only when no compiler is available).
+ * Diagnostics from whichever tier may speak (ANTLR only when no compiler is available; at the
+ * `scanner` row the student's lexical errors and ANTLR's syntax errors).
  * While the compiler is pending, report `unchanged` so the screen does not flicker.
  */
 connection.languages.diagnostics.on(async (params) => {
@@ -321,6 +326,14 @@ connection.languages.diagnostics.on(async (params) => {
       kind: 'full',
       resultId: answer.resultId,
       items: toDiagnostics(answer.result, crashContext)
+    } satisfies DocumentDiagnosticReport;
+  }
+
+  if (answer.kind === 'lexical') {
+    return {
+      kind: 'full',
+      resultId: answer.resultId,
+      items: [...errorDiagnostics(answer.result), ...structure.syntaxDiagnostics]
     } satisfies DocumentDiagnosticReport;
   }
 
