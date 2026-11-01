@@ -15,6 +15,11 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   the listing to that method. When the compiler reported errors, the listing
   says the code is probably incomplete. Needs the rebuilt adapter
   (protocol 6).
+- **Lexical errors from the student's scanner.** At the `Scanner` row the
+  squiggles for lexical errors (`invalid symbol`, a bad char constant, ...)
+  come from the student's own Scanner instead of the extension's grammar,
+  which keeps the syntax errors until the Parser works. The status bar and
+  the milestone panel say so.
 - **Derivation tree as a graph.** *MicroJava: Show Derivation Tree as Graph*
   (a button in the Derivation Tree view's title) draws the tree top-down in a
   panel beside the source, like the course's `Visualizer`. Errors are red, the

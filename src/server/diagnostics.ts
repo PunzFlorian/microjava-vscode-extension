@@ -65,10 +65,16 @@ function rangeOf(error: CompilerDiagnostic, token: TokenInfo | undefined): Range
 
 /** Every reported error as a diagnostic, crash first; `errorCount` is not used here, see {@link unreportedErrorCount}. */
 export function toDiagnostics(result: AnalyzeResult, context: CrashContext = {}): Diagnostic[] {
-    const byLine = tokensByLine(result.tokens);
     // Crash goes first: errors before it would send the student debugging MicroJava, not their Java.
     const crash = crashDiagnostic(result, context);
-    const errors = result.errors.map((error) => {
+    const errors = errorDiagnostics(result);
+    return crash ? [crash, ...errors] : errors;
+}
+
+/** The errors alone, each widened to its token; also what a scan's lexical errors become. */
+export function errorDiagnostics(result: Pick<AnalyzeResult, 'tokens' | 'errors'>): Diagnostic[] {
+    const byLine = tokensByLine(result.tokens);
+    return result.errors.map((error) => {
         const diagnostic: Diagnostic = {
             severity: DiagnosticSeverity.Error,
             range: rangeOf(error, offendingToken(byLine, error)),
@@ -81,7 +87,6 @@ export function toDiagnostics(result: AnalyzeResult, context: CrashContext = {})
         }
         return diagnostic;
     });
-    return crash ? [crash, ...errors] : errors;
 }
 
 /** Errors the compiler counted but did not report; should be zero, surfaced rather than asserted. */

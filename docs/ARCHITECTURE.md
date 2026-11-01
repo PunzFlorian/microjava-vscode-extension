@@ -135,7 +135,13 @@ still needs syntax errors, so "available" is scoped:
 - *Ruled out* (missing infrastructure, row below `parser`, probe threw,
   supervisor gave up) counts as unavailable, and the ANTLR tier speaks again.
   "Below `parser`" is the one rule-out that leaves the compiler usable: its
-  scanner still answers the token view (see "Token view").
+  scanner still answers the token view (see "Token view"), and the
+  diagnostics pull. There `requestDiagnostics` schedules a debounced `mj/scan`
+  instead of `mj/analyze` and answers `lexical`: the scanner's errors, plus
+  ANTLR's parser errors only (the lexer and the parser have separate error
+  listeners), so a lexical error is never reported twice. A failed scan is
+  handled like a failed analysis; a supervisor that gave up hands the lexical
+  errors back to ANTLR.
 - One failed analysis (timeout, crash) does **not** rule out: the next version
   may be fine. The tier stays and the reason goes into the status detail.
 

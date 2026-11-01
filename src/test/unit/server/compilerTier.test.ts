@@ -570,10 +570,10 @@ suite('compiler tier, milestones', () => {
     assert.strictEqual(test.tier.tierState.backfilled, undefined);
   });
 
-  test('a row below Parser hands the file back to the grammar, and names the row', async () => {
+  test('a row below Parser hands the syntax back to the grammar, and names the row', async () => {
     // `Pipeline.analyze` constructs a parser and parses; there is nothing to
     // run without one. Not a defect - the row is real and named - but the
-    // ANTLR tier is what can answer a diagnostics pull.
+    // ANTLR tier answers for syntax. The scanner still answers for lexical errors.
     const test = harness({
       probe: () => Promise.resolve(probeResult({
         'ssw.mj.impl.Parser': false,
@@ -588,7 +588,11 @@ suite('compiler tier, milestones', () => {
     assert.strictEqual(test.tier.row, 'scanner');
     assert.match(test.tier.tierState.detail, /is at Scanner/);
     assert.match(test.tier.tierState.detail, /needs ssw\.mj\.impl\.Parser/);
-    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+    assert.match(test.tier.tierState.detail, /Lexical errors come from your Scanner\.$/);
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending', 'a scan, not an analysis');
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.analyses.length, 0);
   });
 
   test('below Parser on the course handout, the stub that stops it is named, not asked for', async () => {
@@ -1082,14 +1086,14 @@ suite('compiler tier, the analysis a rename acts on', () => {
 
 suite('compiler tier, the token view', () => {
 
-  test('at the Scanner row the grammar keeps the diagnostics, and the scanner still answers for tokens', async () => {
+  test('at the Scanner row the scanner still answers for tokens', async () => {
     // The whole point of the view: below `parser` there is nothing to analyse
     // with, but the student's scanner is theirs and it works.
     const test = harness({ probe: () => Promise.resolve(scannerRowProbe()) });
     test.tier.setCompiler('/mine/target/classes');
     await test.settle();
 
-    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+    assert.strictEqual(test.tier.tier, 'antlr', 'for syntax');
     const answer = await test.tier.scan(document());
     assert.strictEqual(answer.kind, 'tokens');
     assert.ok(test.calls.includes('scan /mine/target/classes'));
@@ -1159,6 +1163,118 @@ suite('compiler tier, the token view', () => {
     fail = false;
     assert.strictEqual((await test.tier.scan(document())).kind, 'tokens');
     assert.strictEqual(test.tier.tier, 'compiler', 'a failed scan does not touch the diagnostics tier');
+  });
+});
+
+suite('compiler tier, lexical errors at the Scanner row', () => {
+
+  function lexicalScan(path: string): ScanResult {
+    return { ...scanResult(path), errors: [{ line: 1, col: 9, message: 'invalid symbol #', code: 'INVALID_CHAR', argument: '#' }], errorCount: 1 };
+  }
+
+  test('a pull is answered by a debounced scan, never an analysis, with the scanner\'s errors', async () => {
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()), scan: () => Promise.resolve(lexicalScan('/w/Test.mj')) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
+    test.tier.requestDiagnostics(document({ version: 2 }));
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.calls.filter(call => call.startsWith('scan')).length, 1, 'version 1 was superseded');
+    assert.strictEqual(test.analyses.length, 0);
+    assert.deepStrictEqual(test.ready, ['file:///w/Test.mj']);
+
+    const answer = test.tier.requestDiagnostics(document({ version: 2 }));
+    assert.deepStrictEqual(answer.kind === 'lexical' ? answer.result.errors.map(error => error.code) : answer.kind, ['INVALID_CHAR']);
+    assert.strictEqual(test.tier.requestDiagnostics(document({ version: 3 })).kind, 'pending', 'an edit scans again');
+  });
+
+  test('a stub scanner is not asked: the grammar keeps the lexical errors too', async () => {
+    const test = harness({
+      probe: () => Promise.resolve({
+        ...probeResult(),
+        behaviour: {
+          scanner: false, parser: false, recovery: false, tab: false, code: false,
+          details: { scanner: 'scanning a known-good program never reached eof' }
+        }
+      })
+    });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+    assert.doesNotMatch(test.tier.tierState.detail, /Lexical errors/);
+  });
+
+  test('a supervisor that gave up hands the lexical errors back to the grammar', async () => {
+    const unavailable = new Error('the adapter is unavailable');
+    unavailable.name = 'AdapterUnavailableError';
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()), scan: () => Promise.reject(unavailable) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    assert.deepStrictEqual(test.ready, ['file:///w/Test.mj'], 'the client re-pulls');
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'antlr');
+  });
+
+  test('a timeout is asked again on the next pull; any other failure waits for the next edit', async () => {
+    const timeout = new Error('mj/scan did not answer');
+    timeout.name = 'AdapterTimeoutError';
+    let failure: Error = timeout;
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()), scan: () => Promise.reject(failure) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    test.tier.requestDiagnostics(document());
+    assert.strictEqual(test.clock.scheduledCount, 1, 'rescheduled after a timeout');
+
+    failure = new Error('the scanner answered nonsense');
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
+    assert.strictEqual(test.clock.scheduledCount, 0, 'not rescheduled: it would fail the same way');
+  });
+
+  test('a rebuilt scanner scans again, though the buffer did not change', async () => {
+    const test = harness({ probe: () => Promise.resolve(scannerRowProbe()) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'lexical');
+
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending', 'the old scanner\'s errors are gone');
+  });
+
+  test('reaching the Parser row drops the scans: the compiler analyses again', async () => {
+    let probe = scannerRowProbe();
+    const test = harness({ probe: () => Promise.resolve(probe) });
+    test.tier.setCompiler('/mine/target/classes');
+    await test.settle();
+    test.tier.requestDiagnostics(document());
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'lexical');
+
+    probe = probeResult();
+    test.tier.compilerRebuilt();
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'pending');
+    test.clock.fire();
+    await test.settle();
+    assert.strictEqual(test.tier.requestDiagnostics(document()).kind, 'fresh');
   });
 });
 

@@ -30,7 +30,7 @@ reached yet.
 
 | Milestone | Unlocks |
 |---|---|
-| `Scanner` | **Token view**: every token your scanner produces, with your lexical errors in place |
+| `Scanner` | **Your lexical errors** as squiggles, and the **token view**: every token your scanner produces, with those errors in place |
 | `+ Parser` | **Your compiler's errors** as squiggles, its **crashes** as diagnostics, the **derivation tree** |
 | `+ Tab` | **Go to definition, references, hover, rename**, highlighting by declared kind, scoped completion |
 | `+ Code` | **Bytecode view**: the code your compiler generated, beside the source |

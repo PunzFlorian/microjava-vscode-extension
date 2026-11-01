@@ -31,7 +31,9 @@ type DiagnosticsAnswer =
     /** An analysis is coming; hold whatever is on screen until it does. */
     | { kind: 'pending' }
     /** No compiler is available, so the ANTLR tier answers. */
-    | { kind: 'antlr' };
+    | { kind: 'antlr' }
+    /** Below `parser`: the student's scanner scanned this exact version; ANTLR keeps the syntax errors. */
+    | { kind: 'lexical'; result: ScanResult; resultId: string };
 
 type ScanAnswer =
     | { kind: 'tokens'; result: ScanResult }
@@ -67,6 +69,9 @@ interface CompilerTierDeps {
     scheduler?: Scheduler;
 }
 
+/** Failures the supervisor retries within its restart budget, so asking again is bounded. */
+const RETRIED = ['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError'];
+
 /** ~300 ms: long enough to skip a burst of keystrokes, short enough to feel live. */
 const DEFAULT_DEBOUNCE_MS = 300;
 
@@ -100,6 +105,8 @@ export class CompilerTier {
     private recovers: boolean | undefined;
     private state: TierState = { tier: 'antlr', detail: 'no compiler configured', milestone: null };
     private readonly fresh = new Map<string, { version: number; result: AnalyzeResult }>();
+    /** Below `parser`, the scans diagnostics come from instead of {@link fresh}. */
+    private readonly scanned = new Map<string, { version: number; result: ScanResult }>();
     /** Survives later analyses that crash or panic; completion's scopes come from here. */
     private readonly lastGood = new Map<string, AnalyzeResult>();
     private readonly pending = new Map<string, Pending>();
@@ -229,13 +236,22 @@ export class CompilerTier {
      * version has not been analysed yet.
      */
     requestDiagnostics(document: TierDocument): DiagnosticsAnswer {
-        if (this.disposed || !this.compilerPath || this.ruledOut) {
+        // Ruled out but scannable is the `scanner` row: nothing can analyse, the student's scanner can still lex.
+        if (this.disposed || !this.compilerPath || (this.ruledOut && !this.scannable)) {
             return { kind: 'antlr' };
         }
 
-        const cached = this.fresh.get(document.uri);
-        if (cached && cached.version === document.version) {
-            return { kind: 'fresh', result: cached.result, resultId: resultIdOf(document.version) };
+        const resultId = resultIdOf(document.version);
+        if (this.ruledOut) {
+            const scanned = this.scanned.get(document.uri);
+            if (scanned && scanned.version === document.version) {
+                return { kind: 'lexical', result: scanned.result, resultId };
+            }
+        } else {
+            const cached = this.fresh.get(document.uri);
+            if (cached && cached.version === document.version) {
+                return { kind: 'fresh', result: cached.result, resultId };
+            }
         }
 
         const inFlight = this.pending.get(document.uri);
@@ -263,6 +279,9 @@ export class CompilerTier {
             // A failed scan leaves diagnostics alone: they fail on their own, and rule out from there.
             if (error instanceof Error && error.name === 'AdapterUnavailableError' && this.compilerPath === compilerPath) {
                 this.scannable = false;
+                if (this.ruledOut) {
+                    this.deps.onInvalidated(); // the lexical errors on screen go back to ANTLR
+                }
             }
             return { kind: 'unavailable', why: `the scan failed: ${error instanceof Error ? error.message : String(error)}` };
         }
@@ -273,6 +292,7 @@ export class CompilerTier {
         this.pending.get(uri)?.timer?.cancel();
         this.pending.delete(uri);
         this.fresh.delete(uri);
+        this.scanned.delete(uri);
         this.lastGood.delete(uri);
     }
 
@@ -337,7 +357,7 @@ export class CompilerTier {
         this.pending.set(document.uri, entry);
         entry.timer = this.deps.scheduler(() => {
             entry.timer = undefined;
-            void this.run(document, entry);
+            void (this.ruledOut ? this.runScan(document, entry) : this.run(document, entry));
         }, this.deps.debounceMs);
     }
 
@@ -371,12 +391,42 @@ export class CompilerTier {
             // Retrying a timeout or a dead JVM is bounded by the supervisor's
             // restart budget, and is how a hanging parser reaches the ANTLR
             // fallback. Any other failure left the JVM up: retrying it loops.
-            const name = error instanceof Error ? error.name : '';
-            if (['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError'].includes(name)) {
+            if (error instanceof Error && RETRIED.includes(error.name)) {
                 this.pending.delete(document.uri);
             }
             this.onAnalysisFailed(error, document.uri);
         }
+    }
+
+    /** {@link run} below `parser`: the student's scanner alone, for its lexical errors. */
+    private async runScan(document: TierDocument, entry: Pending): Promise<void> {
+        const compilerPath = this.compilerPath;
+        if (!compilerPath) {
+            return;
+        }
+        const current = () => !this.disposed && this.pending.get(document.uri) === entry;
+        try {
+            const result = await this.deps.scan(compilerPath, { path: document.path, source: document.source });
+            if (!current()) {
+                return;
+            }
+            this.pending.delete(document.uri);
+            this.scanned.set(document.uri, { version: document.version, result });
+        } catch (error) {
+            if (!current()) {
+                return;
+            }
+            // As in `run`: retry what the supervisor bounds, hold the rest until the next edit.
+            // A supervisor that gave up hands the lexical errors back to ANTLR.
+            const name = error instanceof Error ? error.name : '';
+            if (name === 'AdapterUnavailableError') {
+                this.scannable = false;
+            }
+            if (name === 'AdapterUnavailableError' || RETRIED.includes(name)) {
+                this.pending.delete(document.uri);
+            }
+        }
+        this.deps.onReady(document.uri);
     }
 
     /** One failed analysis keeps the compiler tier; only the supervisor giving up hands over to ANTLR. */
@@ -428,7 +478,8 @@ export class CompilerTier {
                 const at = capabilities.row === 'nothing' && capabilities.unfinished.length > 0
                     ? ''
                     : ` is at ${milestoneLabel(capabilities.row)};`;
-                this.ruleOut(`${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}`);
+                const lexical = this.scannable ? ' Lexical errors come from your Scanner.' : '';
+                this.ruleOut(`${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}${lexical}`);
                 return;
             }
             this.ruledOut = undefined;
@@ -462,6 +513,7 @@ export class CompilerTier {
         }
         this.pending.clear();
         this.fresh.clear();
+        this.scanned.clear();
         this.lastGood.clear();
     }
 
