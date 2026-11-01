@@ -1,0 +1,9 @@
+program Lexical
+{
+  void main()
+    int x;
+  {
+    x = 1 # 2;
+    print(x);
+  }
+}
