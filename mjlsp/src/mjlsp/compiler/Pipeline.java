@@ -134,7 +134,7 @@ public final class Pipeline {
         result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
         // Code generated before a crash is a fragment of nothing, so there is none to show.
         result.put("code", crashed ? null : code(mj, parser));
-        result.put("messageWarnings", new ArrayList<>(messages.warnings()));
+        result.put("messageWarnings", messages.takeWarnings());
         if (panicked) {
             result.put("panicked", true);
         } else if (crashed) {
@@ -179,6 +179,7 @@ public final class Pipeline {
             return diagnostics;
         }, List.of()));
         result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
+        messages.takeWarnings(); // a scan answer has no messageWarnings; keep them out of the next analysis
         if (crashed) {
             result.put("crash", Crash.describe(crash));
         } else if (tokens.stopped != null) {
