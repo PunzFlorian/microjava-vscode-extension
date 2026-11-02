@@ -27,16 +27,16 @@ jobs:
       EXPECTED_CRASH_CHECKS: 16
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Matches the extension host and @types/node.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
       # Build-time only: `build:java` uses --release 21, so output still runs on JDK 21.
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
