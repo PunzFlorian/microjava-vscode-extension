@@ -26,6 +26,10 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   ones the compiler did not print dimmed; `+`/`−` opens and closes a rule,
   clicking a node selects its source, and the rule under the caret is
   highlighted. It follows the view's terminals toggle.
+- **Stop Run.** *MicroJava: Stop Run* stops a running program; it is in the
+  editor context menu while a run is going. A program that prints more than
+  1,000,000 characters is stopped instead of flooding the output panel, and a
+  compile that takes more than 60 seconds is stopped too.
 
 ## [0.6.0] — 2026-10-27
 

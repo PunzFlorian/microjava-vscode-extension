@@ -26,15 +26,25 @@ let unfinished: readonly string[] | undefined;
  */
 let activeRun: cp.ChildProcess | undefined;
 
+/** A program printing forever would flood the output channel and starve the extension host. */
+const OUTPUT_LIMIT = 1_000_000;
+/** A student compiler that loops must not hold Run forever. */
+const COMPILE_TIMEOUT_MS = 60_000;
+
 /** Stops the current run, if there is one; says whether there was. */
 export function stopActiveRun(): boolean {
   const run = activeRun;
-  activeRun = undefined;
+  setActiveRun(undefined);
   if (!run || run.exitCode !== null || run.signalCode !== null) {
     return false;
   }
   run.kill();
   return true;
+}
+
+function setActiveRun(run: cp.ChildProcess | undefined): void {
+  activeRun = run;
+  void vscode.commands.executeCommand('setContext', 'microjava.running', run !== undefined);
 }
 
 export function runTierChanged(state: TierState): void {
@@ -119,16 +129,24 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
     const compileStart = Date.now();
 
     // execFile, not exec: argv needs no quoting for paths with spaces.
-    const compile = cp.execFile(deps.java(), compileArgs(classpath, filePath), (compileErr, compileStdout, compileStderr) => {
+    const compile = cp.execFile(deps.java(), compileArgs(classpath, filePath), {
+      timeout: COMPILE_TIMEOUT_MS,
+      maxBuffer: 16 * OUTPUT_LIMIT
+    }, (compileErr, compileStdout, compileStderr) => {
       // A newer run stopped this one, and has already cleared the output.
       if (activeRun !== compile) {
         return;
       }
-      activeRun = undefined;
+      setActiveRun(undefined);
       deps.output.appendLine(compileStdout.trimEnd());
 
       // Nonzero exit = the JVM failed; `ssw.mj.Compiler` exits 0 on compile errors.
       if (compileErr) {
+        if (compileErr.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+          deps.output.appendLine('The compiler printed too much output, so it was stopped.');
+        } else if (compileErr.killed) {
+          deps.output.appendLine(`The compiler did not finish within ${COMPILE_TIMEOUT_MS / 1000} s, so it was stopped.`);
+        }
         deps.output.appendLine(`Could not run the compiler:\n${compileStderr}`);
         vscode.window.showErrorMessage('Could not run the MicroJava compiler. See output for details.');
         return;
@@ -168,17 +186,27 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
       deps.output.appendLine(`Running ${fileBase}.obj...`);
 
       const runProcess = cp.spawn(deps.java(), runArgs(classpath, objPath));
-      activeRun = runProcess;
+      setActiveRun(runProcess);
       // The output channel cannot take input; EOF lets read() return instead of hanging.
       runProcess.stdin.end();
 
-      runProcess.stdout.on('data', (data) => {
-        deps.output.append(data.toString());
-      });
+      let printed = 0;
+      const show = (text: string) => {
+        if (activeRun !== runProcess) {
+          return;
+        }
+        printed += text.length;
+        if (printed > OUTPUT_LIMIT) {
+          stopActiveRun();
+          deps.output.appendLine('');
+          deps.output.appendLine(`Stopped: the program printed more than ${OUTPUT_LIMIT.toLocaleString('en')} characters.`);
+          return;
+        }
+        deps.output.append(text);
+      };
 
-      runProcess.stderr.on('data', (data) => {
-        deps.output.appendLine(`Runtime Error: ${data.toString()}`);
-      });
+      runProcess.stdout.on('data', (data) => show(data.toString()));
+      runProcess.stderr.on('data', (data) => show(`Runtime Error: ${data.toString()}\n`));
 
       runProcess.on('error', (err) => {
         deps.output.appendLine(`Could not start the MicroJava VM: ${err.message}`);
@@ -188,12 +216,22 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
         if (activeRun !== runProcess) {
           return;
         }
-        activeRun = undefined;
+        setActiveRun(undefined);
         deps.output.appendLine('');
         deps.output.appendLine(`Execution finished with exit code ${code}`);
       });
     });
-    activeRun = compile;
+    setActiveRun(compile);
+  });
+
+  // Returns whether a run was stopped, so tests can see it.
+  const stopCommand = vscode.commands.registerCommand('microjava.stopRun', () => {
+    const stopped = stopActiveRun();
+    if (stopped) {
+      deps.output.appendLine('');
+      deps.output.appendLine('Stopped.');
+    }
+    return stopped;
   });
 
   const closed = vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri));
@@ -205,5 +243,5 @@ export function registerRun(deps: RunDeps): vscode.Disposable[] {
     }
   });
 
-  return [diagnostics, runCommand, closed, edited];
+  return [diagnostics, runCommand, stopCommand, closed, edited];
 }

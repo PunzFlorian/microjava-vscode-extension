@@ -35,7 +35,7 @@ suite('MicroJava extension', () => {
 
   suiteTeardown(async () => {
     await closeAllEditors();
-    for (const name of ['Valid.obj', 'SemanticError.obj', 'SyntaxError.obj', 'prims.obj', 'test.obj']) {
+    for (const name of ['Valid.obj', 'SemanticError.obj', 'SyntaxError.obj', 'prims.obj', 'test.obj', 'Loops.obj']) {
       fs.rmSync(fixture(name).fsPath, { force: true });
     }
   });
@@ -411,6 +411,24 @@ suite('MicroJava extension', () => {
       [],
       'a valid course file was flagged by some tier'
     );
+  });
+
+  test('Stop Run ends a program that never finishes', async function () {
+    if (!jarIsPresent()) {
+      return this.skip();
+    }
+
+    await openFixture('Loops.mj');
+    const objPath = fixture('Loops.obj').fsPath;
+    fs.rmSync(objPath, { force: true });
+
+    await vscode.commands.executeCommand('microjava.runFile');
+    await waitFor('the .obj to be written', () => fs.existsSync(objPath));
+    // Give the VM a moment to start the loop.
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    assert.strictEqual(await vscode.commands.executeCommand('microjava.stopRun'), true, 'nothing was running to stop');
+    assert.strictEqual(await vscode.commands.executeCommand('microjava.stopRun'), false, 'the run outlived Stop Run');
   });
 
   test('a valid file compiles and writes an .obj', async function () {

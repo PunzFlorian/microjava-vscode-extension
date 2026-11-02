@@ -70,6 +70,10 @@
         "title": "Run MicroJava File"
       },
       {
+        "command": "microjava.stopRun",
+        "title": "MicroJava: Stop Run"
+      },
+      {
         "command": "microjava.reloadCompiler",
         "title": "MicroJava: Reload Compiler"
       },
@@ -165,12 +169,21 @@
         {
           "command": "microjava.showBytecode",
           "when": "editorLangId == microjava"
+        },
+        {
+          "command": "microjava.stopRun",
+          "when": "microjava.running"
         }
       ],
       "editor/context": [
         {
           "command": "microjava.runFile",
           "when": "resourceLangId == microjava",
+          "group": "navigation"
+        },
+        {
+          "command": "microjava.stopRun",
+          "when": "resourceLangId == microjava && microjava.running",
           "group": "navigation"
         }
       ]
