@@ -161,12 +161,12 @@ export class AdapterConnection {
             this.connection.dispose();
             return;
         }
-        try {
-            await this.connection.sendRequest(AdapterMethod.shutdown);
-        } catch {
-            // Already gone, or never answered. Either way, kill below.
-        }
-        const stopped = await this.waitForExit(timeoutMs);
+        // The reply may never come (a stuck read loop, or a process that died with the request
+        // open: the connection does not reject pending requests on close), so the timeout runs
+        // from the start, not after the answer. Either way, kill below.
+        const exited = this.waitForExit(timeoutMs);
+        await Promise.race([this.connection.sendRequest(AdapterMethod.shutdown).catch(() => undefined), exited]);
+        const stopped = await exited;
         if (!stopped) {
             this.child.kill('SIGKILL');
             await this.waitForExit(timeoutMs);
