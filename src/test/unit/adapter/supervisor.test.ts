@@ -511,6 +511,28 @@ suite('adapter supervisor, recycling and restarting', () => {
     await fleetSupervisor.dispose();
   });
 
+  test('a recycle with no process starts none: the next one gets a fresh loader anyway', async () => {
+    const fleet = new FakeFleet();
+    const fleetSupervisor = supervisor(fleet);
+
+    await fleetSupervisor.recycle('/a.jar', 'the compiler was rebuilt');
+
+    assert.strictEqual(fleet.started.length, 0);
+    await fleetSupervisor.dispose();
+  });
+
+  test('a recycle with a live process drops its loader', async () => {
+    const fleet = new FakeFleet();
+    const fleetSupervisor = supervisor(fleet);
+    await fleetSupervisor.analyze('/a.jar', SOURCE);
+
+    await fleetSupervisor.recycle('/a.jar', 'the compiler was rebuilt');
+
+    assert.strictEqual(fleet.started.length, 1);
+    assert.strictEqual(fleet.started[0].recycles, 1);
+    await fleetSupervisor.dispose();
+  });
+
   test('a balanced trace recycles nothing', async () => {
     const fleet = new FakeFleet();
     const fleetSupervisor = supervisor(fleet);
