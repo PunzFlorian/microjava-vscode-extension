@@ -614,7 +614,8 @@ gitignored and a fresh clone lacks it. It runs the message reverse map over
 every token-kind label, analyses the course fixtures, and pins the
 self-referential class and the lexical-error path.
 
-`mjlsp/out/` and `mjlsp/mjlsp.jar` are build artifacts and gitignored.
+`mjlsp/out/` (the jar's classes), `mjlsp/test-out/` (the self-tests, kept out of the
+jar) and `mjlsp/mjlsp.jar` are build artifacts and gitignored.
 `vscode:prepublish` builds the jar, and `.vscodeignore` keeps the Java sources
 out of the `.vsix` but lets the jar in.
 
