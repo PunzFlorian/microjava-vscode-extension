@@ -9,6 +9,7 @@ tsconfig.json
 src/**
 mjlsp/src/**
 mjlsp/out/**
+mjlsp/test-out/**
 mjlsp/test/**
 mjlsp/PROTOCOL.md
 mjlsp/stub/**

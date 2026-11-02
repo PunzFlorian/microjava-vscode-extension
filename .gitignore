@@ -65,6 +65,7 @@ MicroJava.jar
 
 # Java adapter build output
 mjlsp/out/
+mjlsp/test-out/
 mjlsp/mjlsp.jar
 
 # The hang-test compiler, cut from MicroJava.jar by npm run build:stub
