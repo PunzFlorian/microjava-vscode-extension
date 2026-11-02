@@ -74,7 +74,13 @@ export class AdapterConnection {
         // `TracingClassLoader` writes instrumented `ssw/mj/...class` files into the cwd
         // (javassist `debugWriteFile()`); keep them out of the student's workspace.
         const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mjlsp-'));
-        const removeScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
+        const removeScratch = () => {
+            try {
+                fs.rmSync(scratch, { recursive: true, force: true });
+            } catch {
+                // Best effort (a file still locked on Windows): a throw here would skip onExit.
+            }
+        };
 
         let child: cp.ChildProcessWithoutNullStreams;
         try {
