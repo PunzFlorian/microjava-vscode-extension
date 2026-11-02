@@ -163,6 +163,18 @@
       ],
       "commandPalette": [
         {
+          "command": "microjava.runFile",
+          "when": "editorLangId == microjava"
+        },
+        {
+          "command": "microjava.reloadCompiler",
+          "when": "microjava.active"
+        },
+        {
+          "command": "microjava.showMilestones",
+          "when": "microjava.active"
+        },
+        {
           "command": "microjava.showDerivationGraph",
           "when": "editorLangId == microjava"
         },
