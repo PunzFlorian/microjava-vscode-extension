@@ -136,7 +136,10 @@ it from disk.
 
 A failed compile reports the error count, places each reported error on its line
 in the editor, and does **not** run the program. Starting a new run stops the
-previous one if it is still going.
+previous one if it is still going. *MicroJava: Stop Run* (also in the editor
+context menu while a run is going) stops it by hand. A program that prints more
+than 1,000,000 characters is stopped, and a compile that takes more than 60
+seconds is stopped too.
 
 ## Language notes
 
