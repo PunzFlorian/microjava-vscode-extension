@@ -591,6 +591,7 @@ suite('adapter supervisor, giving up', () => {
     // this was handled it read as a handshake that hangs, which cost a hard
     // deadline per restart before the tier could fall back.
     let started = 0;
+    let killed = false;
     const neverStarts: StartAdapter = (options) => {
       started += 1;
       setImmediate(() => options.onSpawnError?.(new Error('spawn /no/java ENOENT')));
@@ -602,7 +603,7 @@ suite('adapter supervisor, giving up', () => {
         scan: pending,
         recycle: pending,
         shutdown: async () => undefined,
-        kill: () => undefined
+        kill: () => { killed = true; }
       };
     };
     const fleetSupervisor = new AdapterSupervisor({
@@ -617,6 +618,7 @@ suite('adapter supervisor, giving up', () => {
       (error: Error) => error instanceof AdapterUnavailableError && /could not start \/no\/java/.test(error.message)
     );
     assert.strictEqual(started, 1, 'no restart: the next spawn finds the same missing java');
+    assert.strictEqual(killed, true, 'the dead handle\'s connection must be disposed');
     await fleetSupervisor.dispose();
   });
 
