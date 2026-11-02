@@ -410,7 +410,9 @@ feature can key on it.
 **`tokens` is a second scanner pass, not read from the trace.** The trace holds
 only what the *parser* consumed, so it has gaps after panic-mode recovery. The
 pass's own errors are discarded, since reporting a lexical error twice would be
-worse than not having the pass.
+worse than not having the pass. If the pass throws (on input a parser that
+stopped early never read), `tokens` holds what it lexed before the throw and the
+rest of the result stands.
 
 **`trace` is passed through verbatim**, serialised by the Gson inside the
 compiler jar and never re-marshalled here. Consumers should know five things:
