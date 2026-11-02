@@ -43,15 +43,9 @@ jobs:
 
       - run: npm ci
 
-      # tsc first: eslint passes happily on code that does not compile.
-      - name: Compile
-        run: npm run compile
-
-      - name: Lint
-        run: npm run lint
-
-      # `pretest` also builds the Java side and fixtures (no-ops without the gitignored inputs).
-      - name: Unit tests
+      # `pretest` compiles, lints (tsc first: eslint passes happily on code that does not
+      # compile), builds the Java side and fixtures (no-ops without the gitignored inputs).
+      - name: Compile, lint, unit tests
         run: |
           set -o pipefail
           npm test 2>&1 | tee unit.log
