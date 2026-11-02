@@ -313,7 +313,6 @@ connection.languages.diagnostics.on(async (params) => {
     return { kind: 'full', items: [] } satisfies DocumentDiagnosticReport;
   }
 
-  const structure = analyze(document);
   const answer = compilerTier?.requestDiagnostics({
     uri: document.uri,
     version: document.version,
@@ -333,7 +332,7 @@ connection.languages.diagnostics.on(async (params) => {
     return {
       kind: 'full',
       resultId: answer.resultId,
-      items: [...errorDiagnostics(answer.result), ...structure.syntaxDiagnostics]
+      items: [...errorDiagnostics(answer.result), ...analyze(document).syntaxDiagnostics]
     } satisfies DocumentDiagnosticReport;
   }
 
@@ -346,7 +345,7 @@ connection.languages.diagnostics.on(async (params) => {
 
   return {
     kind: 'full',
-    items: structure.diagnostics
+    items: analyze(document).diagnostics
   } satisfies DocumentDiagnosticReport;
 });
 
