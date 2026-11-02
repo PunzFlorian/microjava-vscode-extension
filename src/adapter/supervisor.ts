@@ -172,7 +172,12 @@ export class AdapterSupervisor {
 
     /** Drops the compiler's class loader, so the next analysis picks up a recompile. */
     recycle(compilerPath: string, reason = 'requested'): Promise<void> {
-        return this.host(compilerPath).recycle(reason);
+        const host = this.hosts.get(compilerPath);
+        // No process, no loader to drop: the next spawn starts with a fresh one anyway.
+        if (!host?.isRunning) {
+            return Promise.resolve();
+        }
+        return host.recycle(reason);
     }
 
     /** Whether a compiler has given up, and why. */
