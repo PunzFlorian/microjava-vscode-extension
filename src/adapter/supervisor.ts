@@ -501,6 +501,8 @@ class CompilerHost {
         this.clearTimer();
         const job = this.inFlight;
         this.inFlight = undefined;
+        // Disposes the connection and its stream listeners, as in onExit.
+        this.handle?.kill();
         this.handle = undefined;
         const reason = `could not start ${this.options.javaExecutable ?? 'java'}: ${error.message}`;
         job?.reject(new AdapterUnavailableError(this.compilerPath, reason));
