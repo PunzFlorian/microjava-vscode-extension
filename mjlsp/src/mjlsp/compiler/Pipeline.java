@@ -123,15 +123,18 @@ public final class Pipeline {
         }, List.of()));
         // The compiler's own count wins: an unrecognised error is still an error.
         result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
-        // Independent of the parser, so a crash cannot have damaged it.
-        result.put("tokens", guarded(crashed, () -> new Tokens(mj).scan(source), List.of()));
+        // Independent of the parser, so a crash cannot have damaged it. Always guarded: this is a
+        // second, full pass of the student's scanner, which can throw on input a parser that
+        // stopped early never read. Keep what it lexed; the parse's results stand either way.
+        Tokens lexed = new Tokens(mj);
+        result.put("tokens", guarded(true, () -> lexed.scan(source), lexed.tokens));
         // Spliced verbatim from the compiler jar's Gson.
         result.put("trace", guarded(crashed,
                 () -> new Json.Raw(mj.traceJson(mj.trace(mj.recorder()))), new Json.Raw("[]")));
         result.put("symtab", guarded(crashed, () -> new Symtab(mj).collect(parser), null));
         // Code generated before a crash is a fragment of nothing, so there is none to show.
         result.put("code", crashed ? null : code(mj, parser));
-        result.put("messageWarnings", new ArrayList<>(messages.warnings()));
+        result.put("messageWarnings", messages.takeWarnings());
         if (panicked) {
             result.put("panicked", true);
         } else if (crashed) {
@@ -176,6 +179,7 @@ public final class Pipeline {
             return diagnostics;
         }, List.of()));
         result.put("errorCount", guarded(crashed, () -> errors == null ? 0 : mj.errorCount(errors), 0));
+        messages.takeWarnings(); // a scan answer has no messageWarnings; keep them out of the next analysis
         if (crashed) {
             result.put("crash", Crash.describe(crash));
         } else if (tokens.stopped != null) {

@@ -172,7 +172,12 @@ export class AdapterSupervisor {
 
     /** Drops the compiler's class loader, so the next analysis picks up a recompile. */
     recycle(compilerPath: string, reason = 'requested'): Promise<void> {
-        return this.host(compilerPath).recycle(reason);
+        const host = this.hosts.get(compilerPath);
+        // No process, no loader to drop: the next spawn starts with a fresh one anyway.
+        if (!host?.isRunning) {
+            return Promise.resolve();
+        }
+        return host.recycle(reason);
     }
 
     /** Whether a compiler has given up, and why. */
@@ -501,6 +506,8 @@ class CompilerHost {
         this.clearTimer();
         const job = this.inFlight;
         this.inFlight = undefined;
+        // Disposes the connection and its stream listeners, as in onExit.
+        this.handle?.kill();
         this.handle = undefined;
         const reason = `could not start ${this.options.javaExecutable ?? 'java'}: ${error.message}`;
         job?.reject(new AdapterUnavailableError(this.compilerPath, reason));
