@@ -1,6 +1,7 @@
 import * as assert from 'assert';
-import { derivationGraph, layout, Placed } from '../../../client/derivationGraph';
+import { derivationGraph, findNode, layout, Placed } from '../../../client/derivationGraph';
 import { DerivationNode, derivationView } from '../../../client/derivationView';
+import { deepTrace, DEPTH } from '../support/deepTrace';
 import { golden } from '../support/files';
 
 const everything = () => true;
@@ -79,6 +80,15 @@ suite('derivation graph', () => {
     assert.ok(svg.includes('data-id="a&quot;b"'));
     assert.ok(svg.includes('>&lt;script&gt;&amp;</text>'));
     assert.ok(!svg.includes('<script>'));
+  });
+
+  test('a tree thousands of levels deep lays out, draws and is searched', function () {
+    this.timeout(10000);
+    const analysis = { trace: deepTrace(), errors: [], tokens: [] };
+    const { nodes } = derivationView({ version: 1, analysis });
+    const { svg } = derivationGraph(nodes, everything);
+    assert.strictEqual(svg.split('<line ').length - 1, DEPTH + 5, 'one edge into every box but the root');
+    assert.strictEqual(findNode(nodes, 'Designator$0')?.label, 'Designator');
   });
 
   test('without a tree, only the reason is shown', () => {

@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { DerivationNode, derivationView } from '../../../client/derivationView';
+import { deepTrace, DEPTH } from '../support/deepTrace';
 import { golden } from '../support/files';
 
 function all(nodes: DerivationNode[]): DerivationNode[] {
@@ -75,6 +76,17 @@ suite('derivation view', () => {
     assert.strictEqual(derivation.ruleAt(5, 9)?.label, 'VarDecl');
     assert.strictEqual(derivation.ruleAt(5, 9)?.parent?.label, 'MethodDecl', 'reveal walks up through parents');
     assert.strictEqual(derivation.ruleAt(40, 1), undefined);
+  });
+
+  test('a trace thousands of levels deep converts, and the caret still finds the innermost rule', () => {
+    const analysis = { trace: deepTrace(), errors: [], tokens: [] };
+    for (const showTerminals of [true, false]) {
+      const derivation = derivationView({ version: 1, analysis }, showTerminals);
+      const designator = derivation.ruleAt(3, 5);
+      assert.strictEqual(designator?.id, 'Designator$0');
+      assert.deepStrictEqual(designator?.children.map((node) => node.label), showTerminals ? ['identifier'] : []);
+      assert.strictEqual(designator?.parent?.id, `Expr$${DEPTH - 1}`);
+    }
   });
 
   test('without a tree, it says why', () => {
