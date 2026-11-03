@@ -34,6 +34,11 @@ stdout for the channel and points `System.out` at stderr. A leftover debugging
 `println` in a student's parser then lands in the client's stderr log, not
 inside a frame.
 
+**stdin is the transport too.** The adapter keeps the real stdin for the
+channel and points `System.in` at an empty stream. A leftover
+`new Scanner(System.in)` in a student's compiler then reads end of input, not
+the client's frames.
+
 ## Launching
 
 ```
