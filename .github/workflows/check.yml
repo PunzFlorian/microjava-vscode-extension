@@ -55,6 +55,36 @@ jobs:
           set -o pipefail
           npm run test:java 2>&1 | tee java.log
 
+      # The .vsix contents come from .vscodeignore; nothing else checks them before a release.
+      - name: Assert what the package ships
+        run: |
+          set -o pipefail
+          npx --yes @vscode/vsce ls | tee package.log
+          fail=0
+
+          if ! grep -qx 'mjlsp/mjlsp.jar' package.log; then
+            echo '::error::mjlsp/mjlsp.jar is not in the package - the extension cannot start the adapter'
+            fail=1
+          fi
+
+          # MicroJava.jar is the institute's compiler, not ours to redistribute.
+          shipped=$(grep -E '^(out/test|docs|src|mjlsp/test-out|mjlsp/out|goldens|test-fixtures|planning)/|(^|/)MicroJava\.jar$' \
+            package.log || true)
+          for path in $shipped; do
+            echo "::error::$path must not be in the package"
+            fail=1
+          done
+
+          verdict=$([ "$fail" -eq 0 ] && echo ok || echo '**failed**')
+          echo "**Package** ($(wc -l < package.log | tr -d ' ') files): \`mjlsp/mjlsp.jar\` in;" \
+            "tests, docs, sources and \`MicroJava.jar\` out - $verdict" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$fail" -ne 0 ]; then
+            echo
+            echo 'Fix .vscodeignore so the package ships the adapter and nothing private.'
+            exit 1
+          fi
+
       - name: Assert nothing stopped running
         if: always()
         run: |
