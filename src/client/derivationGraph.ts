@@ -34,28 +34,51 @@ export interface Layout {
 /**
  * Top-down: a parent centred over its children, leaves side by side. A subtree that would
  * overlap what is already placed at any of its depths moves right as a whole.
+ * Explicit stacks, not recursion: a parser that recurses until StackOverflowError leaves a
+ * tree thousands of levels deep.
  */
 export function layout(nodes: DerivationNode[], isOpen: (node: DerivationNode) => boolean): Layout {
     // The first free x per depth; everything placed so far is to its left.
     const next: number[] = [];
     let bottom = 0;
-    const shift = (placed: Placed, dx: number, depth: number) => {
-        placed.x += dx;
-        next[depth] = Math.max(next[depth] ?? MARGIN, placed.x + placed.width / 2 + GAP);
-        placed.children.forEach((child) => shift(child, dx, depth + 1));
+    const shift = (root: Placed, dx: number, rootDepth: number) => {
+        const stack = [{ placed: root, depth: rootDepth }];
+        for (let entry = stack.pop(); entry; entry = stack.pop()) {
+            const { placed, depth } = entry;
+            placed.x += dx;
+            next[depth] = Math.max(next[depth] ?? MARGIN, placed.x + placed.width / 2 + GAP);
+            // Unmoved, the subtree is where it raised `next` when placed; skipping it keeps a deep chain linear.
+            if (dx !== 0) {
+                placed.children.forEach((child) => stack.push({ placed: child, depth: depth + 1 }));
+            }
+        }
     };
-    const place = (node: DerivationNode, depth: number): Placed => {
-        const width = node.label.length * CHAR + 2 * PAD + (node.children.length > 0 ? TOGGLE : 0);
-        const open = node.children.length > 0 && isOpen(node);
-        const children = open ? node.children.map((child) => place(child, depth + 1)) : [];
-        const left = next[depth] ?? MARGIN;
-        const x = children.length > 0 ? (children[0].x + children[children.length - 1].x) / 2 : left + width / 2;
-        const placed: Placed = { node, x, y: MARGIN + depth * ROW, width, open, children };
-        bottom = Math.max(bottom, placed.y + HEIGHT);
-        shift(placed, Math.max(0, left - (x - width / 2)), depth);
-        return placed;
+    // Children first, in order: a node is placed once all of its shown children are.
+    const place = (root: DerivationNode): Placed => {
+        const open = (node: DerivationNode) => node.children.length > 0 && isOpen(node);
+        const stack = [{ node: root, depth: 0, open: open(root), children: [] as Placed[] }];
+        for (;;) {
+            const frame = stack[stack.length - 1];
+            const { node, depth, children } = frame;
+            if (frame.open && children.length < node.children.length) {
+                const child = node.children[children.length];
+                stack.push({ node: child, depth: depth + 1, open: open(child), children: [] });
+                continue;
+            }
+            stack.pop();
+            const width = node.label.length * CHAR + 2 * PAD + (node.children.length > 0 ? TOGGLE : 0);
+            const left = next[depth] ?? MARGIN;
+            const x = children.length > 0 ? (children[0].x + children[children.length - 1].x) / 2 : left + width / 2;
+            const placed: Placed = { node, x, y: MARGIN + depth * ROW, width, open: frame.open, children };
+            bottom = Math.max(bottom, placed.y + HEIGHT);
+            shift(placed, Math.max(0, left - (x - width / 2)), depth);
+            if (stack.length === 0) {
+                return placed;
+            }
+            stack[stack.length - 1].children.push(placed);
+        }
     };
-    const roots = nodes.filter((node) => !node.status).map((node) => place(node, 0));
+    const roots = nodes.filter((node) => !node.status).map((node) => place(node));
     return { roots, width: Math.max(0, ...next) - GAP + MARGIN, height: bottom + MARGIN };
 }
 
@@ -72,8 +95,14 @@ export function derivationGraph(
     }
     const edges: string[] = [];
     const boxes: string[] = [];
-    const draw = (placed: Placed) => {
+    // Each box after the edge into it, in depth-first order, as recursion would; a stack, as the tree can be deep.
+    const stack = [...roots].reverse().map((placed) => ({ placed, from: undefined as Placed | undefined }));
+    for (let entry = stack.pop(); entry; entry = stack.pop()) {
+        const { placed, from } = entry;
         const { node, x, y, width: w } = placed;
+        if (from) {
+            edges.push(`<line x1="${from.x}" y1="${from.y + HEIGHT}" x2="${x}" y2="${y}"/>`);
+        }
         const left = x - w / 2;
         const classes = [KIND[node.icon] ?? 'rule', node.dimmed && 'dimmed', node.at && 'link', node.id === selected && 'selected']
             .filter(Boolean).join(' ');
@@ -85,12 +114,10 @@ export function derivationGraph(
         boxes.push(`<g class="${classes}" data-id="${escape(node.id)}"><title>${escape(title)}</title>` +
             `<rect x="${left}" y="${y}" width="${w}" height="${HEIGHT}" rx="3"/>` +
             `<text x="${left + PAD}" y="${y + HEIGHT / 2}">${escape(node.label)}</text>${toggle}</g>`);
-        for (const child of placed.children) {
-            edges.push(`<line x1="${x}" y1="${y + HEIGHT}" x2="${child.x}" y2="${child.y}"/>`);
-            draw(child);
+        for (let i = placed.children.length - 1; i >= 0; i--) {
+            stack.push({ placed: placed.children[i], from: placed });
         }
-    };
-    roots.forEach(draw);
+    }
     return {
         header,
         svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
@@ -100,11 +127,12 @@ export function derivationGraph(
 
 /** The node with this id, anywhere in the tree. */
 export function findNode(nodes: DerivationNode[], id: string): DerivationNode | undefined {
-    for (const node of nodes) {
-        const found = node.id === id ? node : findNode(node.children, id);
-        if (found) {
-            return found;
+    const stack = [...nodes];
+    for (let node = stack.pop(); node; node = stack.pop()) {
+        if (node.id === id) {
+            return node;
         }
+        stack.push(...node.children);
     }
     return undefined;
 }

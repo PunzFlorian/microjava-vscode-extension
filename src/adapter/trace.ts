@@ -160,14 +160,19 @@ function baseName(name: string): string {
     return marker > 0 ? name.slice(0, marker) : name;
 }
 
-/** Every node, depth first, in source order. */
+/**
+ * Every node, depth first, in source order.
+ * With an explicit stack: a parser that recurses until StackOverflowError leaves a trace thousands of levels deep.
+ */
 export function walkTree(tree: TraceTree): TraceNode[] {
     const out: TraceNode[] = [];
-    const visit = (node: TraceNode): void => {
+    const stack = [...tree.roots].reverse();
+    for (let node = stack.pop(); node; node = stack.pop()) {
         out.push(node);
-        node.children.forEach(visit);
-    };
-    tree.roots.forEach(visit);
+        for (let i = node.children.length - 1; i >= 0; i--) {
+            stack.push(node.children[i]);
+        }
+    }
     return out;
 }
 
@@ -176,15 +181,18 @@ export function deepestRuleAt(tree: TraceTree, line: number, col: number): Trace
     let best: TraceNode | null = null;
     let bestDepth = -1;
 
-    const visit = (node: TraceNode, depth: number): void => {
+    const stack = [...tree.roots].reverse().map((node) => ({ node, depth: 0 }));
+    for (let entry = stack.pop(); entry; entry = stack.pop()) {
+        const { node, depth } = entry;
         const covers = node.span !== null && spanContains(node.span, line, col);
         if (covers && isRuleNode(node) && depth > bestDepth) {
             best = node;
             bestDepth = depth;
         }
         // Descend regardless: a span-less parent can have children that cover the position.
-        node.children.forEach((child) => visit(child, depth + 1));
-    };
-    tree.roots.forEach((root) => visit(root, 0));
+        for (let i = node.children.length - 1; i >= 0; i--) {
+            stack.push({ node: node.children[i], depth: depth + 1 });
+        }
+    }
     return best;
 }
