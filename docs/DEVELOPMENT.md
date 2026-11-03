@@ -40,7 +40,11 @@ investigated.
 5. **Update the CI counts** in `.github/workflows/check.yml` when tests are
    added. CI runs without the course's files, so the local numbers don't
    match. Count by delta: a test that needs no JVM adds to `EXPECTED_PASSING`;
-   one that starts the adapter adds to `EXPECTED_PENDING`.
+   one that starts the adapter adds to `EXPECTED_PENDING`. CI also runs
+   `npx @vscode/vsce ls` and fails if `mjlsp/mjlsp.jar` is missing from the
+   package or if tests, docs, sources, goldens, fixtures, `planning/` or
+   `MicroJava.jar` are in it. A new top-level directory belongs in
+   `.vscodeignore`.
 6. **Docs in the same PR**: the section in `ARCHITECTURE.md`, the README
    when users see a difference, and an entry under `[Unreleased]` in the
    CHANGELOG.
