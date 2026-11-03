@@ -410,7 +410,9 @@ feature can key on it.
 **`tokens` is a second scanner pass, not read from the trace.** The trace holds
 only what the *parser* consumed, so it has gaps after panic-mode recovery. The
 pass's own errors are discarded, since reporting a lexical error twice would be
-worse than not having the pass.
+worse than not having the pass. If the pass throws (on input a parser that
+stopped early never read), `tokens` holds what it lexed before the throw and the
+rest of the result stands.
 
 **`trace` is passed through verbatim**, serialised by the Gson inside the
 compiler jar and never re-marshalled here. Consumers should know five things:
@@ -614,7 +616,8 @@ gitignored and a fresh clone lacks it. It runs the message reverse map over
 every token-kind label, analyses the course fixtures, and pins the
 self-referential class and the lexical-error path.
 
-`mjlsp/out/` and `mjlsp/mjlsp.jar` are build artifacts and gitignored.
+`mjlsp/out/` (the jar's classes), `mjlsp/test-out/` (the self-tests, kept out of the
+jar) and `mjlsp/mjlsp.jar` are build artifacts and gitignored.
 `vscode:prepublish` builds the jar, and `.vscodeignore` keeps the Java sources
 out of the `.vsix` but lets the jar in.
 

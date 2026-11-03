@@ -20,7 +20,10 @@ final class MessageCodes {
     private static final Pattern ERROR_LINE = Pattern.compile("^-- line (\\d+) col (\\d+): (.*)$");
 
     private final List<Candidate> candidates = new ArrayList<>();
+    /** From building the map: true of every answer. */
     private final List<String> warnings = new ArrayList<>();
+    /** From parsing error lines since the last {@link #takeWarnings}: true of one answer only. */
+    private final List<String> parseWarnings = new ArrayList<>();
 
     private static final class Candidate {
         final String code;
@@ -146,7 +149,7 @@ final class MessageCodes {
 
         if (tied && best != null) {
             // Not reachable in practice, but a silent pick would go unnoticed.
-            warnings.add("ambiguous error text, resolved to " + best.code + ": " + text);
+            parseWarnings.add("ambiguous error text, resolved to " + best.code + ": " + text);
         }
         return best == null
                 ? new Diagnostic(line, col, text, null, null)
@@ -159,5 +162,13 @@ final class MessageCodes {
 
     List<String> warnings() {
         return warnings;
+    }
+
+    /** The map's warnings, then the ones parsed since the last call, which it forgets. */
+    List<String> takeWarnings() {
+        List<String> all = new ArrayList<>(warnings);
+        all.addAll(parseWarnings);
+        parseWarnings.clear();
+        return all;
     }
 }

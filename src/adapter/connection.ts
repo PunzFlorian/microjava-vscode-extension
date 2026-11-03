@@ -74,7 +74,13 @@ export class AdapterConnection {
         // `TracingClassLoader` writes instrumented `ssw/mj/...class` files into the cwd
         // (javassist `debugWriteFile()`); keep them out of the student's workspace.
         const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mjlsp-'));
-        const removeScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
+        const removeScratch = () => {
+            try {
+                fs.rmSync(scratch, { recursive: true, force: true });
+            } catch {
+                // Best effort (a file still locked on Windows): a throw here would skip onExit.
+            }
+        };
 
         let child: cp.ChildProcessWithoutNullStreams;
         try {
@@ -161,12 +167,12 @@ export class AdapterConnection {
             this.connection.dispose();
             return;
         }
-        try {
-            await this.connection.sendRequest(AdapterMethod.shutdown);
-        } catch {
-            // Already gone, or never answered. Either way, kill below.
-        }
-        const stopped = await this.waitForExit(timeoutMs);
+        // The reply may never come (a stuck read loop, or a process that died with the request
+        // open: the connection does not reject pending requests on close), so the timeout runs
+        // from the start, not after the answer. Either way, kill below.
+        const exited = this.waitForExit(timeoutMs);
+        await Promise.race([this.connection.sendRequest(AdapterMethod.shutdown).catch(() => undefined), exited]);
+        const stopped = await exited;
         if (!stopped) {
             this.child.kill('SIGKILL');
             await this.waitForExit(timeoutMs);
