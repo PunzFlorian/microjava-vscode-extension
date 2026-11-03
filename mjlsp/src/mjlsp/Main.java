@@ -6,6 +6,7 @@ import mjlsp.compiler.Probe;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
@@ -76,7 +77,11 @@ public final class Main {
         // The raw descriptor, not System.out: a PrintStream swallows the IOException of a broken pipe.
         OutputStream transport = new FileOutputStream(FileDescriptor.out);
         System.setOut(System.err);
-        Main adapter = new Main(new Rpc.Channel(System.in, transport), compilerEntries);
+        // stdin is the transport too; a stray Scanner(System.in) would steal frames,
+        // so everyone else reads an empty stream.
+        InputStream requests = System.in;
+        System.setIn(InputStream.nullInputStream());
+        Main adapter = new Main(new Rpc.Channel(requests, transport), compilerEntries);
         adapter.serve();
     }
 
