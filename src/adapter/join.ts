@@ -80,12 +80,21 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
     /**
      * Walks one rule node, carrying the container its declarations resolve in.
      * The container switches mid-loop: a method's name binds in the program, what follows binds in the method.
+     * One frame per open rule node, not recursion: a parser that recurses until StackOverflowError leaves a
+     * trace thousands of levels deep.
      */
-    const walk = (node: TraceNode, container: SymbolInfo | null): void => {
-        const declaring = DECLARATION_RULES.has(node.rule);
-        let current = container;
-
-        for (const child of node.children) {
+    const walk = (root: TraceNode, container: SymbolInfo | null): void => {
+        const stack = [{ node: root, current: container, next: 0 }];
+        while (stack.length > 0) {
+            const frame = stack[stack.length - 1];
+            const node = frame.node;
+            if (frame.next === node.children.length) {
+                stack.pop();
+                continue;
+            }
+            const child = node.children[frame.next++];
+            const declaring = DECLARATION_RULES.has(node.rule);
+            const current = frame.current;
             if (child.type === 'check') {
                 if (!declaring) {
                     continue;
@@ -110,12 +119,12 @@ export function joinSymbols(tree: TraceTree, symtab: Symtab): JoinResult {
                 }
                 bind(site, symbol, current);
                 if (SCOPE_RULES.has(node.rule)) {
-                    current = symbol;
+                    frame.current = symbol;
                 }
                 continue;
             }
             if (child.type === 'custom') {
-                walk(child, current);
+                stack.push({ node: child, current, next: 0 });
             }
         }
     };
