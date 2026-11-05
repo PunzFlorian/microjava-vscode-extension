@@ -6,7 +6,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -254,21 +255,50 @@ final class Reflect {
         return sb.toString();
     }
 
+    /** {@code Throwable.toString()}, but through {@link #messageOf}: toString() calls the student's getMessage(). */
     static String rootCause(Throwable t) {
-        return rootCauseOf(t).toString();
+        Throwable cause = rootCauseOf(t);
+        String message = messageOf(cause);
+        return message == null ? cause.getClass().getName() : cause.getClass().getName() + ": " + message;
     }
 
     /**
      * The innermost cause, or {@code t} itself. Guards with a visited set because
      * a student's compiler can build a cause cycle (a.initCause(b); b.initCause(a)).
+     * The set is by identity: equals/hashCode are the student's, and a value-based
+     * equals would stop the walk at the first look-alike, a throwing hashCode end it.
      */
     static Throwable rootCauseOf(Throwable t) {
-        Set<Throwable> seen = new HashSet<>();
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable cause = t;
-        while (seen.add(cause) && cause.getCause() != null) {
-            cause = cause.getCause();
+        try {
+            while (seen.add(cause) && cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+        } catch (Throwable e) {
+            // getCause() is the student's too; the deepest cause reached stands.
         }
         return cause;
+    }
+
+    /** Messages are a line or two; one a student builds from the whole input can run to megabytes. */
+    static final int MAX_MESSAGE = 2000;
+
+    /**
+     * {@code t.getMessage()}, safe on a student's throwable: it may be overridden to
+     * throw, or return far more than a hover can show, so it is cut and says so.
+     */
+    static String messageOf(Throwable t) {
+        String message;
+        try {
+            message = t.getMessage();
+        } catch (Throwable e) {
+            return "<getMessage() threw " + e.getClass().getName() + ">";
+        }
+        if (message == null || message.length() <= MAX_MESSAGE) {
+            return message;
+        }
+        return message.substring(0, MAX_MESSAGE) + "... (cut, " + message.length() + " chars in all)";
     }
 
     /**

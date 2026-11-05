@@ -25,7 +25,7 @@ final class Crash {
 
         Map<String, Object> crash = new LinkedHashMap<>();
         crash.put("exception", cause.getClass().getName());
-        crash.put("message", cause.getMessage());
+        crash.put("message", Reflect.messageOf(cause));
         if (cause != thrown) {
             crash.put("wrappedBy", thrown.getClass().getName());
         }
