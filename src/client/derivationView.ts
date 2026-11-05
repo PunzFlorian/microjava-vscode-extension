@@ -30,6 +30,8 @@ export interface Derivation {
     nodes: DerivationNode[];
     /** The innermost rule under a caret (1-based), for the view to select. */
     ruleAt(line: number, col: number): DerivationNode | undefined;
+    /** Whether the spans (`at`, `ruleAt`) are of this document version; after an edit they point at old text. */
+    current(version: number): boolean;
 }
 
 type Analysis = Extract<DerivationResponse, { analysis: unknown }>['analysis'];
@@ -41,14 +43,14 @@ export function derivationView(response: DerivationResponse, showTerminals = tru
     if ('pending' in response) {
         return flat({ id: 'message', label: 'Waiting for your compiler to analyse this file…', icon: 'sync~spin', children: [], status: true });
     }
-    return build(response.analysis, showTerminals);
+    return build(response.analysis, showTerminals, response.version);
 }
 
 function flat(node: DerivationNode): Derivation {
-    return { nodes: [node], ruleAt: () => undefined };
+    return { nodes: [node], ruleAt: () => undefined, current: () => false };
 }
 
-function build(analysis: Analysis, showTerminals: boolean): Derivation {
+function build(analysis: Analysis, showTerminals: boolean, version: number): Derivation {
     const tree = buildTraceTree(analysis.trace);
     // The trace has token positions but not widths; the token list has both.
     const widths = new Map(analysis.tokens.map((token) => [`${token.line}:${token.col}`, widthOf(token)]));
@@ -168,7 +170,8 @@ function build(analysis: Analysis, showTerminals: boolean): Derivation {
         ruleAt: (line, col) => {
             const rule = deepestRuleAt(tree, line, col);
             return rule ? byTrace.get(rule) : undefined;
-        }
+        },
+        current: (documentVersion) => documentVersion === version
     };
 }
 
