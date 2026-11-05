@@ -64,13 +64,25 @@ function build(analysis: Analysis, showTerminals: boolean): Derivation {
     const byTrace = new Map<TraceNode, DerivationNode>();
     const marked: DerivationNode[] = [];
 
-    const convert = (node: TraceNode, parent: DerivationNode | undefined): DerivationNode[] => {
+    // Depth first with an explicit stack: a parser that recurses until StackOverflowError leaves a trace
+    // thousands of levels deep. Each entry appends its converted node to `into`, its parent's children.
+    const roots: DerivationNode[] = [];
+    const stack: { node: TraceNode; parent: DerivationNode | undefined; into: DerivationNode[] }[] = [];
+    const push = (children: TraceNode[], parent: DerivationNode | undefined, into: DerivationNode[]): void => {
+        for (let i = children.length - 1; i >= 0; i--) {
+            stack.push({ node: children[i], parent, into });
+        }
+    };
+    push(tree.roots, undefined, roots);
+    for (let entry = stack.pop(); entry; entry = stack.pop()) {
+        const { node, parent, into } = entry;
         if (node.type === 'scan') {
-            return [];
+            continue;
         }
         if (node.type === 'check' && !showTerminals) {
             // The check goes, the errors it raised stay, under the rule that called it.
-            return node.children.flatMap((child) => convert(child, parent));
+            push(node.children, parent, into);
+            continue;
         }
         const out: DerivationNode = { id: node.name, label: node.rule, icon: 'symbol-method', children: [], parent };
         const params = node.enter?.params ?? node.exit?.params ?? {};
@@ -140,11 +152,10 @@ function build(analysis: Analysis, showTerminals: boolean): Derivation {
                 break;
         }
         byTrace.set(node, out);
-        out.children = node.children.flatMap((child) => convert(child, out));
-        return [out];
-    };
+        into.push(out);
+        push(node.children, out, out.children);
+    }
 
-    const roots = tree.roots.flatMap((root) => convert(root, undefined));
     roots.forEach((root) => { root.expanded = true; });
     for (const node of marked) {
         for (let up = node.parent; up; up = up.parent) {

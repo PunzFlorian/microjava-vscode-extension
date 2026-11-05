@@ -3,7 +3,7 @@
  * Built on `joinSymbols` so the two directions cannot drift. See docs/ARCHITECTURE.md "Trace model".
  */
 import { AnalyzeResult, SymbolInfo, Symtab } from './protocol';
-import { buildTraceTree, TraceNode, TraceTree } from './trace';
+import { buildTraceTree, TraceNode, TraceTree, walkTree } from './trace';
 import { consumedIdent, Ident, joinSymbols, JoinResult, lookup, SCOPE_RULES, SymbolBinding } from './join';
 
 /**
@@ -166,10 +166,9 @@ export function resolveUses(
                 });
             }
         }
-        node.children.forEach(visit);
     };
 
-    tree.roots.forEach(visit);
+    walkTree(tree).forEach(visit);
     return out;
 }
 
