@@ -221,7 +221,9 @@ with `buildTraceTree`:
   stays open across analyses.
 - A click selects the node's span. The width of its last token comes from
   the analysis's token list, because trace tokens carry no label to measure.
-  The caret selects `deepestRuleAt`.
+  The caret selects `deepestRuleAt`. Both only while the buffer is at the
+  analysis's version: after an edit the tree stays on show, but a click says
+  it is out of date instead of selecting other text.
 
 The client (`src/client/derivationTree.ts`) asks while the view is visible: on
 editor switch, on `microjava/analysed` for the active file, and on every tier
