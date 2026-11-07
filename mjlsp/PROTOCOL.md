@@ -364,6 +364,10 @@ About the shape:
 - **The stack is capped at 32 frames**, and `omittedFrames` counts the rest. A
   `StackOverflowError` from a left-recursive rule has a thousand identical
   frames, and the count is what tells the student it recursed.
+- **`message` is capped at 2,000 characters**, ending in `... (cut, N chars in
+  all)` when cut. `getMessage()` is the student's to override: one that throws
+  is reported as `<getMessage() threw X>` rather than failing the answer. The
+  cause chain is walked by identity, never through the student's `equals`.
 
 **After a crash, everything past the parse is collected defensively**, and only
 then. If the parser *returned* normally, a throw from the symbol-table walk is

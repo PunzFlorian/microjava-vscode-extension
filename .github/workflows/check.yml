@@ -24,7 +24,7 @@ jobs:
       EXPECTED_PENDING: 67
       EXPECTED_JAVA_CHECKS: 74
       # CrashSelfTest needs no compiler, so it must actually run here.
-      EXPECTED_CRASH_CHECKS: 16
+      EXPECTED_CRASH_CHECKS: 21
 
     steps:
       - uses: actions/checkout@v7
