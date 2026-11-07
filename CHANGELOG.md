@@ -31,6 +31,12 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   1,000,000 characters is stopped instead of flooding the output panel, and a
   compile that takes more than 60 seconds is stopped too.
 
+### Fixed
+
+- After an edit, the derivation tree and its graph keep showing the last
+  analysis, but clicking a node or moving the caret no longer selects by its
+  old positions until the next analysis lands (#56).
+
 ## [0.6.0] — 2026-10-27
 
 A derivation tree shows the calls the student's own parser made for the open
