@@ -20,6 +20,10 @@ public final class CrashSelfTest {
         terminatesOnACauseCycle();
         classifiesFrames();
         capsTheStackAndSaysSo();
+        walksTheCausesByIdentity();
+        survivesAThrowingHashCode();
+        survivesAThrowingGetMessage();
+        capsAHugeMessageAndSaysSo();
 
         if (failures.isEmpty()) {
             System.out.println("mjlsp crash self-test: " + checks + " checks passed");
@@ -117,7 +121,87 @@ public final class CrashSelfTest {
         is("a message-less throwable reports none", null, crash.get("message"));
     }
 
+    // --- the student's own throwables ----------------------------------------
+    // Everything Crash calls on a throwable but getClass() is the student's to override.
+
+    /** A value-based equals: every instance equals every other, as a lazy record-like class would. */
+    private static final class LookAlike extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        LookAlike(String message, Throwable cause) {
+            super(message, cause);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof LookAlike;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
+    }
+
+    private static final class ThrowingHashCode extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public int hashCode() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static final class ThrowingMessage extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public String getMessage() {
+            throw new IllegalStateException();
+        }
+    }
+
+    /** Distinct throwables that equal each other are still distinct causes; by equals, the walk stops at the middle. */
+    private static void walksTheCausesByIdentity() {
+        Throwable middle = new LookAlike("middle", new LookAlike("inner", null));
+        Map<String, Object> crash = Crash.describe(new LookAlike("outer", middle));
+
+        is("a look-alike cause is still walked to", "inner", crash.get("message"));
+    }
+
+    private static void survivesAThrowingHashCode() {
+        Map<String, Object> crash = describeOrNull(new ThrowingHashCode());
+
+        is("a throwing hashCode is still described", ThrowingHashCode.class.getName(),
+                crash == null ? null : crash.get("exception"));
+    }
+
+    private static void survivesAThrowingGetMessage() {
+        Map<String, Object> crash = describeOrNull(new ThrowingMessage());
+
+        is("a throwing getMessage is named in its place",
+                "<getMessage() threw java.lang.IllegalStateException>",
+                crash == null ? null : crash.get("message"));
+    }
+
+    private static void capsAHugeMessageAndSaysSo() {
+        Map<String, Object> crash = Crash.describe(new RuntimeException("x".repeat(5_000_000)));
+        String message = (String) crash.get("message");
+
+        is("a huge message is capped", true, message.length() < 2100);
+        is("the cut says how long it was", true, message.endsWith("(cut, 5000000 chars in all)"));
+    }
+
     // --- helpers -----------------------------------------------------------
+
+    /** Null when describing threw, so one broken case fails its own check and not the run. */
+    private static Map<String, Object> describeOrNull(Throwable thrown) {
+        try {
+            return Crash.describe(thrown);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
 
     /** A throwable whose stack is exactly one frame, of our choosing. */
     private static Throwable thrownFrom(String className, String method, int line) {
