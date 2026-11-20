@@ -35,7 +35,7 @@ export class TokenTree implements vscode.TreeDataProvider<TokenNode>, vscode.Dis
                 }
             }),
             vscode.window.onDidChangeTextEditorSelection((event) => this.follow(event.textEditor)),
-            vscode.commands.registerCommand(REVEAL_COMMAND, revealToken)
+            vscode.commands.registerCommand(REVEAL_COMMAND, revealToken),
         ];
     }
 
@@ -70,7 +70,7 @@ export class TokenTree implements vscode.TreeDataProvider<TokenNode>, vscode.Dis
                 if (asked === this.latest) {
                     this.show(uri, tokenView({ unavailable: `The language server did not answer: ${error}` }));
                 }
-            }
+            },
         );
     }
 
@@ -119,8 +119,9 @@ export class TokenTree implements vscode.TreeDataProvider<TokenNode>, vscode.Dis
         const caret = editor.selection.active;
         const index = tokenIndexAt(this.nodes, caret.line + 1, caret.character + 1);
         if (index >= 0 && this.view.selection[0] !== this.nodes[index]) {
-            this.view.reveal(this.nodes[index], { select: true, focus: false })
-                .then(undefined, () => { /* the tree re-rendered in between; the next caret move retries */ });
+            this.view.reveal(this.nodes[index], { select: true, focus: false }).then(undefined, () => {
+                /* the tree re-rendered in between; the next caret move retries */
+            });
         }
     }
 }

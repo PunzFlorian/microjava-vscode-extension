@@ -14,7 +14,7 @@ export const MILESTONE_CLASS: Readonly<Record<Milestone, string | null>> = {
     scanner: 'ssw.mj.impl.Scanner',
     parser: 'ssw.mj.impl.Parser',
     tab: 'ssw.mj.impl.Tab',
-    code: 'ssw.mj.impl.Code'
+    code: 'ssw.mj.impl.Code',
 };
 
 /** How the rows compare. Negative when `left` is the earlier milestone. */
@@ -50,21 +50,22 @@ function ladder(passes: (row: Exclude<Milestone, 'nothing'>) => boolean): Milest
 
 /** The row the student's classes would put them at if every one of them worked. */
 function presenceRow(probe: ProbeResult): Milestone {
-    return ladder(row => probe.classes[MILESTONE_CLASS[row]!] === true);
+    return ladder((row) => probe.classes[MILESTONE_CLASS[row]!] === true);
 }
 
 /** The row the behaviour checks put the compiler at, or null without them. */
 function behaviourRow(probe: ProbeResult): Milestone | null {
     const checks = probe.behaviour;
-    return checks ? ladder(row => checks[row]) : null;
+    return checks ? ladder((row) => checks[row]) : null;
 }
 
 /** The student's classes that are present but fail their behaviour check (the handout's stubs). */
 function unfinishedClasses(probe: ProbeResult): string[] {
     const row = milestoneOf(probe);
     const byPresence = presenceRow(probe);
-    return MILESTONES
-        .filter((candidate) => compareMilestones(candidate, row) > 0 && compareMilestones(candidate, byPresence) <= 0)
+    return MILESTONES.filter(
+        (candidate) => compareMilestones(candidate, row) > 0 && compareMilestones(candidate, byPresence) <= 0,
+    )
         .map((candidate) => MILESTONE_CLASS[candidate])
         .filter((className): className is string => className !== null);
 }
@@ -73,8 +74,7 @@ function unfinishedClasses(probe: ProbeResult): string[] {
 export function backfilledClasses(probe: ProbeResult): string[] {
     // Presence, not the row: a stub above the row shadows the jar, so nothing is stood in for.
     const row = presenceRow(probe);
-    return MILESTONES
-        .filter((candidate) => compareMilestones(candidate, row) > 0)
+    return MILESTONES.filter((candidate) => compareMilestones(candidate, row) > 0)
         .map((candidate) => MILESTONE_CLASS[candidate])
         .filter((className): className is string => className !== null);
 }
@@ -98,7 +98,7 @@ const REQUIRES: Readonly<Record<Feature, Milestone>> = {
     diagnostics: 'parser',
     derivationTree: 'parser',
     resolution: 'tab',
-    bytecode: 'code'
+    bytecode: 'code',
 };
 
 /** Whether a row is allowed to offer a feature. */
@@ -117,7 +117,7 @@ const LABEL: Readonly<Record<Milestone, string>> = {
     scanner: 'Scanner',
     parser: '+ Parser',
     tab: '+ Tab',
-    code: '+ Code'
+    code: '+ Code',
 };
 
 export function milestoneLabel(row: Milestone): string {
@@ -143,6 +143,6 @@ export function capabilitiesOf(probe: ProbeResult): Capabilities {
         backfilled: backfilledClasses(probe),
         missingInfrastructure: missingEssentials(probe),
         unfinished: unfinishedClasses(probe),
-        recovers: probe.behaviour ? probe.behaviour.recovery : null
+        recovers: probe.behaviour ? probe.behaviour.recovery : null,
     };
 }

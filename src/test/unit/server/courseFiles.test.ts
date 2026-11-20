@@ -8,44 +8,37 @@ import { fixture as read } from '../support/files';
  */
 
 suite('course files', () => {
+    test('prims.mj parses without errors', () => {
+        assert.deepStrictEqual(analyze(read('prims.mj')).errors, []);
+    });
 
-  test('prims.mj parses without errors', () => {
-    assert.deepStrictEqual(analyze(read('prims.mj')).errors, []);
-  });
+    test('test.mj parses without errors', () => {
+        assert.deepStrictEqual(analyze(read('test.mj')).errors, []);
+    });
 
-  test('test.mj parses without errors', () => {
-    assert.deepStrictEqual(analyze(read('test.mj')).errors, []);
-  });
+    test('collects the symbols of test.mj', () => {
+        const result = analyze(read('test.mj'));
 
-  test('collects the symbols of test.mj', () => {
-    const result = analyze(read('test.mj'));
+        assert.deepStrictEqual(result.classes, ['Inner']);
+        assert.deepStrictEqual(result.methods.sort(), ['Call', 'Func', 'Math', 'Structs', 'main']);
 
-    assert.deepStrictEqual(result.classes, ['Inner']);
-    assert.deepStrictEqual(
-      result.methods.sort(),
-      ['Call', 'Func', 'Math', 'Structs', 'main']
-    );
+        // One representative of each declaration form the file uses.
+        for (const name of [
+            'const1', // constant
+            'ii', // global
+            'arr2', // global array
+            'ch', // class field
+            'val', // formal parameter
+            'in', // local
+        ]) {
+            assert.ok(result.variables.includes(name), `${name} missing from variables`);
+        }
+    });
 
-    // One representative of each declaration form the file uses.
-    for (const name of [
-      'const1',  // constant
-      'ii',      // global
-      'arr2',    // global array
-      'ch',      // class field
-      'val',     // formal parameter
-      'in'       // local
-    ]) {
-      assert.ok(result.variables.includes(name), `${name} missing from variables`);
-    }
-  });
+    test('collects the symbols of prims.mj', () => {
+        const result = analyze(read('prims.mj'));
 
-  test('collects the symbols of prims.mj', () => {
-    const result = analyze(read('prims.mj'));
-
-    assert.deepStrictEqual(result.methods.sort(), ['main', 'printSum']);
-    assert.deepStrictEqual(
-      result.variables.sort(),
-      ['i', 'n', 'num', 'numbers', 'total']
-    );
-  });
+        assert.deepStrictEqual(result.methods.sort(), ['main', 'printSum']);
+        assert.deepStrictEqual(result.variables.sort(), ['i', 'n', 'num', 'numbers', 'total']);
+    });
 });

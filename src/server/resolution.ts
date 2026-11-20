@@ -10,7 +10,7 @@ import {
     SemanticTokensBuilder,
     SemanticTokensLegend,
     TextEdit,
-    WorkspaceEdit
+    WorkspaceEdit,
 } from 'vscode-languageserver';
 
 import { AnalyzeResult, SymbolInfo } from '../adapter/protocol';
@@ -92,7 +92,7 @@ export function referencesAt(
     result: AnalyzeResult,
     uri: string,
     position: Position,
-    includeDeclaration: boolean
+    includeDeclaration: boolean,
 ): Location[] {
     const resolved = resolve(result);
     const found = occurrenceAt(resolved, position.line + 1, position.character + 1);
@@ -151,10 +151,10 @@ export function hoverAt(result: AnalyzeResult, position: Position): Hover | null
     return {
         contents: {
             kind: 'markdown',
-            value: ['```microjava', signatureOf(found.symbol, declaration.container), '```'].join('\n')
+            value: ['```microjava', signatureOf(found.symbol, declaration.container), '```'].join('\n'),
         },
         // The name under the caret, not the declaration.
-        range: rangeOf(found.name, found.line, found.col)
+        range: rangeOf(found.name, found.line, found.col),
     };
 }
 
@@ -177,7 +177,7 @@ function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: st
         claimed.add(`${site.line}:${site.col}`);
     }
     const missed = result.tokens.find(
-        (token) => token.kind === 'ident' && token.val === name && !claimed.has(`${token.line}:${token.col}`)
+        (token) => token.kind === 'ident' && token.val === name && !claimed.has(`${token.line}:${token.col}`),
     );
     if (!missed) {
         return null;
@@ -189,7 +189,7 @@ function unclaimedOccurrence(result: AnalyzeResult, resolved: Resolved, name: st
             entry.type === 'check' &&
             entry.operation === 'exit' &&
             entry.token?.line === missed.line &&
-            entry.token?.col === missed.col
+            entry.token?.col === missed.col,
     );
     const rule = consumer?.in?.replace(/\$\d+$/, '');
     return rule
@@ -214,10 +214,7 @@ function renameTarget(result: AnalyzeResult, resolved: Resolved, position: Posit
  * Whether the caret is on something this can rename, and its extent.
  * A string is a refusal shown to the student.
  */
-export function prepareRenameAt(
-    result: AnalyzeResult,
-    position: Position
-): Range | RenameRefusal {
+export function prepareRenameAt(result: AnalyzeResult, position: Position): Range | RenameRefusal {
     const target = renameTarget(result, resolve(result), position);
     if (typeof target === 'string') {
         return target;
@@ -233,7 +230,7 @@ export function renameAt(
     result: AnalyzeResult,
     uri: string,
     position: Position,
-    newName: string
+    newName: string,
 ): WorkspaceEdit | RenameRefusal {
     const trimmed = newName.trim();
     if (!IDENT_PATTERN.test(trimmed)) {
@@ -275,7 +272,7 @@ export function renameAt(
     }
 
     const edits: TextEdit[] = [
-        { range: rangeOf(declaration.name, declaration.line, declaration.col), newText: trimmed }
+        { range: rangeOf(declaration.name, declaration.line, declaration.col), newText: trimmed },
     ];
     for (const use of usesOf(resolved.uses, symbol)) {
         edits.push({ range: rangeOf(use.name, use.line, use.col), newText: trimmed });
@@ -293,7 +290,7 @@ function captureBy(
     uses: readonly UseBinding[],
     symbol: SymbolInfo,
     container: SymbolInfo | null,
-    newName: string
+    newName: string,
 ): RenameRefusal | null {
     for (const use of uses) {
         const at = container ? use.chain.indexOf(container) : -1;
@@ -319,7 +316,7 @@ function captureBy(
 /** Standard LSP names, so every theme colours them; the client indexes into these arrays. */
 export const SEMANTIC_TOKENS_LEGEND: SemanticTokensLegend = {
     tokenTypes: ['namespace', 'class', 'method', 'property', 'parameter', 'variable'],
-    tokenModifiers: ['declaration', 'readonly', 'static']
+    tokenModifiers: ['declaration', 'readonly', 'static'],
 };
 
 const DECLARATION = 1 << 0;
@@ -373,7 +370,7 @@ export function semanticTokensOf(result: AnalyzeResult): SemanticTokens {
             site.col - 1,
             site.name.length,
             SEMANTIC_TOKENS_LEGEND.tokenTypes.indexOf(site.type),
-            site.modifiers
+            site.modifiers,
         );
     }
     return builder.build();

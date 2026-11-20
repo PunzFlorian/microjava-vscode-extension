@@ -49,7 +49,11 @@ interface CompilerTierDeps {
     /** Path passed per call: the supervisor keys processes by it, and only this class knows which is current. */
     probe(compilerPath: string): Promise<ProbeResult>;
     /** `wanted` turns false once a newer version or a compiler change supersedes the request. */
-    analyze(compilerPath: string, request: { path: string; source: string }, wanted: () => boolean): Promise<AnalyzeResult>;
+    analyze(
+        compilerPath: string,
+        request: { path: string; source: string },
+        wanted: () => boolean,
+    ): Promise<AnalyzeResult>;
     scan(compilerPath: string, request: { path: string; source: string; limit?: number }): Promise<ScanResult>;
     /** Drops the compiler's class loader. Rejecting is survivable: the process is replaced, with a fresh loader. */
     recycle?(compilerPath: string): Promise<void>;
@@ -85,8 +89,8 @@ interface Pending {
 }
 
 export class CompilerTier {
-    private readonly deps:
-        Required<Pick<CompilerTierDeps, 'debounceMs' | 'reloadDebounceMs' | 'scheduler'>> & CompilerTierDeps;
+    private readonly deps: Required<Pick<CompilerTierDeps, 'debounceMs' | 'reloadDebounceMs' | 'scheduler'>> &
+        CompilerTierDeps;
     private compilerPath: string | null = null;
     private searched: readonly string[] = [];
     /** Whether {@link setCompiler} ran; otherwise "no compiler" at startup is a no-op and `searched` never shows. */
@@ -124,7 +128,7 @@ export class CompilerTier {
             debounceMs: DEFAULT_DEBOUNCE_MS,
             reloadDebounceMs: DEFAULT_RELOAD_DEBOUNCE_MS,
             scheduler: setTimeoutScheduler,
-            ...deps
+            ...deps,
         };
     }
 
@@ -167,14 +171,20 @@ export class CompilerTier {
      * (the diagnostics pull does) and is not version-checked: the view keeps the last tree.
      */
     derivation(uri: string): LastAnalysisAnswer {
-        return this.lastAnalysis(uri, 'derivationTree',
-            "The derivation tree shows your own Parser's calls, so it appears once your Parser parses.");
+        return this.lastAnalysis(
+            uri,
+            'derivationTree',
+            "The derivation tree shows your own Parser's calls, so it appears once your Parser parses.",
+        );
     }
 
     /** The last analysis, for the bytecode view; as {@link derivation}. */
     bytecode(uri: string): LastAnalysisAnswer {
-        return this.lastAnalysis(uri, 'bytecode',
-            'The bytecode view shows the code your own Code class generates, so it appears at + Code.');
+        return this.lastAnalysis(
+            uri,
+            'bytecode',
+            'The bytecode view shows the code your own Code class generates, so it appears at + Code.',
+        );
     }
 
     private lastAnalysis(uri: string, feature: 'derivationTree' | 'bytecode', belowRow: string): LastAnalysisAnswer {
@@ -277,13 +287,20 @@ export class CompilerTier {
             return { kind: 'tokens', result };
         } catch (error) {
             // A failed scan leaves diagnostics alone: they fail on their own, and rule out from there.
-            if (error instanceof Error && error.name === 'AdapterUnavailableError' && this.compilerPath === compilerPath) {
+            if (
+                error instanceof Error &&
+                error.name === 'AdapterUnavailableError' &&
+                this.compilerPath === compilerPath
+            ) {
                 this.scannable = false;
                 if (this.ruledOut) {
                     this.deps.onInvalidated(); // the lexical errors on screen go back to ANTLR
                 }
             }
-            return { kind: 'unavailable', why: `the scan failed: ${error instanceof Error ? error.message : String(error)}` };
+            return {
+                kind: 'unavailable',
+                why: `the scan failed: ${error instanceof Error ? error.message : String(error)}`,
+            };
         }
     }
 
@@ -370,10 +387,14 @@ export class CompilerTier {
         // may already have re-queued the same version for another compiler.
         const current = () => !this.disposed && this.pending.get(document.uri) === entry;
         try {
-            const result = await this.deps.analyze(compilerPath, {
-                path: document.path,
-                source: document.source
-            }, current);
+            const result = await this.deps.analyze(
+                compilerPath,
+                {
+                    path: document.path,
+                    source: document.source,
+                },
+                current,
+            );
             if (!current()) {
                 return;
             }
@@ -458,9 +479,9 @@ export class CompilerTier {
                 this.milestone = capabilities.row;
                 this.ruleOut(
                     `found a compiler at ${primaryOf(compilerPath)}, but the classpath is missing` +
-                    ` ${capabilities.missingInfrastructure.join(', ')} - part of the institute's` +
-                    ' infrastructure, not something you write. Put MicroJava.jar where the' +
-                    ' extension can find it, or point microjava.compilerPath at it.'
+                        ` ${capabilities.missingInfrastructure.join(', ')} - part of the institute's` +
+                        ' infrastructure, not something you write. Put MicroJava.jar where the' +
+                        ' extension can find it, or point microjava.compilerPath at it.',
                 );
                 return;
             }
@@ -469,17 +490,21 @@ export class CompilerTier {
             this.scannable = supports(capabilities.row, 'tokens');
             this.backfilled = capabilities.backfilled;
             this.unfinished = capabilities.unfinished;
-            this.recovers = supports(capabilities.row, 'diagnostics') && capabilities.recovers !== null
-                ? capabilities.recovers
-                : undefined;
+            this.recovers =
+                supports(capabilities.row, 'diagnostics') && capabilities.recovers !== null
+                    ? capabilities.recovers
+                    : undefined;
             if (!supports(capabilities.row, 'diagnostics')) {
                 // Below `parser` there is nothing to analyse with, so ANTLR answers. `nothing` is not
                 // named when the directory holds handout stubs ("no compiler classes" would be untrue).
-                const at = capabilities.row === 'nothing' && capabilities.unfinished.length > 0
-                    ? ''
-                    : ` is at ${milestoneLabel(capabilities.row)};`;
+                const at =
+                    capabilities.row === 'nothing' && capabilities.unfinished.length > 0
+                        ? ''
+                        : ` is at ${milestoneLabel(capabilities.row)};`;
                 const lexical = this.scannable ? ' Lexical errors come from your Scanner.' : '';
-                this.ruleOut(`${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}${lexical}`);
+                this.ruleOut(
+                    `${primaryOf(compilerPath)}${at || ':'} ${belowParser(capabilities.unfinished)}${lexical}`,
+                );
                 return;
             }
             this.ruledOut = undefined;
@@ -523,13 +548,15 @@ export class CompilerTier {
         const unfinished = this.unfinished.length > 0 ? [...this.unfinished] : undefined;
         const recovers = this.recovers;
         const reloading = this.reloading ? true : undefined;
-        if (this.state.tier === tier
-            && this.state.detail === detail
-            && this.state.milestone === this.milestone
-            && this.state.reloading === reloading
-            && this.state.recovers === recovers
-            && sameList(this.state.backfilled ?? [], backfilled ?? [])
-            && sameList(this.state.unfinished ?? [], unfinished ?? [])) {
+        if (
+            this.state.tier === tier &&
+            this.state.detail === detail &&
+            this.state.milestone === this.milestone &&
+            this.state.reloading === reloading &&
+            this.state.recovers === recovers &&
+            sameList(this.state.backfilled ?? [], backfilled ?? []) &&
+            sameList(this.state.unfinished ?? [], unfinished ?? [])
+        ) {
             return;
         }
         this.state = { tier, detail, milestone: this.milestone, backfilled, unfinished, recovers, reloading };
@@ -540,12 +567,15 @@ export class CompilerTier {
 /** Why a compiler below `parser` cannot analyse, naming the stub that stops it rather than a "missing" class. */
 function belowParser(unfinished: readonly string[]): string {
     if (unfinished.includes('ssw.mj.impl.Scanner')) {
-        return 'your Scanner does not produce tokens yet, so syntax errors come from the' +
-            ' extension\'s own grammar until it does.';
+        return (
+            'your Scanner does not produce tokens yet, so syntax errors come from the' +
+            " extension's own grammar until it does."
+        );
     }
     if (unfinished.includes('ssw.mj.impl.Parser')) {
-        return 'your Parser does not parse yet, so syntax errors come from the extension\'s' +
-            ' own grammar until it does.';
+        return (
+            "your Parser does not parse yet, so syntax errors come from the extension's" + ' own grammar until it does.'
+        );
     }
     return 'the extension needs ssw.mj.impl.Parser before it can analyse with your own compiler.';
 }
