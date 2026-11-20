@@ -206,7 +206,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint && npm run build:java && npm run build:fixtures",
-    "lint": "eslint src --max-warnings 0",
+    "lint": "eslint src --max-warnings 0 && prettier --check \"src/**/*.ts\"",
     "test": "mocha",
     "test:jvm": "mocha --no-config --ui tdd 'out/test/unit/jvm/**/*.test.js'",
     "antlr4ts": "antlr4ts -visitor -o src/grammar/generated src/grammar/MicroJava.g4",
@@ -221,7 +221,8 @@
     "build:milestones": "node mjlsp/build-milestones.mjs",
     "build:skeleton": "node mjlsp/build-skeleton.mjs",
     "build:fixtures": "npm run build:stub && npm run build:milestones && npm run build:skeleton",
-    "test:acceptance": "node tools/acceptance/run.js"
+    "test:acceptance": "node tools/acceptance/run.js",
+    "format": "prettier --write \"src/**/*.ts\""
   },
   "dependencies": {
     "antlr4ts": "^0.5.0-alpha.4",
@@ -240,6 +241,7 @@
     "antlr4ts-cli": "^0.5.0-alpha.4",
     "eslint": "^10.10.0",
     "mocha": "^12.0.0",
+    "prettier": "^3.10.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.73.0"
   }

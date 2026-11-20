@@ -9,10 +9,7 @@ const SOURCE_ROOTS = ['src/main/java', 'src', 'src/java', ''];
 const MAX_ANCESTORS = 4;
 
 /** Classpath directories only: a jar's source is not on disk, and a search could hit a same-named file. */
-export function classDirectoriesOf(
-    compilerPath: string | null,
-    isDirectory: (path: string) => boolean
-): string[] {
+export function classDirectoriesOf(compilerPath: string | null, isDirectory: (path: string) => boolean): string[] {
     return splitEntries(compilerPath ?? '').filter(isDirectory);
 }
 
@@ -39,7 +36,7 @@ export function sourcePathOf(frame: CrashFrame, join: JavaSourceDeps['join']): s
 export function findJavaSource(
     frame: CrashFrame,
     classDirectories: readonly string[],
-    deps: JavaSourceDeps
+    deps: JavaSourceDeps,
 ): string | null {
     const relative = sourcePathOf(frame, deps.join);
     if (!relative) {
@@ -49,9 +46,7 @@ export function findJavaSource(
         let ancestor = directory;
         for (let level = 0; level <= MAX_ANCESTORS; level++) {
             for (const root of SOURCE_ROOTS) {
-                const candidate = root
-                    ? deps.join(ancestor, root, relative)
-                    : deps.join(ancestor, relative);
+                const candidate = root ? deps.join(ancestor, root, relative) : deps.join(ancestor, relative);
                 if (deps.exists(candidate)) {
                     return candidate;
                 }

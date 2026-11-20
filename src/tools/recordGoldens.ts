@@ -31,9 +31,7 @@ export const GOLDEN_FIXTURES = [
 ];
 
 /** Recorded against the stub compiler, which throws on `crash` (the reference parser never throws). */
-export const CRASH_FIXTURES = [
-    'Crashes.mj',
-];
+export const CRASH_FIXTURES = ['Crashes.mj'];
 
 export function goldenPath(fixture: string): string {
     return path.join(GOLDEN_DIR, `${fixture.replace(/\.mj$/, '')}.json`);
@@ -56,9 +54,7 @@ function format(value: unknown, indent = 0): string {
     if (entries.length === 0) {
         return '{}';
     }
-    const fields = entries.map(
-        ([key, field]) => `${pad}  ${JSON.stringify(key)}: ${format(field, indent + 1)}`,
-    );
+    const fields = entries.map(([key, field]) => `${pad}  ${JSON.stringify(key)}: ${format(field, indent + 1)}`);
     return `{\n${fields.join(',\n')}\n${pad}}`;
 }
 

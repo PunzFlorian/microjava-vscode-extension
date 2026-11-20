@@ -31,10 +31,7 @@ function tokensByLine(tokens: readonly TokenInfo[]): Map<number, TokenInfo[]> {
  * lands on the `;`), so shift to the preceding token only when it equals the message argument.
  * `TOKEN_EXPECTED` never matches (punctuation `val` is `"none"`), so it stays where the fix goes.
  */
-function offendingToken(
-    byLine: Map<number, TokenInfo[]>,
-    error: CompilerDiagnostic
-): TokenInfo | undefined {
+function offendingToken(byLine: Map<number, TokenInfo[]>, error: CompilerDiagnostic): TokenInfo | undefined {
     const line = byLine.get(error.line);
     if (!line) {
         // A lexical error: the lexeme was rejected, so no token is there.
@@ -79,7 +76,7 @@ export function errorDiagnostics(result: Pick<AnalyzeResult, 'tokens' | 'errors'
             severity: DiagnosticSeverity.Error,
             range: rangeOf(error, offendingToken(byLine, error)),
             message: error.message,
-            source: COMPILER_SOURCE
+            source: COMPILER_SOURCE,
         };
         if (error.code) {
             // `Errors.Message` enum name; null only means unclassified.

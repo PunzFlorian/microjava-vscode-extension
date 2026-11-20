@@ -1,11 +1,6 @@
 // Turns a compiler crash into one diagnostic: the Java line from the stack, the MicroJava
 // line from the trace's deepest unclosed rule. See docs/ARCHITECTURE.md "Crash vs PanicMode".
-import {
-    Diagnostic,
-    DiagnosticRelatedInformation,
-    DiagnosticSeverity,
-    Range,
-} from 'vscode-languageserver';
+import { Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Range } from 'vscode-languageserver';
 
 import { AnalyzeResult, CompilerCrash, CrashFrame, widthOf } from '../adapter/protocol';
 import { buildTraceTree, isRuleNode, TraceNode, TraceTree } from '../adapter/trace';
@@ -81,12 +76,7 @@ function rangeOf(result: AnalyzeResult, line: number, col: number): Range {
 }
 
 /** `NullPointerException at Parser.java:143 while parsing Statement (Crash.mj:4)`; clauses without a source are dropped. */
-function messageOf(
-    crash: CompilerCrash,
-    rule: TraceNode | null,
-    result: AnalyzeResult,
-    line: number | null
-): string {
+function messageOf(crash: CompilerCrash, rule: TraceNode | null, result: AnalyzeResult, line: number | null): string {
     const parts = [simpleName(crash.exception)];
 
     const frame = topCompilerFrame(crash);

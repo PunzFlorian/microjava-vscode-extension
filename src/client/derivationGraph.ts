@@ -84,11 +84,18 @@ export function layout(nodes: DerivationNode[], isOpen: (node: DerivationNode) =
 
 /** What the webview shows: the status lines above the drawing, as HTML, and the drawing as SVG. */
 export function derivationGraph(
-    nodes: DerivationNode[], isOpen: (node: DerivationNode) => boolean, selected?: string
+    nodes: DerivationNode[],
+    isOpen: (node: DerivationNode) => boolean,
+    selected?: string,
 ): { header: string; svg: string } {
-    const header = nodes.filter((node) => node.status).map((node) =>
-        `<p class="${escape(node.icon.split('~')[0])}" title="${escape(node.tooltip ?? '')}">${escape(node.label)}` +
-        `${node.description ? ` <span class="description">${escape(node.description)}</span>` : ''}</p>`).join('');
+    const header = nodes
+        .filter((node) => node.status)
+        .map(
+            (node) =>
+                `<p class="${escape(node.icon.split('~')[0])}" title="${escape(node.tooltip ?? '')}">${escape(node.label)}` +
+                `${node.description ? ` <span class="description">${escape(node.description)}</span>` : ''}</p>`,
+        )
+        .join('');
     const { roots, width, height } = layout(nodes, isOpen);
     if (roots.length === 0) {
         return { header, svg: '' };
@@ -104,24 +111,34 @@ export function derivationGraph(
             edges.push(`<line x1="${from.x}" y1="${from.y + HEIGHT}" x2="${x}" y2="${y}"/>`);
         }
         const left = x - w / 2;
-        const classes = [KIND[node.icon] ?? 'rule', node.dimmed && 'dimmed', node.at && 'link', node.id === selected && 'selected']
-            .filter(Boolean).join(' ');
+        const classes = [
+            KIND[node.icon] ?? 'rule',
+            node.dimmed && 'dimmed',
+            node.at && 'link',
+            node.id === selected && 'selected',
+        ]
+            .filter(Boolean)
+            .join(' ');
         const title = [node.label, node.description, node.tooltip].filter(Boolean).join('\n');
-        const toggle = node.children.length > 0
-            ? `<text class="toggle" data-toggle="${escape(node.id)}" x="${left + w - PAD - TOGGLE / 2}" y="${y + HEIGHT / 2}">` +
-              `${placed.open ? '−' : '+'}</text>`
-            : '';
-        boxes.push(`<g class="${classes}" data-id="${escape(node.id)}"><title>${escape(title)}</title>` +
-            `<rect x="${left}" y="${y}" width="${w}" height="${HEIGHT}" rx="3"/>` +
-            `<text x="${left + PAD}" y="${y + HEIGHT / 2}">${escape(node.label)}</text>${toggle}</g>`);
+        const toggle =
+            node.children.length > 0
+                ? `<text class="toggle" data-toggle="${escape(node.id)}" x="${left + w - PAD - TOGGLE / 2}" y="${y + HEIGHT / 2}">` +
+                  `${placed.open ? '−' : '+'}</text>`
+                : '';
+        boxes.push(
+            `<g class="${classes}" data-id="${escape(node.id)}"><title>${escape(title)}</title>` +
+                `<rect x="${left}" y="${y}" width="${w}" height="${HEIGHT}" rx="3"/>` +
+                `<text x="${left + PAD}" y="${y + HEIGHT / 2}">${escape(node.label)}</text>${toggle}</g>`,
+        );
         for (let i = placed.children.length - 1; i >= 0; i--) {
             stack.push({ placed: placed.children[i], from: placed });
         }
     }
     return {
         header,
-        svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
-            `<g class="edges">${edges.join('')}</g>${boxes.join('')}</svg>`
+        svg:
+            `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+            `<g class="edges">${edges.join('')}</g>${boxes.join('')}</svg>`,
     };
 }
 
@@ -196,8 +213,8 @@ vscode.postMessage({ ready: true });
 const KIND: Record<string, string> = {
     'symbol-method': 'rule',
     'symbol-constant': 'terminal',
-    'error': 'error',
-    'debug-step-over': 'recover'
+    error: 'error',
+    'debug-step-over': 'recover',
 };
 
 function escape(text: string): string {

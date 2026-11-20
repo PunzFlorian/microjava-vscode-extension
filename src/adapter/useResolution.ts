@@ -87,7 +87,7 @@ function classNamed(program: SymbolInfo | null, name: string | null): SymbolInfo
 export function resolveUses(
     tree: TraceTree,
     symtab: Symtab,
-    join: JoinResult = joinSymbols(tree, symtab)
+    join: JoinResult = joinSymbols(tree, symtab),
 ): UseBinding[] {
     const program = symtab.program;
     const predeclared = new Set(symtab.predeclared);
@@ -151,9 +151,10 @@ export function resolveUses(
                 }
 
                 // A singleton is a Var whose unnamed class type carries the fields itself.
-                const owner = previous?.kind === 'Var' && previous.members
-                    ? previous
-                    : classNamed(program, elementTypeName(previous?.type ?? null));
+                const owner =
+                    previous?.kind === 'Var' && previous.members
+                        ? previous
+                        : classNamed(program, elementTypeName(previous?.type ?? null));
                 const symbol = lookup(owner, ident.name);
                 previous = symbol;
                 out.push({
@@ -182,9 +183,7 @@ export function resolveAnalysis(result: AnalyzeResult): UseBinding[] {
 
 /** The use at a caret position (1-based, inclusive columns), if any. */
 export function useAt(uses: readonly UseBinding[], line: number, col: number): UseBinding | null {
-    return (
-        uses.find((use) => use.line === line && col >= use.col && col <= use.col + use.name.length - 1) ?? null
-    );
+    return uses.find((use) => use.line === line && col >= use.col && col <= use.col + use.name.length - 1) ?? null;
 }
 
 /** Every use that binds to one symbol; complete, which is what makes rename safe. */
