@@ -14,11 +14,12 @@ investigated.
 - `npm install`, then `npm run build:java` for `mjlsp/mjlsp.jar`.
 - The course's files are not in the repository. Put them in place locally
   (all gitignored), then run `npm run build:fixtures`:
-  - `MicroJava.jar` in the repository root. The stub compiler, the milestone
-    rows and the goldens are cut from it.
+  - `MicroJava.jar` in the repository root, the compiler from the course. The
+    stub compiler and the milestone rows are built from it locally and never
+    committed; the goldens are its recorded output (JSON, no compiler code).
   - `mjlsp/skeleton/MicroJavaSkeleton.zip`, the course handout, and optionally
-    graded submissions as `mjlsp/skeleton/submissions/P-<n>.zip` (the four
-    `impl` files each). `build:skeleton` builds `week0` and one state per
+    your own graded submissions as `mjlsp/skeleton/submissions/P-<n>.zip` (the
+    four `impl` files each). `build:skeleton` builds `week0` and one state per
     submission.
 
   Tests that need a missing input skip rather than fail, which is why CI
