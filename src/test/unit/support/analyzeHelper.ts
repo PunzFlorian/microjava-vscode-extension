@@ -1,5 +1,5 @@
 import { CharStreams, CommonTokenStream, Token } from 'antlr4ts';
-import { ANTLRErrorListener, RecognitionException, Recognizer } from 'antlr4ts';
+import { ANTLRErrorListener, RecognitionException } from 'antlr4ts';
 import { MicroJavaLexer } from '../../../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../../../grammar/generated/MicroJavaParser';
 import { MethodScope, SymbolCollector, SymbolNode } from '../../../server/symbols';
@@ -26,10 +26,10 @@ interface AnalyzeResult {
 export function analyze(source: string): AnalyzeResult {
   const errors: SyntaxError[] = [];
 
-  const listener: ANTLRErrorListener<any> = {
+  const listener: ANTLRErrorListener<unknown> = {
     syntaxError(
-      _recognizer: Recognizer<any, any>,
-      _offendingSymbol: any,
+      _recognizer: unknown,
+      _offendingSymbol: unknown,
       line: number,
       charPositionInLine: number,
       message: string,

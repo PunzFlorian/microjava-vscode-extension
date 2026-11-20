@@ -1,29 +1,27 @@
-import typescriptEslint from "@typescript-eslint/eslint-plugin";
-import tsParser from "@typescript-eslint/parser";
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
 
-export default [{
+export default tseslint.config(
+{
+    ignores: ["src/grammar/generated/**"],
+},
+js.configs.recommended,
+tseslint.configs.recommended,
+{
     files: ["**/*.ts"],
-}, {
-    plugins: {
-        "@typescript-eslint": typescriptEslint,
-    },
-
-    languageOptions: {
-        parser: tsParser,
-        ecmaVersion: 2022,
-        sourceType: "module",
-    },
-
     rules: {
-        "@typescript-eslint/naming-convention": ["warn", {
+        "@typescript-eslint/naming-convention": ["error", {
             selector: "import",
             format: ["camelCase", "PascalCase"],
         }],
 
-        curly: "warn",
-        eqeqeq: "warn",
-        "no-throw-literal": "warn",
-        semi: "warn",
+        // Leading underscore marks a parameter an interface makes us accept.
+        "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+
+        curly: "error",
+        eqeqeq: "error",
+        "no-throw-literal": "error",
+        semi: "error",
     },
 },
 
@@ -84,4 +82,4 @@ export default [{
             }],
         }],
     },
-}];
+});

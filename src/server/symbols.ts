@@ -162,10 +162,10 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         }
     }
 
-    visitTerminal(node: TerminalNode): void {
+    visitTerminal(_node: TerminalNode): void {
     }
 
-    visitErrorNode(node: ErrorNode): void {
+    visitErrorNode(_node: ErrorNode): void {
     }
 
     visitClassDecl(ctx: ClassDeclContext): void {

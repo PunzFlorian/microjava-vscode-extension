@@ -28,7 +28,7 @@ import {
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CharStreams, CommonTokenStream, Token } from "antlr4ts";
-import { ANTLRErrorListener, RecognitionException, Recognizer } from "antlr4ts";
+import { ANTLRErrorListener, RecognitionException } from "antlr4ts";
 import { fileURLToPath, pathToFileURL } from 'url';
 import { existsSync, statSync } from 'fs';
 import { dirname, join as joinPath } from 'path';
@@ -121,14 +121,14 @@ function toDocumentSymbol(node: SymbolNode): DocumentSymbol {
 const analysisCache = new Map<string, Analysis>();
 
 /** Collects lexer and parser errors; lexer errors have no token, so position comes from line/column. */
-class DiagnosticErrorListener implements ANTLRErrorListener<any> {
+class DiagnosticErrorListener implements ANTLRErrorListener<unknown> {
   public readonly diagnostics: Diagnostic[] = [];
   // Keyed on position + message: ANTLR reports one token from several rules.
   private readonly seen = new Set<string>();
 
   syntaxError(
-    _recognizer: Recognizer<any, any>,
-    offendingSymbol: any,
+    _recognizer: unknown,
+    offendingSymbol: unknown,
     line: number,
     charPositionInLine: number,
     msg: string,
