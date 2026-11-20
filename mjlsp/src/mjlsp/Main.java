@@ -20,6 +20,7 @@ import java.util.Map;
  */
 public final class Main {
 
+    /** Informational only (--version, the ready log); compatibility is PROTOCOL_VERSION. */
     static final String VERSION = "0.1.0";
     /** Bumped whenever the wire format changes incompatibly. See PROTOCOL.md. */
     static final int PROTOCOL_VERSION = 6;
