@@ -30,7 +30,6 @@ import {
   CompilerPathNotification,
   DERIVATION_REQUEST,
   DerivationResponse,
-  Tier,
   TIER_NOTIFICATION,
   TierState,
   TOKENS_REQUEST,
