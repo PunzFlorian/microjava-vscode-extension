@@ -120,4 +120,15 @@ suite('derivation view', () => {
         );
         assert.strictEqual(derivationView({ pending: true }).nodes[0].icon, 'sync~spin');
     });
+
+    test('the spans are only used for the document version they were found in', () => {
+        const derivation = derivationView({ version: 3, analysis: golden('Panic') });
+        assert.ok(derivation.current(3));
+        assert.ok(!derivation.current(4), 'after an edit a click or the caret would select old positions');
+    });
+
+    test('without a tree there are no spans to use', () => {
+        assert.ok(!derivationView({ pending: true }).current(1));
+        assert.ok(!derivationView({ unavailable: 'no compiler configured' }).current(1));
+    });
 });

@@ -41,7 +41,7 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
             this.view.onDidChangeVisibility(() => this.refresh()),
             vscode.window.onDidChangeActiveTextEditor(() => this.refresh()),
             vscode.window.onDidChangeTextEditorSelection((event) => this.follow(event.textEditor)),
-            vscode.commands.registerCommand(REVEAL_COMMAND, revealSpan),
+            vscode.commands.registerCommand(REVEAL_COMMAND, (uri: string, at: Span) => this.reveal(uri, at)),
             vscode.commands.registerCommand(TOGGLE_COMMAND, () => {
                 this.showTerminals = !this.showTerminals;
                 if (this.response) {
@@ -142,9 +142,9 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
         this.draw();
     }
 
-    /** Selects the innermost rule under the caret. Off by the edits since the last analysis until the next one lands. */
+    /** Selects the innermost rule under the caret; not while the tree is of an older version than the buffer. */
     private follow(editor: vscode.TextEditor): void {
-        if (editor.document.uri.toString() !== this.shownUri) {
+        if (editor.document.uri.toString() !== this.shownUri || !this.derivation.current(editor.document.version)) {
             return;
         }
         const caret = editor.selection.active;
@@ -194,7 +194,7 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
                     const source = vscode.window.visibleTextEditors.find(
                         (editor) => editor.document.uri.toString() === this.shownUri,
                     );
-                    void revealSpan(this.shownUri, at, source?.viewColumn ?? vscode.ViewColumn.One);
+                    void this.reveal(this.shownUri, at, source?.viewColumn ?? vscode.ViewColumn.One);
                 }
             }
         });
@@ -204,6 +204,20 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
         });
         this.graph = panel;
         this.refresh();
+    }
+
+    /** Selects a node's source, unless the buffer was edited since the tree's analysis: its spans would select other text. */
+    private async reveal(uri: string, at: Span, viewColumn?: vscode.ViewColumn): Promise<void> {
+        const document = vscode.workspace.textDocuments.find((open) => open.uri.toString() === uri);
+        if (!document || !this.derivation.current(document.version)) {
+            vscode.window.setStatusBarMessage(
+                "The derivation tree is of an older version of this file; it updates when your compiler's next analysis lands.",
+                5000,
+            );
+            return;
+        }
+        const range = new vscode.Range(at.startLine - 1, at.startCol - 1, at.endLine - 1, at.endCol - 1);
+        await vscode.window.showTextDocument(document, { selection: range, viewColumn });
     }
 
     private isOpen(node: DerivationNode): boolean {
@@ -225,11 +239,4 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
     }
 }
 
-async function revealSpan(
-    uri: string,
-    at: NonNullable<DerivationNode['at']>,
-    viewColumn?: vscode.ViewColumn,
-): Promise<void> {
-    const range = new vscode.Range(at.startLine - 1, at.startCol - 1, at.endLine - 1, at.endCol - 1);
-    await vscode.window.showTextDocument(vscode.Uri.parse(uri), { selection: range, viewColumn });
-}
+type Span = NonNullable<DerivationNode['at']>;
