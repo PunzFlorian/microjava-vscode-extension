@@ -179,7 +179,9 @@ suite('document symbols, while the file is unfinished', () => {
         assert.deepStrictEqual(outline(analyze('program P { void main (').documentSymbols), ['method main: void']);
     });
 
-    test('every prefix of the course file has an outline VS Code would accept', () => {
+    test('every prefix of the course file has an outline VS Code would accept', function () {
+        // About 1 s alone; the 2 s default times out on a loaded machine.
+        this.timeout(10000);
         // Typing the file one character at a time, as a student does.
         const source = fixture('test.mj');
         const failures: string[] = [];
