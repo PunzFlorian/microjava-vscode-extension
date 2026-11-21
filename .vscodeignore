@@ -30,5 +30,7 @@ mjlsp/stub-compiler.jar
 mjlsp/milestones/**
 mjlsp/skeleton/**
 
+# README images; the Marketplace page loads them from the repository.
+media/screenshots/**
 planning/**
 docs/**
