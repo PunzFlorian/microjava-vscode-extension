@@ -1,22 +1,22 @@
 import { CharStreams, CommonTokenStream, Token } from 'antlr4ts';
-import { ANTLRErrorListener, RecognitionException, Recognizer } from 'antlr4ts';
+import { ANTLRErrorListener, RecognitionException } from 'antlr4ts';
 import { MicroJavaLexer } from '../../../grammar/generated/MicroJavaLexer';
 import { MicroJavaParser } from '../../../grammar/generated/MicroJavaParser';
 import { MethodScope, SymbolCollector, SymbolNode } from '../../../server/symbols';
 
 interface SyntaxError {
-  line: number;
-  col: number;
-  message: string;
+    line: number;
+    col: number;
+    message: string;
 }
 
 interface AnalyzeResult {
-  errors: SyntaxError[];
-  variables: string[];
-  methods: string[];
-  classes: string[];
-  documentSymbols: SymbolNode[];
-  methodScopes: MethodScope[];
+    errors: SyntaxError[];
+    variables: string[];
+    methods: string[];
+    classes: string[];
+    documentSymbols: SymbolNode[];
+    methodScopes: MethodScope[];
 }
 
 /**
@@ -24,38 +24,38 @@ interface AnalyzeResult {
  * attached to both, feeding the symbol collector.
  */
 export function analyze(source: string): AnalyzeResult {
-  const errors: SyntaxError[] = [];
+    const errors: SyntaxError[] = [];
 
-  const listener: ANTLRErrorListener<any> = {
-    syntaxError(
-      _recognizer: Recognizer<any, any>,
-      _offendingSymbol: any,
-      line: number,
-      charPositionInLine: number,
-      message: string,
-      _e: RecognitionException | undefined
-    ): void {
-      errors.push({ line, col: charPositionInLine, message });
-    }
-  };
+    const listener: ANTLRErrorListener<unknown> = {
+        syntaxError(
+            _recognizer: unknown,
+            _offendingSymbol: unknown,
+            line: number,
+            charPositionInLine: number,
+            message: string,
+            _e: RecognitionException | undefined,
+        ): void {
+            errors.push({ line, col: charPositionInLine, message });
+        },
+    };
 
-  const lexer = new MicroJavaLexer(CharStreams.fromString(source));
-  lexer.removeErrorListeners();
-  lexer.addErrorListener(listener as ANTLRErrorListener<number>);
+    const lexer = new MicroJavaLexer(CharStreams.fromString(source));
+    lexer.removeErrorListeners();
+    lexer.addErrorListener(listener as ANTLRErrorListener<number>);
 
-  const parser = new MicroJavaParser(new CommonTokenStream(lexer));
-  parser.removeErrorListeners();
-  parser.addErrorListener(listener as ANTLRErrorListener<Token>);
+    const parser = new MicroJavaParser(new CommonTokenStream(lexer));
+    parser.removeErrorListeners();
+    parser.addErrorListener(listener as ANTLRErrorListener<Token>);
 
-  const collector = new SymbolCollector();
-  collector.visitProgram(parser.program());
+    const collector = new SymbolCollector();
+    collector.visitProgram(parser.program());
 
-  return {
-    errors,
-    variables: collector.variables,
-    methods: collector.methods,
-    classes: collector.classes,
-    documentSymbols: collector.documentSymbols,
-    methodScopes: collector.methodScopes
-  };
+    return {
+        errors,
+        variables: collector.variables,
+        methods: collector.methods,
+        classes: collector.classes,
+        documentSymbols: collector.documentSymbols,
+        methodScopes: collector.methodScopes,
+    };
 }

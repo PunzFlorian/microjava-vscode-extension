@@ -61,15 +61,9 @@ export class AdapterConnection {
     static start(options: StartAdapterOptions): AdapterConnection {
         // `compilerPath` is itself a classpath; adapter first, then its entries in order.
         // Absolute, because the JVM runs in `scratch`, not here.
-        const compilerPath = joinEntries(splitEntries(options.compilerPath).map(entry => path.resolve(entry)));
+        const compilerPath = joinEntries(splitEntries(options.compilerPath).map((entry) => path.resolve(entry)));
         const classpath = joinEntries([path.resolve(options.adapterJar), compilerPath]);
-        const args = [
-            '-cp',
-            classpath,
-            'mjlsp.Main',
-            '--compiler',
-            compilerPath,
-        ];
+        const args = ['-cp', classpath, 'mjlsp.Main', '--compiler', compilerPath];
 
         // `TracingClassLoader` writes instrumented `ssw/mj/...class` files into the cwd
         // (javassist `debugWriteFile()`); keep them out of the student's workspace.

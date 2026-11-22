@@ -48,7 +48,7 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
                     this.show(this.shownUri, this.response);
                 }
             }),
-            vscode.commands.registerCommand(GRAPH_COMMAND, () => this.showGraph())
+            vscode.commands.registerCommand(GRAPH_COMMAND, () => this.showGraph()),
         ];
     }
 
@@ -90,7 +90,7 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
                 if (asked === this.latest) {
                     this.show(uri, { unavailable: `The language server did not answer: ${error}` });
                 }
-            }
+            },
         );
     }
 
@@ -103,15 +103,21 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
     }
 
     getTreeItem(node: DerivationNode): vscode.TreeItem {
-        const state = node.children.length === 0 ? vscode.TreeItemCollapsibleState.None
-            : node.expanded ? vscode.TreeItemCollapsibleState.Expanded
-                : vscode.TreeItemCollapsibleState.Collapsed;
+        const state =
+            node.children.length === 0
+                ? vscode.TreeItemCollapsibleState.None
+                : node.expanded
+                  ? vscode.TreeItemCollapsibleState.Expanded
+                  : vscode.TreeItemCollapsibleState.Collapsed;
         const item = new vscode.TreeItem(node.label, state);
         // Stable across analyses, so what the student opened stays open as they type.
         item.id = node.id;
         item.description = node.description;
         item.tooltip = node.tooltip;
-        item.iconPath = new vscode.ThemeIcon(node.icon, node.dimmed ? new vscode.ThemeColor('disabledForeground') : undefined);
+        item.iconPath = new vscode.ThemeIcon(
+            node.icon,
+            node.dimmed ? new vscode.ThemeColor('disabledForeground') : undefined,
+        );
         if (node.at && this.shownUri) {
             // A command, not a selection listener: `follow` selects nodes too, and must not jump the editor back.
             item.command = { title: 'Go to source', command: REVEAL_COMMAND, arguments: [this.shownUri, node.at] };
@@ -147,8 +153,9 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
             return;
         }
         if (this.view.visible && this.view.selection[0] !== node) {
-            this.view.reveal(node, { select: true, focus: false })
-                .then(undefined, () => { /* the tree re-rendered in between; the next caret move retries */ });
+            this.view.reveal(node, { select: true, focus: false }).then(undefined, () => {
+                /* the tree re-rendered in between; the next caret move retries */
+            });
         }
         if (this.graph?.visible && this.selected !== node.id) {
             this.selected = node.id;
@@ -164,8 +171,12 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
             this.graph.reveal(undefined, true);
             return;
         }
-        const panel = vscode.window.createWebviewPanel('microjava.derivationGraph', 'Derivation Tree',
-            { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
+        const panel = vscode.window.createWebviewPanel(
+            'microjava.derivationGraph',
+            'Derivation Tree',
+            { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+            { enableScripts: true },
+        );
         panel.webview.html = graphPage(randomBytes(16).toString('base64'));
         // A hidden webview is thrown away and reloads when shown again; it says `ready` each time.
         panel.webview.onDidReceiveMessage((message: { ready?: true; toggle?: string; select?: string }) => {
@@ -180,13 +191,17 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
             } else if (message.select) {
                 const at = findNode(this.derivation.nodes, message.select)?.at;
                 if (at && this.shownUri) {
-                    const source = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === this.shownUri);
+                    const source = vscode.window.visibleTextEditors.find(
+                        (editor) => editor.document.uri.toString() === this.shownUri,
+                    );
                     void this.reveal(this.shownUri, at, source?.viewColumn ?? vscode.ViewColumn.One);
                 }
             }
         });
         panel.onDidChangeViewState(() => this.refresh());
-        panel.onDidDispose(() => { this.graph = undefined; });
+        panel.onDidDispose(() => {
+            this.graph = undefined;
+        });
         this.graph = panel;
         this.refresh();
     }
@@ -195,7 +210,10 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
     private async reveal(uri: string, at: Span, viewColumn?: vscode.ViewColumn): Promise<void> {
         const document = vscode.workspace.textDocuments.find((open) => open.uri.toString() === uri);
         if (!document || !this.derivation.current(document.version)) {
-            vscode.window.setStatusBarMessage('The derivation tree is of an older version of this file; it updates when your compiler\'s next analysis lands.', 5000);
+            vscode.window.setStatusBarMessage(
+                "The derivation tree is of an older version of this file; it updates when your compiler's next analysis lands.",
+                5000,
+            );
             return;
         }
         const range = new vscode.Range(at.startLine - 1, at.startCol - 1, at.endLine - 1, at.endCol - 1);
@@ -211,10 +229,12 @@ export class DerivationTree implements vscode.TreeDataProvider<DerivationNode>, 
         if (!this.graph) {
             return;
         }
-        this.graph.title = this.shownUri ? `Derivation: ${path.basename(vscode.Uri.parse(this.shownUri).path)}` : 'Derivation Tree';
+        this.graph.title = this.shownUri
+            ? `Derivation: ${path.basename(vscode.Uri.parse(this.shownUri).path)}`
+            : 'Derivation Tree';
         void this.graph.webview.postMessage({
             ...derivationGraph(this.derivation.nodes, (node) => this.isOpen(node), this.selected),
-            reveal
+            reveal,
         });
     }
 }

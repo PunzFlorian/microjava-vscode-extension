@@ -10,7 +10,9 @@ import { BytecodeListing, bytecodeListing, methodAt } from './bytecodeView';
 const SCHEME = 'microjava-bytecode';
 const SHOW_COMMAND = 'microjava.showBytecode';
 
-export class BytecodeDocuments implements vscode.TextDocumentContentProvider, vscode.DocumentLinkProvider, vscode.Disposable {
+export class BytecodeDocuments
+    implements vscode.TextDocumentContentProvider, vscode.DocumentLinkProvider, vscode.Disposable
+{
     /** By bytecode URI; kept so a `pending` answer leaves the last listing up, and for links and caret follow. */
     private readonly listings = new Map<string, BytecodeListing>();
     /** The method each listing was last scrolled to, so the caret only scrolls it on entering another. */
@@ -29,7 +31,7 @@ export class BytecodeDocuments implements vscode.TextDocumentContentProvider, vs
             vscode.workspace.onDidCloseTextDocument((document) => {
                 this.listings.delete(document.uri.toString());
                 this.followed.delete(document.uri.toString());
-            })
+            }),
         ];
     }
 
@@ -69,12 +71,17 @@ export class BytecodeDocuments implements vscode.TextDocumentContentProvider, vs
     provideDocumentLinks(document: vscode.TextDocument): vscode.DocumentLink[] {
         const listing = this.listings.get(document.uri.toString());
         const source = vscode.Uri.parse(document.uri.query);
-        return (listing?.methods ?? []).flatMap((method) => method.at
-            ? [new vscode.DocumentLink(
-                new vscode.Range(method.header, 0, method.header, method.name.length),
-                // The `#L` fragment is how VS Code's opener takes a position (1-based).
-                source.with({ fragment: `L${method.at.line + 1},${method.at.character + 1}` }))]
-            : []);
+        return (listing?.methods ?? []).flatMap((method) =>
+            method.at
+                ? [
+                      new vscode.DocumentLink(
+                          new vscode.Range(method.header, 0, method.header, method.name.length),
+                          // The `#L` fragment is how VS Code's opener takes a position (1-based).
+                          source.with({ fragment: `L${method.at.line + 1},${method.at.character + 1}` }),
+                      ),
+                  ]
+                : [],
+        );
     }
 
     dispose(): void {
@@ -91,10 +98,14 @@ export class BytecodeDocuments implements vscode.TextDocumentContentProvider, vs
         const uri = vscode.Uri.from({
             scheme: SCHEME,
             path: `/${path.basename(source.fsPath, '.mj')}.mjbc`,
-            query: source.toString()
+            query: source.toString(),
         });
         const document = await vscode.workspace.openTextDocument(uri);
-        await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: false });
+        await vscode.window.showTextDocument(document, {
+            viewColumn: vscode.ViewColumn.Beside,
+            preserveFocus: true,
+            preview: false,
+        });
         this.follow(editor);
     }
 
@@ -104,8 +115,9 @@ export class BytecodeDocuments implements vscode.TextDocumentContentProvider, vs
             return;
         }
         const source = editor.document.uri.toString();
-        const shown = vscode.window.visibleTextEditors.find((candidate) =>
-            candidate.document.uri.scheme === SCHEME && candidate.document.uri.query === source);
+        const shown = vscode.window.visibleTextEditors.find(
+            (candidate) => candidate.document.uri.scheme === SCHEME && candidate.document.uri.query === source,
+        );
         const key = shown?.document.uri.toString();
         const listing = key ? this.listings.get(key) : undefined;
         const method = listing ? methodAt(listing, editor.selection.active.line) : undefined;

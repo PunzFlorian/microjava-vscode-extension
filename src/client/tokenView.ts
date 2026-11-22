@@ -45,8 +45,13 @@ export function tokenView(response: TokensResponse): TokenNode[] {
 export function tokenIndexAt(nodes: readonly TokenNode[], line: number, col: number): number {
     let found = -1;
     nodes.forEach((node, index) => {
-        if (node.token && node.at && node.at.line === line
-            && node.at.col <= col && col <= node.at.col + node.at.width) {
+        if (
+            node.token &&
+            node.at &&
+            node.at.line === line &&
+            node.at.col <= col &&
+            col <= node.at.col + node.at.width
+        ) {
             found = index;
         }
     });
@@ -55,21 +60,26 @@ export function tokenIndexAt(nodes: readonly TokenNode[], line: number, col: num
 
 function summaryNode(scan: ScanResult): TokenNode {
     const tokens = `${scan.tokens.length} token${scan.tokens.length === 1 ? '' : 's'}`;
-    const errors = scan.errorCount === 0 ? 'no lexical errors'
-        : `${scan.errorCount} lexical error${scan.errorCount === 1 ? '' : 's'}`;
+    const errors =
+        scan.errorCount === 0
+            ? 'no lexical errors'
+            : `${scan.errorCount} lexical error${scan.errorCount === 1 ? '' : 's'}`;
     return {
         label: tokens,
         description: errors,
         tooltip: `What your Scanner produced for this file, in ${scan.timings.totalMs} ms.`,
-        icon: scan.errorCount === 0 ? 'symbol-key' : 'warning'
+        icon: scan.errorCount === 0 ? 'symbol-key' : 'warning',
     };
 }
 
 function tokenNode(token: TokenInfo): TokenNode {
     // Keywords carry themselves as `val`; punctuation carries "none", so its label (`{`) is shown instead.
-    const value = token.val === token.label ? undefined
-        : token.val !== null && token.val !== 'none' ? quoted(token)
-            : token.label;
+    const value =
+        token.val === token.label
+            ? undefined
+            : token.val !== null && token.val !== 'none'
+              ? quoted(token)
+              : token.label;
     const where = `${token.line}:${token.col}`;
     const numeric = token.kind === 'number' || token.kind === 'charConst' ? `, numVal ${token.numVal}` : '';
     return {
@@ -78,7 +88,7 @@ function tokenNode(token: TokenInfo): TokenNode {
         tooltip: `${token.kind} (${token.label}${numeric}) at line ${token.line}, column ${token.col}`,
         icon: 'symbol-constant',
         at: { line: token.line, col: token.col, width: widthOf(token) },
-        token: true
+        token: true,
     };
 }
 
@@ -94,7 +104,7 @@ function errorNode(error: CompilerDiagnostic): TokenNode {
         description: `${error.line}:${error.col}`,
         tooltip: `Lexical error from your Scanner${error.code ? ` (${error.code})` : ''}: ${error.message}`,
         icon: 'error',
-        at: { line: error.line, col: error.col, width: 1 }
+        at: { line: error.line, col: error.col, width: 1 },
     };
 }
 
@@ -108,11 +118,14 @@ function endingNode(scan: ScanResult): TokenNode | undefined {
         return {
             label: `Your Scanner threw ${name}`,
             description: scan.crash.message ?? undefined,
-            tooltip: `${scan.crash.exception}${scan.crash.message ? `: ${scan.crash.message}` : ''}` +
-                (frame ? `\n  at ${frame.className}.${frame.methodName}(${frame.fileName ?? "?"}:${frame.line ?? "?"})` : '') +
+            tooltip:
+                `${scan.crash.exception}${scan.crash.message ? `: ${scan.crash.message}` : ''}` +
+                (frame
+                    ? `\n  at ${frame.className}.${frame.methodName}(${frame.fileName ?? '?'}:${frame.line ?? '?'})`
+                    : '') +
                 '\nThe tokens above are what it produced before.',
             icon: 'error',
-            at
+            at,
         };
     }
     switch (scan.stopped) {
@@ -120,24 +133,27 @@ function endingNode(scan: ScanResult): TokenNode | undefined {
             return {
                 label: 'Your Scanner stopped advancing',
                 description: last ? `${last.line}:${last.col}` : undefined,
-                tooltip: `It returned ${last?.kind ?? 'the same token'} at the same position twice, so the scan` +
+                tooltip:
+                    `It returned ${last?.kind ?? 'the same token'} at the same position twice, so the scan` +
                     ' was cut off there. Each call to next() must move on, and the last token must be eof.',
                 icon: 'warning',
-                at
+                at,
             };
         case 'limit':
             return {
                 label: `Showing the first ${scan.tokens.length} tokens`,
-                tooltip: 'The rest of the file was not scanned. If the file is not this long, your Scanner' +
+                tooltip:
+                    'The rest of the file was not scanned. If the file is not this long, your Scanner' +
                     ' may never be returning eof.',
-                icon: 'info'
+                icon: 'info',
             };
         case 'null':
             return {
                 label: 'Your Scanner returned null',
-                tooltip: 'next() returned null instead of a token, so the scan ended there. The last token must be eof.',
+                tooltip:
+                    'next() returned null instead of a token, so the scan ended there. The last token must be eof.',
                 icon: 'warning',
-                at
+                at,
             };
         default:
             return undefined;

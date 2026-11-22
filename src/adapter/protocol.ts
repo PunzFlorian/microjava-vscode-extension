@@ -96,12 +96,12 @@ const ENTRY_DELIMITER = path.delimiter;
 
 /** Joins entries, primary first, dropping empty ones. */
 export function joinEntries(entries: readonly string[]): CompilerClasspath {
-    return entries.filter(entry => entry.length > 0).join(ENTRY_DELIMITER);
+    return entries.filter((entry) => entry.length > 0).join(ENTRY_DELIMITER);
 }
 
 /** The entries of a classpath, primary first. */
 export function splitEntries(classpath: CompilerClasspath): string[] {
-    return classpath.split(ENTRY_DELIMITER).filter(entry => entry.length > 0);
+    return classpath.split(ENTRY_DELIMITER).filter((entry) => entry.length > 0);
 }
 
 /** The entry the student pointed at; user-facing text names this, not the whole classpath. */
@@ -249,9 +249,7 @@ export interface Instruction {
 }
 
 /** `Code.pc`/`mainpc` and the decoded buffer, or why the student's `Code`/`Decoder` could not give them. */
-export type GeneratedCode =
-    | { pc: number; mainpc: number; instructions: Instruction[] }
-    | { error: string };
+export type GeneratedCode = { pc: number; mainpc: number; instructions: Instruction[] } | { error: string };
 
 /** `mj/scan`: the scanner alone, for the token view - it works below the `parser` row. */
 export interface ScanResult {

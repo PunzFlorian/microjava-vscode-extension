@@ -5,6 +5,8 @@ compiler construction course at JKU Linz. Syntax highlighting, live diagnostics
 from a real MicroJava compiler, completion, an outline, navigation and rename,
 and a one-click compile-and-run for `.mj` files.
 
+![The MicroJava views: milestones, tokens and the derivation tree beside a program](media/screenshots/overview.png)
+
 ## Features
 
 The extension grows with your compiler. Without one it still highlights,
@@ -56,6 +58,10 @@ the caret, and clicking an entry selects its source.
 - **Navigation and rename** use your compiler's own symbol table, so a local
   that shadows a global resolves to the local. Rename refuses rather than
   guesses when it cannot see every use.
+
+![An error from your own compiler, shown inline](media/screenshots/diagnostic.png)
+
+![A crash in your Parser, reported on the MicroJava line that caused it](media/screenshots/crash.png)
 
 ### Working with your build
 

@@ -1,14 +1,14 @@
 /** One reported error line, e.g. `-- line 6 col 21: undefinedVar not found`. */
 export interface CompilerError {
-  line: number;
-  col: number;
-  message: string;
+    line: number;
+    col: number;
+    message: string;
 }
 
 interface CompilerOutput {
-  errors: CompilerError[];
-  /** The count from the `N errors.` summary line, absent if it was not printed. */
-  reportedCount: number | undefined;
+    errors: CompilerError[];
+    /** The count from the `N errors.` summary line, absent if it was not printed. */
+    reportedCount: number | undefined;
 }
 
 const ERROR_LINE = /^-- line (\d+) col (\d+): (.*)$/;
@@ -16,27 +16,27 @@ const SUMMARY_LINE = /^(\d+) errors?\.$/;
 
 /** `ssw.mj.Compiler` exits 0 even on failure, so errors are parsed from stdout. */
 export function parseCompilerOutput(stdout: string): CompilerOutput {
-  const errors: CompilerError[] = [];
-  let reportedCount: number | undefined;
+    const errors: CompilerError[] = [];
+    let reportedCount: number | undefined;
 
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const error = ERROR_LINE.exec(rawLine);
-    if (error) {
-      errors.push({
-        line: parseInt(error[1], 10),
-        col: parseInt(error[2], 10),
-        message: error[3].trim()
-      });
-      continue;
+    for (const rawLine of stdout.split(/\r?\n/)) {
+        const error = ERROR_LINE.exec(rawLine);
+        if (error) {
+            errors.push({
+                line: parseInt(error[1], 10),
+                col: parseInt(error[2], 10),
+                message: error[3].trim(),
+            });
+            continue;
+        }
+
+        const summary = SUMMARY_LINE.exec(rawLine.trim());
+        if (summary) {
+            reportedCount = parseInt(summary[1], 10);
+        }
     }
 
-    const summary = SUMMARY_LINE.exec(rawLine.trim());
-    if (summary) {
-      reportedCount = parseInt(summary[1], 10);
-    }
-  }
-
-  return { errors, reportedCount };
+    return { errors, reportedCount };
 }
 
 /**
@@ -44,7 +44,7 @@ export function parseCompilerOutput(stdout: string): CompilerOutput {
  * it also covers errors the line-based pattern did not match.
  */
 export function errorCount(output: CompilerOutput): number {
-  return output.reportedCount ?? output.errors.length;
+    return output.reportedCount ?? output.errors.length;
 }
 
 /**
@@ -53,12 +53,14 @@ export function errorCount(output: CompilerOutput): number {
  * a class the reference jar stands in for does run.
  */
 export function stubRefusal(unfinished: readonly string[] | undefined): string | null {
-  if (!unfinished || unfinished.length === 0) {
-    return null;
-  }
-  const names = unfinished.map(name => name.replace('ssw.mj.impl.', ''));
-  const one = names.length === 1;
-  const list = one ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `Run needs your own ${list}: ${one ? 'it is' : 'they are'} still the course skeleton's` +
-    ` stub${one ? '' : 's'}, so your compiler cannot produce a program yet.`;
+    if (!unfinished || unfinished.length === 0) {
+        return null;
+    }
+    const names = unfinished.map((name) => name.replace('ssw.mj.impl.', ''));
+    const one = names.length === 1;
+    const list = one ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return (
+        `Run needs your own ${list}: ${one ? 'it is' : 'they are'} still the course skeleton's` +
+        ` stub${one ? '' : 's'}, so your compiler cannot produce a program yet.`
+    );
 }

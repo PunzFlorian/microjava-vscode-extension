@@ -41,7 +41,9 @@ export function bytecodeListing(fileName: string, response: BytecodeResponse): B
         return message(`Your compiler generated no code for ${fileName} yet (Code.pc is ${code.pc}).`);
     }
 
-    const lines = [`// ${fileName}, as your own compiler generated it: ${code.pc} bytes, ${code.mainpc < 0 ? 'no main' : `main starts at ${code.mainpc}`}.`];
+    const lines = [
+        `// ${fileName}, as your own compiler generated it: ${code.pc} bytes, ${code.mainpc < 0 ? 'no main' : `main starts at ${code.mainpc}`}.`,
+    ];
     if (response.errorCount > 0) {
         const errors = response.errorCount === 1 ? '1 error' : `${response.errorCount} errors`;
         lines.push(`// Your compiler reported ${errors}, so this code is probably incomplete.`);
@@ -69,7 +71,9 @@ export function bytecodeListing(fileName: string, response: BytecodeResponse): B
         }
         const target = CALL.exec(instruction.text);
         const callee = target ? nameAt.get(Number(target[1])) : undefined;
-        lines.push(`  ${String(instruction.adr).padStart(width)}: ${instruction.text}${callee ? `   → ${callee}` : ''}`);
+        lines.push(
+            `  ${String(instruction.adr).padStart(width)}: ${instruction.text}${callee ? `   → ${callee}` : ''}`,
+        );
         if (methods.length > 0) {
             methods[methods.length - 1].last = lines.length - 1;
         }

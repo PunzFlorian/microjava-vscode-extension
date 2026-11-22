@@ -42,15 +42,7 @@ type RestartCause =
 
 export interface SupervisorEvent {
     compilerPath: string;
-    kind:
-        | 'started'
-        | 'stopped'
-        | 'restarted'
-        | 'recycled'
-        | 'deadline-exceeded'
-        | 'unavailable'
-        | 'log'
-        | 'stderr';
+    kind: 'started' | 'stopped' | 'restarted' | 'recycled' | 'deadline-exceeded' | 'unavailable' | 'log' | 'stderr';
     detail: string;
 }
 
@@ -87,10 +79,14 @@ type HostOptions = SupervisorOptions & typeof DEFAULTS & { startAdapter: StartAd
 
 /** The request outlived the hard deadline and its process was killed. */
 export class AdapterTimeoutError extends Error {
-    constructor(readonly method: string, readonly timeoutMs: number, readonly compilerPath: string) {
+    constructor(
+        readonly method: string,
+        readonly timeoutMs: number,
+        readonly compilerPath: string,
+    ) {
         super(
             `${method} did not answer within ${timeoutMs} ms and the adapter for ${compilerPath}` +
-            ' was killed. A parse that never returns cannot be cancelled from inside the JVM.',
+                ' was killed. A parse that never returns cannot be cancelled from inside the JVM.',
         );
         this.name = 'AdapterTimeoutError';
     }
@@ -98,7 +94,10 @@ export class AdapterTimeoutError extends Error {
 
 /** The adapter answered something this client cannot read. */
 export class AdapterDesyncError extends Error {
-    constructor(readonly method: string, detail: string) {
+    constructor(
+        readonly method: string,
+        detail: string,
+    ) {
         super(`${method} answered something unreadable: ${detail}`);
         this.name = 'AdapterDesyncError';
     }
@@ -106,7 +105,10 @@ export class AdapterDesyncError extends Error {
 
 /** This compiler is not usable (restart budget spent, or protocol mismatch) and retrying will not help. */
 export class AdapterUnavailableError extends Error {
-    constructor(readonly compilerPath: string, readonly reason: string) {
+    constructor(
+        readonly compilerPath: string,
+        readonly reason: string,
+    ) {
         super(`the adapter for ${compilerPath} is unavailable: ${reason}`);
         this.name = 'AdapterUnavailableError';
     }
@@ -122,7 +124,10 @@ export class AdapterSupersededError extends Error {
 
 /** The process died while this request was in flight. */
 export class AdapterExitError extends Error {
-    constructor(readonly method: string, detail: string) {
+    constructor(
+        readonly method: string,
+        detail: string,
+    ) {
         super(`the adapter exited while answering ${method}: ${detail}`);
         this.name = 'AdapterExitError';
     }
@@ -150,8 +155,8 @@ export class AdapterSupervisor {
         if (this.options.softDeadlineMs >= hardest) {
             throw new Error(
                 `softDeadlineMs (${this.options.softDeadlineMs}) must be below` +
-                ` requestTimeoutMs and probeTimeoutMs (${hardest}), or the adapter's` +
-                ' report always loses the race against the kill',
+                    ` requestTimeoutMs and probeTimeoutMs (${hardest}), or the adapter's` +
+                    ' report always loses the race against the kill',
             );
         }
     }
@@ -239,7 +244,7 @@ class CompilerHost {
     constructor(
         private readonly compilerPath: string,
         private readonly options: HostOptions,
-    ) { }
+    ) {}
 
     get isRunning(): boolean {
         return this.handle !== undefined && !this.handle.hasExited;
@@ -430,7 +435,7 @@ class CompilerHost {
                 if (!isProtocolCompatible(probe)) {
                     this.giveUp(
                         `it speaks protocol ${probe.adapter.protocol}, this client speaks` +
-                        ` ${PROTOCOL_VERSION}. Rebuild mjlsp.jar (npm run build:java).`,
+                            ` ${PROTOCOL_VERSION}. Rebuild mjlsp.jar (npm run build:java).`,
                     );
                     this.kill();
                 }
@@ -438,7 +443,14 @@ class CompilerHost {
             reject: (error) => {
                 // A timeout, exit or desync is already a restart; an error answer is the adapter
                 // refusing, which a restart reproduces, so it is fatal like a mismatch.
-                if (['AdapterTimeoutError', 'AdapterExitError', 'AdapterDesyncError', 'AdapterUnavailableError'].includes(error.name)) {
+                if (
+                    [
+                        'AdapterTimeoutError',
+                        'AdapterExitError',
+                        'AdapterDesyncError',
+                        'AdapterUnavailableError',
+                    ].includes(error.name)
+                ) {
                     return;
                 }
                 this.giveUp(`it refused the version handshake: ${error.message}`);
@@ -476,7 +488,9 @@ class CompilerHost {
 
     /** The hard deadline: kill and replace the process. Not retried - the same source would hang again. */
     private timeoutOf(job: Job): number {
-        return job.kind === 'handshake' || job.kind === 'probe' ? this.options.probeTimeoutMs : this.options.requestTimeoutMs;
+        return job.kind === 'handshake' || job.kind === 'probe'
+            ? this.options.probeTimeoutMs
+            : this.options.requestTimeoutMs;
     }
 
     private onTimeout(job: Job): void {
@@ -552,7 +566,9 @@ class CompilerHost {
             tree.unclosed.length ? `${tree.unclosed.length} unclosed` : '',
             tree.unmatched.length ? `${tree.unmatched.length} unmatched exits` : '',
             tree.dangling.length ? `${tree.dangling.length} dangling links` : '',
-        ].filter(Boolean).join(', ');
+        ]
+            .filter(Boolean)
+            .join(', ');
         this.recycleBeforeNext = `${result.path} produced an unbalanced trace (${damage})`;
     }
 
@@ -590,7 +606,9 @@ class CompilerHost {
                 kind: 'recycle',
                 method: 'mj/recycle',
                 run: (handle) => handle.recycle(),
-                resolve: () => { /* nobody asked; this is hygiene */ },
+                resolve: () => {
+                    /* nobody asked; this is hygiene */
+                },
                 reject: () => {
                     // Not worth failing a caller over; the next real answer shows if the process is usable.
                 },
@@ -608,7 +626,7 @@ class CompilerHost {
         if (this.failureTimes.length > this.options.maxRestarts) {
             this.giveUp(
                 `${this.failureTimes.length} failures within ${this.options.restartWindowMs} ms,` +
-                ` the last one ${cause}: ${detail}`,
+                    ` the last one ${cause}: ${detail}`,
             );
             return;
         }

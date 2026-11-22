@@ -1,12 +1,7 @@
-import { Token } from "antlr4ts";
-import { ParserRuleContext } from "antlr4ts";
-import {
-    ParseTree,
-    RuleNode,
-    TerminalNode,
-    ErrorNode
-} from "antlr4ts/tree";
-import { MicroJavaVisitor } from "../grammar/generated/MicroJavaVisitor";
+import { Token } from 'antlr4ts';
+import { ParserRuleContext } from 'antlr4ts';
+import { ParseTree, RuleNode, TerminalNode, ErrorNode } from 'antlr4ts/tree';
+import { MicroJavaVisitor } from '../grammar/generated/MicroJavaVisitor';
 import {
     MicroJavaParser,
     ProgramContext,
@@ -18,7 +13,7 @@ import {
     SingletonDeclContext,
     FormParsContext,
     TypeContext,
-} from "../grammar/generated/MicroJavaParser";
+} from '../grammar/generated/MicroJavaParser';
 
 /** Zero-based, so it maps straight onto an LSP range. */
 export interface SymbolPosition {
@@ -62,7 +57,7 @@ function positionOfStart(token: Token): SymbolPosition {
 function positionOfEnd(token: Token): SymbolPosition {
     return {
         line: Math.max(0, token.line - 1),
-        character: token.charPositionInLine + (token.text?.length ?? 0)
+        character: token.charPositionInLine + (token.text?.length ?? 0),
     };
 }
 
@@ -94,7 +89,7 @@ function isInTheFile(node: TerminalNode): boolean {
 function spanning(declaration: SymbolRange, identifier: SymbolRange): SymbolRange {
     return {
         start: earlier(declaration.start, identifier.start),
-        end: later(declaration.end, identifier.end)
+        end: later(declaration.end, identifier.end),
     };
 }
 
@@ -107,8 +102,7 @@ function later(left: SymbolPosition, right: SymbolPosition): SymbolPosition {
 }
 
 function isBefore(left: SymbolPosition, right: SymbolPosition): boolean {
-    return left.line < right.line
-        || (left.line === right.line && left.character < right.character);
+    return left.line < right.line || (left.line === right.line && left.character < right.character);
 }
 
 /** The identifiers a repeated-IDENT rule declares, minus recovery-invented ones (see `identOf`). */
@@ -162,11 +156,9 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         }
     }
 
-    visitTerminal(node: TerminalNode): void {
-    }
+    visitTerminal(_node: TerminalNode): void {}
 
-    visitErrorNode(node: ErrorNode): void {
-    }
+    visitErrorNode(_node: ErrorNode): void {}
 
     visitClassDecl(ctx: ClassDeclContext): void {
         const className = identOf(ctx);
@@ -196,14 +188,12 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
             this.methodNames.add(methodName.text);
             this.emit({
                 ...this.node(methodName, 'method', ctx),
-                detail: typeText(ctx.type())
+                detail: typeText(ctx.type()),
             });
         }
 
         // Not inside a container: a method's varDecls are locals.
-        this.method = methodName
-            ? { name: methodName.text, start: positionOfStart(ctx.start), locals: [] }
-            : undefined;
+        this.method = methodName ? { name: methodName.text, start: positionOfStart(ctx.start), locals: [] } : undefined;
         if (this.method) {
             this.methodScopes.push(this.method);
         }
@@ -229,7 +219,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         for (const idNode of idNodes ?? []) {
             this.emit({
                 ...this.node(idNode, 'field', ctx),
-                detail: typeText(ctx.type())
+                detail: typeText(ctx.type()),
             });
         }
     }
@@ -241,7 +231,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         for (const idNode of idNodes ?? []) {
             this.emit({
                 ...this.node(idNode, 'variable', ctx),
-                detail: typeText(ctx.type())
+                detail: typeText(ctx.type()),
             });
         }
     }
@@ -254,7 +244,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
         this.variableNames.add(constName.text);
         this.emit({
             ...this.node(constName, 'constant', ctx),
-            detail: typeText(ctx.type())
+            detail: typeText(ctx.type()),
         });
     }
 
@@ -286,7 +276,7 @@ export class SymbolCollector implements MicroJavaVisitor<void> {
             kind,
             range: spanning(rangeOfContext(ctx), rangeOfToken(ident)),
             selectionRange: rangeOfToken(ident),
-            children: []
+            children: [],
         };
     }
 
