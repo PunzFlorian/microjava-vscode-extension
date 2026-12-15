@@ -36,6 +36,9 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 - After an edit, the derivation tree and its graph keep showing the last
   analysis, but clicking a node or moving the caret no longer selects by its
   old positions until the next analysis lands (#56).
+- After a compiler change or rebuild, nothing is analysed until the compiler
+  has been checked, so a compiler that turns out unusable no longer shows its
+  diagnostics for a moment first (#55).
 
 ## [0.6.0] — 2026-10-27
 

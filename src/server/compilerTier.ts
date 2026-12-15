@@ -116,6 +116,8 @@ export class CompilerTier {
     private readonly pending = new Map<string, Pending>();
     private reloadTimer: Cancellable | undefined;
     private reloading = false;
+    /** From a compiler change or reload until its probe answers; nothing is analysed on an unknown row (#55). */
+    private probing = false;
     /**
      * Bumped by every compiler change and every reload, so only the newest probe decides.
      * The path alone cannot tell two reloads of the same compiler apart.
@@ -217,6 +219,7 @@ export class CompilerTier {
         this.backfilled = [];
         this.unfinished = [];
         this.recovers = undefined;
+        this.probing = compilerPath !== null;
         this.cancelReload();
         this.clearWork();
 
@@ -249,6 +252,9 @@ export class CompilerTier {
         // Ruled out but scannable is the `scanner` row: nothing can analyse, the student's scanner can still lex.
         if (this.disposed || !this.compilerPath || (this.ruledOut && !this.scannable)) {
             return { kind: 'antlr' };
+        }
+        if (this.probing) {
+            return { kind: 'pending' }; // checkCompiler re-pulls once the row is known
         }
 
         const resultId = resultIdOf(document.version);
@@ -336,6 +342,7 @@ export class CompilerTier {
         this.recovers = undefined;
         this.clearWork();
         this.reloading = true;
+        this.probing = true;
         // Optimistic, as in `setCompiler`.
         this.publish('compiler', `reloading ${primaryOf(compilerPath)}`);
 
@@ -352,13 +359,6 @@ export class CompilerTier {
         // Before the probe: `checkCompiler` publishes the final state, which must not show the spinner.
         this.reloading = false;
         await this.checkCompiler(compilerPath);
-        if (this.disposed || this.generation !== generation) {
-            return;
-        }
-        // The client still holds answers `clearWork` dropped. `ruleOut` already invalidated, so skip then.
-        if (!this.ruledOut) {
-            this.deps.onInvalidated();
-        }
     }
 
     private cancelReload(): void {
@@ -473,6 +473,7 @@ export class CompilerTier {
             if (stale()) {
                 return; // the setting changed, or a newer reload is probing, while we were asking
             }
+            this.probing = false;
             const capabilities = capabilitiesOf(probe);
             if (capabilities.missingInfrastructure.length > 0) {
                 // Not the `nothing` row: the fix is the classpath, not coursework, so name what is absent.
@@ -509,10 +510,13 @@ export class CompilerTier {
             }
             this.ruledOut = undefined;
             this.publish('compiler', primaryOf(compilerPath));
+            // Pulls during the probe got `pending` with nothing scheduled. `ruleOut` invalidates on its own.
+            this.deps.onInvalidated();
         } catch (error) {
             if (stale()) {
                 return;
             }
+            this.probing = false;
             const detail = error instanceof Error ? error.message : String(error);
             this.ruleOut(`${primaryOf(compilerPath)} could not be inspected: ${detail}`);
         }
