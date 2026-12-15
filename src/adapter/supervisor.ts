@@ -166,13 +166,13 @@ export class AdapterSupervisor {
         return this.host(compilerPath).probe(deep);
     }
 
-    /** `wanted` lets a caller drop a queued analysis it no longer needs, so a newer version need not wait behind it. */
+    /** `wanted` lets a caller drop a queued request it no longer needs, so a newer version need not wait behind it. */
     analyze(compilerPath: string, params: AnalyzeParams, wanted?: () => boolean): Promise<AnalyzeResult> {
         return this.host(compilerPath).analyze(params, wanted);
     }
 
-    scan(compilerPath: string, params: ScanParams): Promise<ScanResult> {
-        return this.host(compilerPath).scan(params);
+    scan(compilerPath: string, params: ScanParams, wanted?: () => boolean): Promise<ScanResult> {
+        return this.host(compilerPath).scan(params, wanted);
     }
 
     /** Drops the compiler's class loader, so the next analysis picks up a recompile. */
@@ -276,10 +276,11 @@ class CompilerHost {
         });
     }
 
-    scan(params: ScanParams): Promise<ScanResult> {
+    scan(params: ScanParams, wanted?: () => boolean): Promise<ScanResult> {
         return this.enqueue<ScanResult>({
             kind: 'scan',
             method: 'mj/scan',
+            wanted,
             run: (handle) => handle.scan({ ...params, deadlineMs: this.options.softDeadlineMs }),
         });
     }

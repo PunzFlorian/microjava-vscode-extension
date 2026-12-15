@@ -222,7 +222,7 @@ function startCompilerTier(options: AdapterInitOptions): void {
         // Deep: on the handout stubs only behaviour tells rows apart (see ARCHITECTURE.md "Milestone detection").
         probe: (compilerPath) => activeSupervisor.probe(compilerPath, true),
         analyze: (compilerPath, request, wanted) => activeSupervisor.analyze(compilerPath, request, wanted),
-        scan: (compilerPath, request) => activeSupervisor.scan(compilerPath, request),
+        scan: (compilerPath, request, wanted) => activeSupervisor.scan(compilerPath, request, wanted),
         recycle: (compilerPath) => activeSupervisor.recycle(compilerPath, 'the compiler was rebuilt'),
         clearFailures: (compilerPath) => activeSupervisor.clearFailures(compilerPath),
         onReady: (uri) => {
@@ -476,12 +476,17 @@ connection.onRequest<TokensResponse, never>(TOKENS_REQUEST, async (params: Token
         return { unavailable: 'The compiler tier is not running (the adapter jar was not found).' };
     }
     const version = document.version;
-    const answer = await compilerTier.scan({
-        uri: document.uri,
-        version,
-        path: labelFor(document.uri),
-        source: document.getText(),
-    });
+    const answer = await compilerTier.scan(
+        {
+            uri: document.uri,
+            version,
+            path: labelFor(document.uri),
+            source: document.getText(),
+        },
+        undefined,
+        // An edit since this request supersedes it: the client asks again, and drops this answer anyway.
+        () => documents.get(document.uri)?.version === version,
+    );
     return answer.kind === 'tokens' ? { version, scan: answer.result } : { unavailable: answer.why };
 });
 
