@@ -76,17 +76,24 @@ suite('MicroJava extension', () => {
         );
     });
 
-    test('the derivation tree is contributed, and a node selects its whole span', async () => {
+    test('the derivation tree is contributed, and a node selects its whole span', async function () {
         // As above: `microjava.derivation.focus` exists only if the view was contributed.
         await vscode.commands.executeCommand('microjava.derivation.focus');
+        // A node selects only once the tree is of the buffer's version (#56), which takes the compiler's analysis.
+        if (!jarIsPresent()) {
+            return this.skip();
+        }
         const document = await openFixture('Valid.mj');
-        await vscode.commands.executeCommand('microjava.revealDerivation', document.uri.toString(), {
-            startLine: 1,
-            startCol: 9,
-            endLine: 2,
-            endCol: 4,
+        const selection = await waitFor('the derivation tree of this version to select a span', async () => {
+            await vscode.commands.executeCommand('microjava.revealDerivation', document.uri.toString(), {
+                startLine: 1,
+                startCol: 9,
+                endLine: 2,
+                endCol: 4,
+            });
+            const current = vscode.window.activeTextEditor?.selection;
+            return current?.end.line === 1 ? current : undefined;
         });
-        const selection = vscode.window.activeTextEditor?.selection;
         assert.deepStrictEqual(
             [selection?.start.line, selection?.start.character, selection?.end.line, selection?.end.character],
             [0, 8, 1, 3],
