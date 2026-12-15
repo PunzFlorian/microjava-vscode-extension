@@ -7,7 +7,7 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 
 ### Added
 
-- **Bytecode view.** From the `+ Code` row, *MicroJava: Show Bytecode* (a
+- **Bytecode view.** From the `+ Code` row, _MicroJava: Show Bytecode_ (a
   button in the editor title) opens the code the student's own compiler
   generated, beside the source. It is listed as their handout's `Decoder`
   prints it, grouped by method. Calls name the method they land in, method
@@ -20,13 +20,13 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
   come from the student's own Scanner instead of the extension's grammar,
   which keeps the syntax errors until the Parser works. The status bar and
   the milestone panel say so.
-- **Derivation tree as a graph.** *MicroJava: Show Derivation Tree as Graph*
+- **Derivation tree as a graph.** _MicroJava: Show Derivation Tree as Graph_
   (a button in the Derivation Tree view's title) draws the tree top-down in a
   panel beside the source, like the course's `Visualizer`. Errors are red, the
   ones the compiler did not print dimmed; `+`/`−` opens and closes a rule,
   clicking a node selects its source, and the rule under the caret is
   highlighted. It follows the view's terminals toggle.
-- **Stop Run.** *MicroJava: Stop Run* stops a running program; it is in the
+- **Stop Run.** _MicroJava: Stop Run_ stops a running program; it is in the
   editor context menu while a run is going. A program that prints more than
   1,000,000 characters is stopped instead of flooding the output panel, and a
   compile that takes more than 60 seconds is stopped too.
@@ -36,6 +36,9 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 - After an edit, the derivation tree and its graph keep showing the last
   analysis, but clicking a node or moving the caret no longer selects by its
   old positions until the next analysis lands (#56).
+- A scan that an edit has made outdated is skipped instead of run. Before, a
+  student's scanner stuck in a loop timed out once per keystroke while the token
+  view was open, until the extension gave up on the compiler (#54).
 
 ## [0.6.0] — 2026-10-27
 
@@ -46,7 +49,7 @@ machines, hanging parsers and first builds.
 
 ### Added
 
-- **Derivation tree.** From the `+ Parser` row, a *Derivation Tree* view shows
+- **Derivation tree.** From the `+ Parser` row, a _Derivation Tree_ view shows
   the calls the student's own parser made for the open file: rule methods with
   their spans, the tokens each checked, errors and recoveries. Errors the
   compiler raised but kept off its output (`errDist`) are shown dimmed as
@@ -102,13 +105,13 @@ file. A milestone panel explains which row they are on and why.
   analysis that produced a whole symbol table, so they survive a half-typed line
   or a crashing parser; names declared since then come from the editor's own
   parse. Below the row, completion stays the flat list it was.
-- **Token view.** A *MicroJava Tokens* view in the Explorer shows what *your*
+- **Token view.** A _MicroJava Tokens_ view in the Explorer shows what _your_
   Scanner makes of the open file: each token's kind, value and position, with
   your Scanner's lexical errors in place. Clicking a row selects the token in the
   editor, and moving the caret selects its row. It works from the `Scanner` row
   on, before there is a parser to analyse with, and says so when the Scanner
   stops advancing, throws or never reaches the end of the file.
-- **Milestone panel.** A *MicroJava Milestones* view in the Explorer lists every
+- **Milestone panel.** A _MicroJava Milestones_ view in the Explorer lists every
   milestone row, what each unlocks, and why the rows above are not reached (a
   skeleton stub, a class missing from the build). Clicking the status-bar item
   opens it; it also offers Reload Compiler and the MicroJava settings.
@@ -191,7 +194,7 @@ answers goto-definition, references, hover and rename from it.
   `microjava.compilerPath` now also accepts a class directory.
 - **Milestone gating.** The status bar names the row the compiler has reached —
   `Scanner`, `+ Parser`, `+ Tab`, `+ Code`. Because the handout ships every
-  class as a stub, the row is decided by what the classes *do*: when the
+  class as a stub, the row is decided by what the classes _do_: when the
   compiler loads and on every rebuild, the adapter checks whether the scanner
   reaches the end of a program, the parser parses one, the symbol table
   receives `main` and the code generator emits code. A class that has been
@@ -253,7 +256,7 @@ answers goto-definition, references, hover and rename from it.
   temporary directory of its own.
 - **The Run button could not run a class directory.** It invoked
   `java -jar` on the whole classpath and failed with `Unable to access
-  jarfile`. It now uses `-cp` with the main class, and no longer goes through
+jarfile`. It now uses `-cp` with the main class, and no longer goes through
   a shell, so a path with a space in it works.
 - **Two clicks on Run raced each other**, and closing the window left a running
   program behind. A new run now stops the previous one.
@@ -372,7 +375,7 @@ means the extension no longer has an opinion of its own about what is correct.
 ### Fixed
 
 - **A diagnostic could underline the wrong token.** The compiler reports an
-  error at the parser's *current* position, which is the lookahead token rather
+  error at the parser's _current_ position, which is the lookahead token rather
   than the one the message names — `undefinedVar not found` is reported at the
   `;` after it. Diagnostics are now placed on the identifier the message names.
   The run command had the same defect from the first release.
@@ -404,7 +407,7 @@ First release that reports compilation results truthfully.
   diagnostics on the offending line, and the program is not run.
 - **A failed compile could run a stale program.** No `.obj` is written when
   compilation fails, so one left over from an earlier successful compile was run
-  instead. The run now requires an `.obj` that exists *and* postdates the start
+  instead. The run now requires an `.obj` that exists _and_ postdates the start
   of this compile.
 - **Block comments were reported as syntax errors.** The grammar had no comment
   rule. Block comments nest, matching the reference scanner.
