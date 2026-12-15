@@ -351,6 +351,26 @@ suite('adapter supervisor, the queue', () => {
         await fleetSupervisor.dispose();
     });
 
+    test('a queued scan its caller no longer wants is skipped, not run (#54)', async () => {
+        // The token view asks once per keystroke: behind a hang, each stale scan would be one more timeout.
+        const fleet = new FakeFleet([{ analyze: 'hang' }, {}]);
+        const fleetSupervisor = supervisor(fleet, { requestTimeoutMs: 40 });
+
+        const hung = fleetSupervisor.analyze('/a.jar', SOURCE);
+        const superseded = fleetSupervisor.scan('/a.jar', { path: 'v1.mj', source: 'a' }, () => false);
+        const latest = fleetSupervisor.scan('/a.jar', { path: 'v2.mj', source: 'b' }, () => true);
+
+        await assert.rejects(hung, AdapterTimeoutError);
+        await assert.rejects(superseded, AdapterSupersededError);
+        assert.strictEqual((await latest).path, 'v2.mj');
+        assert.strictEqual(
+            fleet.started.flatMap((adapter) => adapter.calls).filter((call) => call.startsWith('scan')).length,
+            1,
+        );
+        assert.strictEqual(fleet.started.length, 2, 'one timeout, one restart');
+        await fleetSupervisor.dispose();
+    });
+
     test('the soft deadline is handed to the adapter, below the hard one', async () => {
         const fleet = new FakeFleet();
         const fleetSupervisor = supervisor(fleet, { softDeadlineMs: 25, requestTimeoutMs: 500 });
