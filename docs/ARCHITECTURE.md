@@ -73,24 +73,24 @@ sequenceDiagram
 
 ## Source layout
 
-| Path | What lives there |
-|---|---|
-| `src/client/` | Extension host: activation, compiler resolution, watchers, status bar, Run command and CodeLens, the token, derivation and bytecode views |
-| `src/server/` | Language server: tier policy (`compilerTier.ts`), diagnostics, crash diagnostic, resolution (goto/refs/hover/rename), outline and completion |
-| `src/adapter/` | Node side of `mjlsp`: wire types (`protocol.ts`), one process (`connection.ts`), supervision (`supervisor.ts`), milestone model (`capabilities.ts`), trace tree, symtab join, use resolution |
-| `src/shared/` | `tier.ts`: the notifications, the `microjava/tokens`, `microjava/derivation` and `microjava/bytecode` requests and `TierState` that client and server agree on |
-| `src/grammar/` | `MicroJava.g4` and the generated ANTLR parser (ANTLR tier) |
-| `src/tools/` | Developer scripts (`recordGoldens.ts`) |
-| `mjlsp/src/` | The Java adapter: `Main`, `Rpc`, `Json`, `Worker`; `compiler/` holds everything that touches the compiler reflectively |
-| `mjlsp/test/` | Java self-tests (`npm run test:java`) |
-| `mjlsp/stub/` | Source of the stub compiler whose parser hangs or crashes on demand |
-| `mjlsp/build-*.mjs` | Build test compilers from local, gitignored inputs: `build-stub` (hang/crash parser), `build-milestones` (one class dir per row), `build-skeleton` (the course handout and graded submissions laid over it) |
-| `goldens/` | Recorded `mj/analyze` responses, so pure transforms are tested on real compiler output without a JVM |
-| `test-fixtures/` | `.mj` programs used by goldens and tests (valid, broken, crashing, hanging, shadowing) |
-| `src/test/unit/` | Mocha unit tests per layer (`adapter/`, `client/`, `server/`); `unit/jvm/` holds the suites that start a real adapter JVM (`npm run test:jvm`) |
-| `src/test/integration/` | VS Code integration tests (`npm run test:integration`) |
-| `tools/acceptance/` | Acceptance run against a packaged `.vsix` |
-| `syntaxes/` | TextMate grammars for MicroJava and the bytecode listing |
+| Path                    | What lives there                                                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/client/`           | Extension host: activation, compiler resolution, watchers, status bar, Run command and CodeLens, the token, derivation and bytecode views                                                                   |
+| `src/server/`           | Language server: tier policy (`compilerTier.ts`), diagnostics, crash diagnostic, resolution (goto/refs/hover/rename), outline and completion                                                                |
+| `src/adapter/`          | Node side of `mjlsp`: wire types (`protocol.ts`), one process (`connection.ts`), supervision (`supervisor.ts`), milestone model (`capabilities.ts`), trace tree, symtab join, use resolution                |
+| `src/shared/`           | `tier.ts`: the notifications, the `microjava/tokens`, `microjava/derivation` and `microjava/bytecode` requests and `TierState` that client and server agree on                                              |
+| `src/grammar/`          | `MicroJava.g4` and the generated ANTLR parser (ANTLR tier)                                                                                                                                                  |
+| `src/tools/`            | Developer scripts (`recordGoldens.ts`)                                                                                                                                                                      |
+| `mjlsp/src/`            | The Java adapter: `Main`, `Rpc`, `Json`, `Worker`; `compiler/` holds everything that touches the compiler reflectively                                                                                      |
+| `mjlsp/test/`           | Java self-tests (`npm run test:java`)                                                                                                                                                                       |
+| `mjlsp/stub/`           | Source of the stub compiler whose parser hangs or crashes on demand                                                                                                                                         |
+| `mjlsp/build-*.mjs`     | Build test compilers from local, gitignored inputs: `build-stub` (hang/crash parser), `build-milestones` (one class dir per row), `build-skeleton` (the course handout and graded submissions laid over it) |
+| `goldens/`              | Recorded `mj/analyze` responses, so pure transforms are tested on real compiler output without a JVM                                                                                                        |
+| `test-fixtures/`        | `.mj` programs used by goldens and tests (valid, broken, crashing, hanging, shadowing)                                                                                                                      |
+| `src/test/unit/`        | Mocha unit tests per layer (`adapter/`, `client/`, `server/`); `unit/jvm/` holds the suites that start a real adapter JVM (`npm run test:jvm`)                                                              |
+| `src/test/integration/` | VS Code integration tests (`npm run test:integration`)                                                                                                                                                      |
+| `tools/acceptance/`     | Acceptance run against a packaged `.vsix`                                                                                                                                                                   |
+| `syntaxes/`             | TextMate grammars for MicroJava and the bytecode listing                                                                                                                                                    |
 
 [`DEVELOPMENT.md`](DEVELOPMENT.md) lists the source files one by one.
 
@@ -129,12 +129,12 @@ available.** The grammar is best effort: after a spec change it may
 under-report, but it must never flag valid code. A student with no compiler
 still needs syntax errors, so "available" is scoped:
 
-- Configured but not yet probed counts as *available*. The server publishes
+- Configured but not yet probed counts as _available_. The server publishes
   the compiler tier optimistically ("checking ..."), so valid code never
   flashes ANTLR errors. The same holds during a reload. Until the probe
   answers, `requestDiagnostics` answers `pending` and schedules nothing (the
   row is unknown); the probe's verdict then asks the client to pull again.
-- *Ruled out* (missing infrastructure, row below `parser`, probe threw,
+- _Ruled out_ (missing infrastructure, row below `parser`, probe threw,
   supervisor gave up) counts as unavailable, and the ANTLR tier speaks again.
   "Below `parser`" is the one rule-out that leaves the compiler usable: its
   scanner still answers the token view (see "Token view"), and the
@@ -231,7 +231,7 @@ The client (`src/client/derivationTree.ts`) asks while the view is visible: on
 editor switch, on `microjava/analysed` for the active file, and on every tier
 notification. A `pending` answer keeps the tree already shown for that file.
 
-The graph (*Show Derivation Tree as Graph*) draws the same nodes in a webview
+The graph (_Show Derivation Tree as Graph_) draws the same nodes in a webview
 panel beside the source. `derivationTree.ts` stays the only one asking: it asks
 while the view **or** the panel is visible, and both show its one `derivation`,
 so the terminals toggle covers both. The layout and the SVG are built in the
@@ -323,17 +323,17 @@ field is valid there.
 
 The course builds the compiler one class per exercise. Rows, in course order:
 
-| Row | Adds class |
-|---|---|
+| Row       | Adds class                                 |
+| --------- | ------------------------------------------ |
 | `nothing` | (configured compiler, nothing started yet) |
-| `scanner` | `ssw.mj.impl.Scanner` |
-| `parser` | `ssw.mj.impl.Parser` |
-| `tab` | `ssw.mj.impl.Tab` |
-| `code` | `ssw.mj.impl.Code` |
+| `scanner` | `ssw.mj.impl.Scanner`                      |
+| `parser`  | `ssw.mj.impl.Parser`                       |
+| `tab`     | `ssw.mj.impl.Tab`                          |
+| `code`    | `ssw.mj.impl.Code`                         |
 
 The row is the **lower of two ladders** (`src/adapter/capabilities.ts`):
 
-- **Presence**: which of the four classes are in the student's *primary*
+- **Presence**: which of the four classes are in the student's _primary_
   classpath entry (`probe.classes`), walked from the bottom up to the first
   gap. The reference jar behind the student is never counted, because it has
   a complete `ssw.mj.impl`. The shallow probe only reads class entries and
@@ -345,7 +345,7 @@ The row is the **lower of two ladders** (`src/adapter/capabilities.ts`):
   the symbol table, `pc`/`mainpc` moved. Stubs come first on the classpath,
   so they shadow the reference jar and their behaviour shows.
 
-Neither ladder works alone. Behaviour is blind to a *deleted* class: the
+Neither ladder works alone. Behaviour is blind to a _deleted_ class: the
 reference jar backfills it, so every row (even an empty directory) parses
 identically. Presence is blind to stubs.
 
@@ -362,7 +362,7 @@ Derived flags:
   or gson absent from the whole classpath. This is a classpath defect, so it
   is ruled out with a fix-the-classpath message instead of showing a low row.
 
-**Gating.** `supports(row, feature)` says what a row is *allowed* to offer,
+**Gating.** `supports(row, feature)` says what a row is _allowed_ to offer,
 whether or not the feature exists yet, so a new feature cannot light up on the
 wrong row by accident. Tokens need `scanner`, diagnostics and the derivation
 tree `parser`, resolution `tab`, bytecode `code`. Below `tab` the jar's `Tab`
@@ -472,7 +472,7 @@ bytecode, so a new loader alone would keep the old parser.
 **Recycle after damage.** An unbalanced trace means a rule method threw on the
 way out and left compiler state mid-flight, for example `Tab` inside an
 unclosed scope. The result in hand is kept as evidence, and the supervisor
-queues a recycle in front of the *next* request. A `panicked` result gets no
+queues a recycle in front of the _next_ request. A `panicked` result gets no
 recycle: the handout keeps `Tab`/`Code` per `Parser` instance, so the next
 parse starts clean, and recycling would reload on every keystroke with a
 syntax error.
@@ -514,7 +514,7 @@ classpath string:
 - **Serialised, no coalescing**, matching the adapter's single worker. The
   server already debounces, and a queue that silently drops requests would be
   wrong for a non-editor client. A caller may withdraw its own queued
-  analysis: `wanted()` is asked when the job reaches the front, and `false`
+  analysis or scan: `wanted()` is asked when the job reaches the front, and `false`
   rejects it with `AdapterSupersededError` without running it.
 - **Deadlines**: the soft one (2 s) is only reported by the adapter
   (`mj/status deadline-exceeded`) and passed on. The hard one is enforced by
@@ -570,7 +570,7 @@ compiler and the yearly spec without a grammar.
 - A rule's span runs from its enter entry's `laToken` (first token of the
   production) to its exit entry's `token` (last consumed). Exit `laToken`
   would overshoot by one token.
-- `token` is the last token consumed *anywhere*, so a rule that matches nothing
+- `token` is the last token consumed _anywhere_, so a rule that matches nothing
   ends before it starts (`CheckInc` on `i++`). Such nodes get no span and
   `matchedNothing = true`; this is normal.
 - javassist `insertAfter` is not `asFinally`: an exception escaping a rule
@@ -665,7 +665,7 @@ Java, not their MicroJava:
 - **Java location**: instrumentation keeps the line-number table, so the top
   `ssw.*` frame is the student's real `Parser.java:N`. Up to 8 compiler frames
   become `relatedInformation` links; adapter and JDK frames never do.
-- **MicroJava location**: the enter `laToken` of the deepest unclosed *rule*
+- **MicroJava location**: the enter `laToken` of the deepest unclosed _rule_
   node in the trace (the later one on a tie; `scan`/`check` nodes skipped),
   which is where the construct began. Falls back to 1:1.
 - **Message**: `NullPointerException at Parser.java:143 while parsing Statement (Crash.mj:4)`.
@@ -674,11 +674,11 @@ Java, not their MicroJava:
 
 ## Position conventions
 
-| Source | Line | Column |
-|---|---|---|
+| Source                            | Line    | Column                                                   |
+| --------------------------------- | ------- | -------------------------------------------------------- |
 | Compiler (`mjlsp`, trace, tokens) | 1-based | 1-based, inclusive; a name at col 9 spans `9 .. 9+len-1` |
-| LSP | 0-based | 0-based, half-open |
-| ANTLR | 1-based | 0-based |
+| LSP                               | 0-based | 0-based, half-open                                       |
+| ANTLR                             | 1-based | 0-based                                                  |
 
 `compilerRange` in `src/server/ranges.ts` converts.
 
@@ -697,21 +697,21 @@ Java, not their MicroJava:
 
 ## Design decisions
 
-| Decision | Why |
-|---|---|
-| Two tiers: ANTLR for structure, the compiler for correctness | Structure must always be available, imperfect is fine; diagnostics must be correct, wrong is harmful. The usual split (rust-analyzer, clangd, TypeScript). |
-| The ANTLR tier emits no diagnostics while a compiler is available | Neutralises the yearly spec change: the grammar may degrade to best effort without ever flagging valid code. Scoped so a student without a compiler still gets syntax errors. |
-| The ANTLR tier may under-report, never over-report | Accepting broken code is harmless when the compiler reports it; flagging valid code is not. Tests pinning such gaps are named `known divergence: ...`. |
-| Configured-but-unprobed counts as available | Otherwise valid code would briefly show grammar errors that are then withdrawn. |
+| Decision                                                                                            | Why                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two tiers: ANTLR for structure, the compiler for correctness                                        | Structure must always be available, imperfect is fine; diagnostics must be correct, wrong is harmful. The usual split (rust-analyzer, clangd, TypeScript).                                               |
+| The ANTLR tier emits no diagnostics while a compiler is available                                   | Neutralises the yearly spec change: the grammar may degrade to best effort without ever flagging valid code. Scoped so a student without a compiler still gets syntax errors.                            |
+| The ANTLR tier may under-report, never over-report                                                  | Accepting broken code is harmless when the compiler reports it; flagging valid code is not. Tests pinning such gaps are named `known divergence: ...`.                                                   |
+| Configured-but-unprobed counts as available                                                         | Otherwise valid code would briefly show grammar errors that are then withdrawn.                                                                                                                          |
 | Completion merges: scopes from the compiler's last good analysis, position and new names from ANTLR | Completion fires mid-edit, where a student's error recovery is weakest and an analysis is a debounce plus a JVM away. Matching by name makes a stale table safe; the flat ANTLR list stays the fallback. |
-| Goto-def, references, hover and rename belong to the compiler tier | Each needs a name resolved to one declaration; without scope resolution a shadowing local sends the jump to the wrong place. Outline stays in the ANTLR tier. |
-| Derivation tree from `Recorder` + `TracingClassLoader`, not a grammar | It is the student's parser's call structure, so it tracks their compiler and the spec with zero grammar maintenance. |
-| Symbol positions by joining the trace with `Tab` | `Obj` carries no position. Key: a `check(ident)` directly under a declaration rule, scope from rule nesting; measured 100 % in both directions. |
-| `errors` from `Errors.getErrors()`, codes recovered by a reflected reverse map | The only source that sees lexical errors; the trace has suppressed errors. Measured 3080/3080 on a synthetic sweep, and rebuilt by reflection so reworded messages need no update. |
-| Long-lived JVM, not `java -jar` per keystroke | JVM startup is ~200 ms. |
-| One JVM per compiler | javassist's static `ClassPool` would hand a second `Parser` the first one's bytecode. |
-| Reuse one class loader; recycle on rebuild or damage, detaching `Parser` from the pool | Parser state does not leak between parses; a loader per compile leaks classes, and a new loader without detaching keeps the pre-rebuild parser. |
-| Adapter surface is transport-agnostic | Compiler positions and plain paths, no LSP types, so non-editor clients can share the core. |
-| Detection classpath is not the execution classpath | The reference jar is safe for running but would hand a student a milestone they have not reached; the row is decided from their own entry. |
-| Find the compiler from a candidate list, never ask | Project layout varies per student. The walk up from the edited file goes first, so two projects in one window each get their own build output. |
-| Startup announcements are sent from `onInitialized` | A notification sent during `initialize` never reaches the client. |
+| Goto-def, references, hover and rename belong to the compiler tier                                  | Each needs a name resolved to one declaration; without scope resolution a shadowing local sends the jump to the wrong place. Outline stays in the ANTLR tier.                                            |
+| Derivation tree from `Recorder` + `TracingClassLoader`, not a grammar                               | It is the student's parser's call structure, so it tracks their compiler and the spec with zero grammar maintenance.                                                                                     |
+| Symbol positions by joining the trace with `Tab`                                                    | `Obj` carries no position. Key: a `check(ident)` directly under a declaration rule, scope from rule nesting; measured 100 % in both directions.                                                          |
+| `errors` from `Errors.getErrors()`, codes recovered by a reflected reverse map                      | The only source that sees lexical errors; the trace has suppressed errors. Measured 3080/3080 on a synthetic sweep, and rebuilt by reflection so reworded messages need no update.                       |
+| Long-lived JVM, not `java -jar` per keystroke                                                       | JVM startup is ~200 ms.                                                                                                                                                                                  |
+| One JVM per compiler                                                                                | javassist's static `ClassPool` would hand a second `Parser` the first one's bytecode.                                                                                                                    |
+| Reuse one class loader; recycle on rebuild or damage, detaching `Parser` from the pool              | Parser state does not leak between parses; a loader per compile leaks classes, and a new loader without detaching keeps the pre-rebuild parser.                                                          |
+| Adapter surface is transport-agnostic                                                               | Compiler positions and plain paths, no LSP types, so non-editor clients can share the core.                                                                                                              |
+| Detection classpath is not the execution classpath                                                  | The reference jar is safe for running but would hand a student a milestone they have not reached; the row is decided from their own entry.                                                               |
+| Find the compiler from a candidate list, never ask                                                  | Project layout varies per student. The walk up from the edited file goes first, so two projects in one window each get their own build output.                                                           |
+| Startup announcements are sent from `onInitialized`                                                 | A notification sent during `initialize` never reaches the client.                                                                                                                                        |

@@ -134,6 +134,8 @@ interface Harness {
     tiers: TierState[];
     ready: string[];
     analyses: Array<{ compilerPath: string; path: string; source: string; wanted: () => boolean }>;
+    /** The `wanted` of every scan, in order. */
+    scanWanted: Array<() => boolean>;
     probes: string[];
     recycles: string[];
     clearedFailures: string[];
@@ -162,6 +164,7 @@ function harness(
     const tiers: TierState[] = [];
     const ready: string[] = [];
     const analyses: Harness['analyses'] = [];
+    const scanWanted: Harness['scanWanted'] = [];
     const probes: string[] = [];
     const recycles: string[] = [];
     const clearedFailures: string[] = [];
@@ -179,7 +182,8 @@ function harness(
             calls.push(`analyze ${compilerPath}`);
             return (options.analyze ?? ((_p, r) => Promise.resolve(analyzeResult(r.path))))(compilerPath, request);
         },
-        scan: (compilerPath, request) => {
+        scan: (compilerPath, request, wanted) => {
+            scanWanted.push(wanted);
             calls.push(`scan ${compilerPath}`);
             return (options.scan ?? (() => Promise.resolve(scanResult(request.path))))(compilerPath);
         },
@@ -205,6 +209,7 @@ function harness(
         invalidations,
         ready,
         analyses,
+        scanWanted,
         probes,
         recycles,
         clearedFailures,
@@ -1219,6 +1224,38 @@ suite('compiler tier, the token view', () => {
         const answer = await test.tier.scan(document());
         assert.strictEqual(answer.kind, 'tokens');
         assert.ok(test.calls.includes('scan /mine/target/classes'));
+    });
+
+    test("the token view's scan carries its caller's wanted, so a stale one is skipped (#54)", async () => {
+        const test = harness({ probe: () => Promise.resolve(scannerRowProbe()) });
+        test.tier.setCompiler('/mine/target/classes');
+        await test.settle();
+
+        let wanted = true;
+        await test.tier.scan(document(), undefined, () => wanted);
+        wanted = false;
+        assert.strictEqual(test.scanWanted[0](), false);
+    });
+
+    test('a newer version withdraws the scan still queued for the older one (#54)', async () => {
+        const test = harness({
+            probe: () => Promise.resolve(scannerRowProbe()),
+            scan: () =>
+                new Promise<ScanResult>(() => {
+                    /* queued behind a looping scanner */
+                }),
+        });
+        test.tier.setCompiler('/mine/target/classes');
+        await test.settle();
+
+        test.tier.requestDiagnostics(document({ version: 1 }));
+        test.clock.fire();
+        assert.strictEqual(test.scanWanted[0](), true);
+        test.tier.requestDiagnostics(document({ version: 2 }));
+        test.clock.fire();
+
+        assert.strictEqual(test.scanWanted[0](), false, 'the supervisor skips it instead of running it');
+        assert.strictEqual(test.scanWanted[1](), true);
     });
 
     test("a stub scanner is not asked, and the answer says why in the status bar's words", async () => {

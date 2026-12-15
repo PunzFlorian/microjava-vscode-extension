@@ -97,7 +97,7 @@ client's hard kill covers whatever that misses.
 Any request that runs on the worker may carry a **soft deadline**:
 
 ```jsonc
-{ "deadlineMs": 2000 }   // optional; absent or <= 0 means no report
+{ "deadlineMs": 2000 } // optional; absent or <= 0 means no report
 ```
 
 It is **advisory**. The clock starts when the worker picks the task up. If the
@@ -119,7 +119,7 @@ the compiler jar cannot.
 ### `mj/probe`
 
 ```jsonc
-{ "deep": false, "deadlineMs": 2000 }   // both optional
+{ "deep": false, "deadlineMs": 2000 } // both optional
 ```
 
 Describes the adapter and the configured compiler. A **shallow** probe (the
@@ -131,18 +131,30 @@ shallow is the default.
 
 ```jsonc
 {
-  "adapter":        { "version": "0.1.0", "protocol": 6 },
-  "java":           { "version": "26.0.1", "vendor": "Homebrew" },
-  "compiler":       { "path": "/w/target/classes", "kind": "directory", "present": true,
-                      "entries": ["/w/target/classes", "/w/MicroJava.jar"] },
-  "classes":        { "ssw.mj.impl.Scanner": true, "ssw.mj.impl.Parser": true,
-                      "ssw.mj.impl.Tab": false, "ssw.mj.impl.Code": false },
-  "infrastructure": { "ssw.mj.TracingClassLoader": true, "ssw.mj.Recorder": true,
-                      "…": true, "ssw.mj.codegen.Decoder": true },
-  "libraries":      { "javassist": true, "gson": true },
-  "tracing":        { "parserLoads": null, "traceNonEmpty": null },
-  "behaviour":      null,
-  "warnings":       []
+    "adapter": { "version": "0.1.0", "protocol": 6 },
+    "java": { "version": "26.0.1", "vendor": "Homebrew" },
+    "compiler": {
+        "path": "/w/target/classes",
+        "kind": "directory",
+        "present": true,
+        "entries": ["/w/target/classes", "/w/MicroJava.jar"],
+    },
+    "classes": {
+        "ssw.mj.impl.Scanner": true,
+        "ssw.mj.impl.Parser": true,
+        "ssw.mj.impl.Tab": false,
+        "ssw.mj.impl.Code": false,
+    },
+    "infrastructure": {
+        "ssw.mj.TracingClassLoader": true,
+        "ssw.mj.Recorder": true,
+        "…": true,
+        "ssw.mj.codegen.Decoder": true,
+    },
+    "libraries": { "javassist": true, "gson": true },
+    "tracing": { "parserLoads": null, "traceNonEmpty": null },
+    "behaviour": null,
+    "warnings": [],
 }
 ```
 
@@ -157,11 +169,11 @@ there is nothing to inspect.
 
 The three class maps are scoped differently, and that is their purpose:
 
-| Map | Looked for in | Absent means |
-|---|---|---|
-| `classes` | the **primary entry only**: `compiler.path` | the student has not written it yet. **Not a warning** |
-| `infrastructure` | **every** entry | the classpath is broken. Warns |
-| `libraries` | **every** entry | the classpath is broken. Warns |
+| Map              | Looked for in                               | Absent means                                          |
+| ---------------- | ------------------------------------------- | ----------------------------------------------------- |
+| `classes`        | the **primary entry only**: `compiler.path` | the student has not written it yet. **Not a warning** |
+| `infrastructure` | **every** entry                             | the classpath is broken. Warns                        |
+| `libraries`      | **every** entry                             | the classpath is broken. Warns                        |
 
 `classes` holds exactly the four classes a student writes,
 `ssw.mj.impl.{Scanner,Parser,Tab,Code}`, because those decide their milestone.
@@ -177,7 +189,7 @@ behaviour cannot see one:
 
 - **With the reference jar behind the student's entry** (which the adapter needs
   anyway, for javassist and gson), every milestone row parses a fixture the same
-  way, *even an empty directory*. `TracingClassLoader` loads from the whole
+  way, _even an empty directory_. `TracingClassLoader` loads from the whole
   classpath, so the jar fills in a missing `ssw.mj.impl` class.
 - **With `ssw/mj/impl/*` stripped out of the jar**, almost nothing runs.
   javassist resolves `Parser`'s references to `Tab` and `Code` while
@@ -194,20 +206,20 @@ would instrument and freeze it in the shared `ClassPool`, which would decide the
 outcome of the compile the probe is meant to describe.
 
 A shallow probe leaves the `tracing` checks as `null`, not `false`, so that
-*unknown* is never read as *this compiler cannot trace*. A deep probe replaces
+_unknown_ is never read as _this compiler cannot trace_. A deep probe replaces
 them with measurements and adds `traceEntries`, plus a `detail` on failure
 saying what to look at. Both checks exist because they fail differently:
 
-| Check | Fails how | Needs |
-|---|---|---|
-| `parserLoads` | **Loudly.** A renamed `t`/`la` field is `CannotCompileException: [source error] no such field: t` | a real load |
+| Check           | Fails how                                                                                                                                                                                       | Needs                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `parserLoads`   | **Loudly.** A renamed `t`/`la` field is `CannotCompileException: [source error] no such field: t`                                                                                               | a real load                          |
 | `traceNonEmpty` | **Silently.** A rule method named `program()` instead of `Program()` loads cleanly, has `__recorder__`, and traces nothing. The loader detects rules by `Character.isUpperCase(name.charAt(0))` | a real parse of a known-good fixture |
 
 Checking only the first would report full tracing support for a parser that
 never produces a tree.
 
 **`behaviour`** (protocol 4) is null on a shallow probe. On a deep one it says
-which of the student's classes have been *started*:
+which of the student's classes have been _started_:
 
 ```jsonc
 "behaviour": {
@@ -224,13 +236,13 @@ jar, though, so behaviour shows what presence cannot. Each check only asks
 whether the class does anything at all. A stub fails at once; a half-written
 class passes and is the one its author is debugging.
 
-| Check | Passes when | The handout's stub |
-|---|---|---|
-| `scanner` | a known-good program scans to `eof` with at least one token besides `none` | `none` at 1:1, forever |
-| `parser` | the smallest program parses without throwing and leaves a trace (errors allowed) | empty `Program()`, panics at 1:1 |
-| `tab` | `main` reaches the symbol table | `insert` returns `noObj` |
-| `code` | `Code.pc > 0` and `Code.mainpc >= 0` after that parse | 0 and -1 |
-| `recovery` | two syntax errors are both reported. A flag, not a milestone | panics on the first |
+| Check      | Passes when                                                                      | The handout's stub               |
+| ---------- | -------------------------------------------------------------------------------- | -------------------------------- |
+| `scanner`  | a known-good program scans to `eof` with at least one token besides `none`       | `none` at 1:1, forever           |
+| `parser`   | the smallest program parses without throwing and leaves a trace (errors allowed) | empty `Program()`, panics at 1:1 |
+| `tab`      | `main` reaches the symbol table                                                  | `insert` returns `noObj`         |
+| `code`     | `Code.pc > 0` and `Code.mainpc >= 0` after that parse                            | 0 and -1                         |
+| `recovery` | two syntax errors are both reported. A flag, not a milestone                     | panics on the first              |
 
 `details` gives the reason for each failing check, with a throwable written as
 `threw <root cause>`. Each check is isolated, so one that throws fails only
@@ -252,31 +264,37 @@ advisory (see the threading section).
 
 ```jsonc
 {
-  "path": "Test.mj",
-  "errors": [
-    { "line": 6, "col": 9, "message": "undefinedVar not found",
-      "code": "NOT_FOUND", "argument": "undefinedVar" }
-  ],
-  "errorCount": 1,
-  "tokens": [
-    { "kind": "ident", "label": "identifier", "line": 1, "col": 9,
-      "val": "Test", "numVal": 0 }
-  ],
-  "trace": [
-    { "in": "Program$1", "name": "check$3", "params": { "expected": "identifier" },
-      "type": "check", "operation": "exit",
-      "laToken": { "kind": "lbrace", "line": 1, "col": 14, "numVal": 0, "val": "none" },
-      "token":   { "kind": "ident",  "line": 1, "col": 9,  "numVal": 0, "val": "Test" } }
-  ],
-  "symtab": {
-    "predeclared": ["int", "char", "null", "chr", "ord", "len"],
-    "program": { "name": "Test", "kind": "Prog", "type": null, "level": 0,
-                 "members": [ /* SymbolInfo */ ] }
-  },
-  "code": { "pc": 22, "mainpc": 5,
-            "instructions": [ { "adr": 0, "text": "enter 0, 0" }, { "adr": 8, "text": "call -8 (=0)" } ] },
-  "messageWarnings": [],
-  "timings": { "parseMs": 3.1, "totalMs": 5.4 }
+    "path": "Test.mj",
+    "errors": [
+        { "line": 6, "col": 9, "message": "undefinedVar not found", "code": "NOT_FOUND", "argument": "undefinedVar" },
+    ],
+    "errorCount": 1,
+    "tokens": [{ "kind": "ident", "label": "identifier", "line": 1, "col": 9, "val": "Test", "numVal": 0 }],
+    "trace": [
+        {
+            "in": "Program$1",
+            "name": "check$3",
+            "params": { "expected": "identifier" },
+            "type": "check",
+            "operation": "exit",
+            "laToken": { "kind": "lbrace", "line": 1, "col": 14, "numVal": 0, "val": "none" },
+            "token": { "kind": "ident", "line": 1, "col": 9, "numVal": 0, "val": "Test" },
+        },
+    ],
+    "symtab": {
+        "predeclared": ["int", "char", "null", "chr", "ord", "len"],
+        "program": { "name": "Test", "kind": "Prog", "type": null, "level": 0, "members": [/* SymbolInfo */] },
+    },
+    "code": {
+        "pc": 22,
+        "mainpc": 5,
+        "instructions": [
+            { "adr": 0, "text": "enter 0, 0" },
+            { "adr": 8, "text": "call -8 (=0)" },
+        ],
+    },
+    "messageWarnings": [],
+    "timings": { "parseMs": 3.1, "totalMs": 5.4 },
 }
 ```
 
@@ -303,29 +321,39 @@ mismatch shows, and it wins over the classified lines.
 
 **A parser that throws is an answer, not a failure.** Crashing is the most
 common way a student's compiler fails, so the crash is reported as something
-the analysis *found*:
+the analysis _found_:
 
 ```jsonc
 {
-  "path": "Test.mj",
-  "errors": [ /* what it managed to report before dying */ ],
-  "tokens": [ /* a scanner pass of its own, so unaffected */ ],
-  "trace":  [ /* unbalanced where the exception unwound - the signal */ ],
-  "symtab": null,
-  "code":   null,
-  /* errorCount, messageWarnings and timings as in any other answer */
-  "crash": {
-    "exception": "java.lang.NullPointerException",
-    "message": "Cannot read field \"kind\" because \"la\" is null",
-    "wrappedBy": "ssw.mj.CompilerException",
-    "frames": [
-      { "className": "ssw.mj.impl.Parser", "methodName": "Statement",
-        "fileName": "Parser.java", "line": 212, "compiler": true },
-      { "className": "mjlsp.compiler.Pipeline", "methodName": "analyze",
-        "fileName": "Pipeline.java", "line": 73, "compiler": false }
-    ],
-    "omittedFrames": 0
-  }
+    "path": "Test.mj",
+    "errors": [/* what it managed to report before dying */],
+    "tokens": [/* a scanner pass of its own, so unaffected */],
+    "trace": [/* unbalanced where the exception unwound - the signal */],
+    "symtab": null,
+    "code": null,
+    /* errorCount, messageWarnings and timings as in any other answer */
+    "crash": {
+        "exception": "java.lang.NullPointerException",
+        "message": "Cannot read field \"kind\" because \"la\" is null",
+        "wrappedBy": "ssw.mj.CompilerException",
+        "frames": [
+            {
+                "className": "ssw.mj.impl.Parser",
+                "methodName": "Statement",
+                "fileName": "Parser.java",
+                "line": 212,
+                "compiler": true,
+            },
+            {
+                "className": "mjlsp.compiler.Pipeline",
+                "methodName": "analyze",
+                "fileName": "Pipeline.java",
+                "line": 73,
+                "compiler": false,
+            },
+        ],
+        "omittedFrames": 0,
+    },
 }
 ```
 
@@ -341,7 +369,7 @@ Why a result and not a `-32803`:
 
 - **Only the adapter can read the trace.** The exception escapes `parse()`, and
   the recorder is reachable only inside the pipeline that ran it. An RPC error
-  carries just a stack. The trace is what shows *which rule* the parser died
+  carries just a stack. The trace is what shows _which rule_ the parser died
   in: the rules it unwound through are exactly those with no `exit` entry,
   because javassist's `insertAfter` is not `asFinally`.
 - **The errors it already reported are real**, and so is the token stream, which
@@ -365,23 +393,23 @@ About the shape:
   `StackOverflowError` from a left-recursive rule has a thousand identical
   frames, and the count is what tells the student it recursed.
 - **`message` is capped at 2,000 characters**, ending in `... (cut, N chars in
-  all)` when cut. `getMessage()` is the student's to override: one that throws
+all)` when cut. `getMessage()` is the student's to override: one that throws
   is reported as `<getMessage() threw X>` rather than failing the answer. The
   cause chain is walked by identity, never through the student's `equals`.
 
 **After a crash, everything past the parse is collected defensively**, and only
-then. If the parser *returned* normally, a throw from the symbol-table walk is
+then. If the parser _returned_ normally, a throw from the symbol-table walk is
 an adapter defect and must surface as one, not vanish into an empty field. So
 `symtab` is `null`, and `trace` is `[]`, only when reading the wreckage itself
 failed.
 
 In short:
 
-| Outcome | `crash` | `panicked` | `errors` | `trace` | `symtab` | Client recycles |
-|---|---|---|---|---|---|---|
-| ordinary parse | absent | absent | all reported | balanced | set | no |
-| `Errors.PanicMode` | absent | `true` | includes the one it stopped on | unbalanced | may be null | no |
-| any other throwable | set | absent | those reported before dying | unbalanced (the signal, not damage) | may be null | yes, before the next request |
+| Outcome             | `crash` | `panicked` | `errors`                       | `trace`                             | `symtab`    | Client recycles              |
+| ------------------- | ------- | ---------- | ------------------------------ | ----------------------------------- | ----------- | ---------------------------- |
+| ordinary parse      | absent  | absent     | all reported                   | balanced                            | set         | no                           |
+| `Errors.PanicMode`  | absent  | `true`     | includes the one it stopped on | unbalanced                          | may be null | no                           |
+| any other throwable | set     | absent     | those reported before dying    | unbalanced (the signal, not damage) | may be null | yes, before the next request |
 
 `tokens` is unaffected in every case, and `code` is null in the last two.
 
@@ -417,7 +445,7 @@ feature can key on it.
 #### Tokens, trace and symtab
 
 **`tokens` is a second scanner pass, not read from the trace.** The trace holds
-only what the *parser* consumed, so it has gaps after panic-mode recovery. The
+only what the _parser_ consumed, so it has gaps after panic-mode recovery. The
 pass's own errors are discarded, since reporting a lexical error twice would be
 worse than not having the pass. If the pass throws (on input a parser that
 stopped early never read), `tokens` holds what it lexed before the throw and the
@@ -430,9 +458,9 @@ compiler jar and never re-marshalled here. Consumers should know five things:
   `parent` is transient and does not survive serialisation. A root entry has no
   `in` key at all, since Gson omits nulls.
 - A rule's inclusive span ends at its exit entry's `token`, because `laToken` is
-  the next *unconsumed* token.
+  the next _unconsumed_ token.
 - **`token` is the last token consumed anywhere, not by that rule.** A rule that
-  matches nothing therefore ends *before* it starts. `CheckInc` runs on every
+  matches nothing therefore ends _before_ it starts. `CheckInc` runs on every
   assignment to see whether a `++` follows; on `i++` it starts at the `++` and
   inherits the `i` before it as its end. Treat an inverted span as no span. It
   is normal, not damage.
@@ -466,15 +494,12 @@ row, where `mj/analyze` has no parser to drive. `path` and `source` work as for
 
 ```jsonc
 {
-  "path": "Test.mj",
-  "tokens": [ /* as in mj/analyze; the rejected # is a `none` token */ ],
-  "errors": [
-    { "line": 1, "col": 14, "message": "invalid character #",
-      "code": "INVALID_CHAR", "argument": "#" }
-  ],
-  "errorCount": 1,
-  "stopped": "limit",
-  "timings": { "totalMs": 1.2 }
+    "path": "Test.mj",
+    "tokens": [/* as in mj/analyze; the rejected # is a `none` token */],
+    "errors": [{ "line": 1, "col": 14, "message": "invalid character #", "code": "INVALID_CHAR", "argument": "#" }],
+    "errorCount": 1,
+    "stopped": "limit",
+    "timings": { "totalMs": 1.2 },
 }
 ```
 
@@ -503,13 +528,13 @@ javassist's JVM-wide `ClassPool`, which caches one `CtClass` per name. Classes
 it only passes through are re-read from disk each time, but the parser is the
 one class it modifies, and a modified, frozen `CtClass` keeps its old bytecode
 in memory. So recycling also detaches `ssw.mj.impl.Parser` from the pool.
-Without that, the new loader would define the parser from *before* the rebuild,
+Without that, the new loader would define the parser from _before_ the rebuild,
 and the student's edit would be ignored until the process restarted.
 
 The other reason to recycle is an **unbalanced trace**. javassist's
 `insertAfter` is not `asFinally`, so a rule method that threw skips its `exit`
 entry. Whatever threw also left the compiler mid-flight, with `Tab` still inside
-a scope it never closed. Keep the analysis in hand; it is the *next* parse that
+a scope it never closed. Keep the analysis in hand; it is the _next_ parse that
 would inherit the mess.
 
 ### `mj/shutdown`
@@ -526,18 +551,18 @@ usual hang exit cleanly; the kill covers the rest.
 
 ## Notifications, adapter to client
 
-| Method | Params | When |
-|---|---|---|
-| `mj/log` | `{ level: "info" \| "warn" \| "error", message }` | anything worth saying that is not a response; one is sent at startup |
-| `mj/status` | `{ state, detail?, … }` | a state change worth acting on; `deadline-exceeded` is the only state sent today |
+| Method      | Params                                            | When                                                                             |
+| ----------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `mj/log`    | `{ level: "info" \| "warn" \| "error", message }` | anything worth saying that is not a response; one is sent at startup             |
+| `mj/status` | `{ state, detail?, … }`                           | a state change worth acting on; `deadline-exceeded` is the only state sent today |
 
 ```jsonc
 {
-  "state": "deadline-exceeded",
-  "detail": "mj/analyze has been running for 2137 ms, past its 2000 ms deadline. …",
-  "method": "mj/analyze",
-  "elapsedMs": 2137,
-  "deadlineMs": 2000
+    "state": "deadline-exceeded",
+    "detail": "mj/analyze has been running for 2137 ms, past its 2000 ms deadline. …",
+    "method": "mj/analyze",
+    "elapsedMs": 2137,
+    "deadlineMs": 2000,
 }
 ```
 
@@ -553,11 +578,11 @@ notifications to a request/response core later is expensive rework.
 Standard JSON-RPC codes, plus LSP's `-32803` (`REQUEST_FAILED`) for "this
 failed and the user should be told":
 
-| Code | Meaning here |
-|---|---|
-| `-32700` | the frame was not JSON, or nested too deeply to read |
-| `-32601` | no such method |
-| `-32602` | the parameters were not usable |
+| Code     | Meaning here                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------- |
+| `-32700` | the frame was not JSON, or nested too deeply to read                                                |
+| `-32601` | no such method                                                                                      |
+| `-32602` | the parameters were not usable                                                                      |
 | `-32803` | the request failed: a probe or recycle that threw, or a defect in the adapter's own post-parse code |
 
 `-32600` and `-32603` are defined in `Rpc.java` for completeness but never sent.
@@ -583,22 +608,22 @@ The reference implementation is `src/adapter/supervisor.ts`. The policy is
 written down here because every client needs the same one, and the adapter's
 behaviour above only makes sense alongside it.
 
-| Signal | What the client does | Why not something else |
-|---|---|---|
-| no answer inside the hard deadline | kill the process, fail that one request, start a fresh one for the next | the only enforcement that exists; the request is *not* retried, because whatever hung the parser is still in the source |
-| `mj/status` `deadline-exceeded` | surface it, kill nothing | the hard timer is already running; acting on both means killing on two clocks |
-| the process exits unasked (any code) | fail the in-flight request, replace the process | a clean exit at the wrong moment still leaves a process to replace |
-| an unbalanced trace | keep the result, `mj/recycle` before the next request | the damage is to what comes *next*, not to the analysis in hand |
-| an unbalanced trace with `panicked` | keep the result, recycle nothing | the handout keeps `Tab` and `Code` per `Parser` instance, so a panic leaves nothing behind; recycling would reload the compiler on every keystroke with a syntax error |
-| an answer the client cannot read | fail the request, replace the process | a desynchronised stream has no position to resynchronise from |
-| `adapter.protocol` ≠ the client's | refuse this compiler outright | a stale jar says the same thing on every restart; restarts are for transient faults |
-| `-32803` | hand it to the caller | see above: the adapter is fine |
+| Signal                               | What the client does                                                    | Why not something else                                                                                                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| no answer inside the hard deadline   | kill the process, fail that one request, start a fresh one for the next | the only enforcement that exists; the request is _not_ retried, because whatever hung the parser is still in the source                                                |
+| `mj/status` `deadline-exceeded`      | surface it, kill nothing                                                | the hard timer is already running; acting on both means killing on two clocks                                                                                          |
+| the process exits unasked (any code) | fail the in-flight request, replace the process                         | a clean exit at the wrong moment still leaves a process to replace                                                                                                     |
+| an unbalanced trace                  | keep the result, `mj/recycle` before the next request                   | the damage is to what comes _next_, not to the analysis in hand                                                                                                        |
+| an unbalanced trace with `panicked`  | keep the result, recycle nothing                                        | the handout keeps `Tab` and `Code` per `Parser` instance, so a panic leaves nothing behind; recycling would reload the compiler on every keystroke with a syntax error |
+| an answer the client cannot read     | fail the request, replace the process                                   | a desynchronised stream has no position to resynchronise from                                                                                                          |
+| `adapter.protocol` ≠ the client's    | refuse this compiler outright                                           | a stale jar says the same thing on every restart; restarts are for transient faults                                                                                    |
+| `-32803`                             | hand it to the caller                                                   | see above: the adapter is fine                                                                                                                                         |
 
 The supervisor does not start a JVM for a compiler nobody has asked about. It
 also does not merge or drop requests on its own: the queue is FIFO, because
 debouncing belongs to the editor client, which knows what the user is still
 typing, and a queue that silently drops requests is the wrong thing to hand an
-agent. A caller can withdraw its own queued `mj/analyze` by passing `wanted`;
+agent. A caller can withdraw its own queued `mj/analyze` or `mj/scan` by passing `wanted`;
 when that returns false the job is skipped and rejected with
 `AdapterSupersededError`. The language server uses this so a newer version of a
 buffer does not wait behind an older one.
@@ -637,11 +662,11 @@ Client and adapter must match exactly. The supervisor refuses a mismatched
 adapter outright and tells the user to run `npm run build:java`, because a stale
 jar would say the same thing on every restart.
 
-| Version | Change | Why a stale adapter is refused |
-|---|---|---|
-| **6** | `mj/analyze`: `code`, the decoded code buffer; `Meth` symbols carry `adr`. `ssw.mj.codegen.Decoder` joins the probed infrastructure. | It omits `code`, and the bytecode view would read that as a compiler that generated nothing. |
-| **5** | `mj/scan`, the scanner alone. | It answers `mj/scan` with method-not-found, and the token view would read that as a broken compiler. |
-| **4** | `mj/analyze`: a parser throwing `Errors.PanicMode` is answered with `panicked: true` instead of `crash`. A deep `mj/probe` answers `behaviour`. | It would report every syntax error of a student without error recovery as a crash, and leave every student on the course handout at the `code` row. |
-| **3** | `mj/analyze`: a parser that throws is answered, with `crash`, instead of rejected with `-32803`; `symtab` became nullable. | Not misread, but it would degrade silently in exactly the case the change targets: a student debugging a crashing compiler. |
-| **2** | `mj/probe`: `classes` narrowed to the four student classes `ssw.mj.impl.{Scanner,Parser,Tab,Code}`; the template classes moved to `infrastructure`, searched across the whole classpath. | The client would read the absent `infrastructure` as "template missing" and rule the compiler out for the wrong reason. |
-| **1** | The original. | |
+| Version | Change                                                                                                                                                                                   | Why a stale adapter is refused                                                                                                                      |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **6**   | `mj/analyze`: `code`, the decoded code buffer; `Meth` symbols carry `adr`. `ssw.mj.codegen.Decoder` joins the probed infrastructure.                                                     | It omits `code`, and the bytecode view would read that as a compiler that generated nothing.                                                        |
+| **5**   | `mj/scan`, the scanner alone.                                                                                                                                                            | It answers `mj/scan` with method-not-found, and the token view would read that as a broken compiler.                                                |
+| **4**   | `mj/analyze`: a parser throwing `Errors.PanicMode` is answered with `panicked: true` instead of `crash`. A deep `mj/probe` answers `behaviour`.                                          | It would report every syntax error of a student without error recovery as a crash, and leave every student on the course handout at the `code` row. |
+| **3**   | `mj/analyze`: a parser that throws is answered, with `crash`, instead of rejected with `-32803`; `symtab` became nullable.                                                               | Not misread, but it would degrade silently in exactly the case the change targets: a student debugging a crashing compiler.                         |
+| **2**   | `mj/probe`: `classes` narrowed to the four student classes `ssw.mj.impl.{Scanner,Parser,Tab,Code}`; the template classes moved to `infrastructure`, searched across the whole classpath. | The client would read the absent `infrastructure` as "template missing" and rule the compiler out for the wrong reason.                             |
+| **1**   | The original.                                                                                                                                                                            |                                                                                                                                                     |
