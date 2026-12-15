@@ -131,7 +131,9 @@ still needs syntax errors, so "available" is scoped:
 
 - Configured but not yet probed counts as _available_. The server publishes
   the compiler tier optimistically ("checking ..."), so valid code never
-  flashes ANTLR errors. The same holds during a reload.
+  flashes ANTLR errors. The same holds during a reload. Until the probe
+  answers, `requestDiagnostics` answers `pending` and schedules nothing (the
+  row is unknown); the probe's verdict then asks the client to pull again.
 - _Ruled out_ (missing infrastructure, row below `parser`, probe threw,
   supervisor gave up) counts as unavailable, and the ANTLR tier speaks again.
   "Below `parser`" is the one rule-out that leaves the compiler usable: its
@@ -450,7 +452,8 @@ last event, since probing mid-build would read half old, half new classes:
 3. `clearFailures`: reset the supervisor's restart budget, so a compiler that
    kept failing is tried again.
 4. `recycle`: queued in the supervisor, behind any in-flight analysis.
-5. Clear `reloading`, probe deep, re-pull diagnostics.
+5. Clear `reloading`, probe deep, re-pull diagnostics. Pulls from step 1 on
+   answer `pending` without analysing.
 
 A build that outlasts the debounce starts a second reload while the first is
 still recycling or probing. Every reload and compiler change bumps
