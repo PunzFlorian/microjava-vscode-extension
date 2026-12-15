@@ -4,6 +4,7 @@ import {
     compilerCandidates,
     compilerClasspath,
     compilerSearchWatchTargets,
+    compilerWatchKey,
     compilerWatchTargets,
     findCompiler,
     JAR_NAME,
@@ -404,6 +405,31 @@ suite('compilerWatchTargets', () => {
         assert.match(
             targets[0].pattern,
             /^\{target,target\/classes,out,out\/production,out\/production\/\*,MicroJava\.jar\}$/,
+        );
+    });
+
+    test('an unchanged resolution keeps its watcher key, so a tab switch does not rebuild the watchers (#57)', () => {
+        // Rebuilding them disposes the recursive class watcher, and a rebuild landing in that gap is missed.
+        const searched = [CLASSES, JAR];
+        const before = compilerWatchKey([CLASSES], searched, () => true);
+
+        assert.strictEqual(
+            compilerWatchKey([CLASSES], [...searched], () => true),
+            before,
+        );
+    });
+
+    test('the watcher key changes with a new searched root or an entry turning into a directory (#57)', () => {
+        const OTHER = path.join(path.sep, 'work', 'other', 'target', 'classes');
+        const key = compilerWatchKey([JAR], [CLASSES], () => false);
+
+        assert.notStrictEqual(
+            compilerWatchKey([JAR], [CLASSES, OTHER], () => false),
+            key,
+        );
+        assert.notStrictEqual(
+            compilerWatchKey([JAR], [CLASSES], () => true),
+            key,
         );
     });
 });

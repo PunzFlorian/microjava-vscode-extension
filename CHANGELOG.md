@@ -36,6 +36,10 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 - After an edit, the derivation tree and its graph keep showing the last
   analysis, but clicking a node or moving the caret no longer selects by its
   old positions until the next analysis lands (#56).
+- Switching between MicroJava tabs no longer recreates every compiler file
+  watcher, so a rebuild finishing during the switch is no longer missed. They
+  are recreated only when what to watch changes, and by *Reload Compiler*
+  (#57).
 
 ## [0.6.0] — 2026-10-27
 

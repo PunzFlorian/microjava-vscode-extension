@@ -434,9 +434,10 @@ deleting `Tab.class` moves the row down. The root of every searched project is
 watched too, for build output directories and `MicroJava.jar` appearing or
 disappearing (`compilerSearchWatchTargets`), because a first build's output
 does not exist yet and `mvn clean` deletes it. Such an event re-resolves and
-republishes only if the answer changed. Watchers are re-armed on every
-resolution, even one with an unchanged answer, so they always watch what was
-last searched. The client sends one of two notifications:
+republishes only if the answer changed. Watchers are re-armed whenever a
+resolution changes what is watched, even one with an unchanged answer, so they
+always watch what was last searched; an unchanged set is kept, because a swap
+could miss a rebuild. *Reload Compiler* always re-arms them. The client sends one of two notifications:
 
 - `microjava/compilerPath`: a different compiler. The server drops all
   analyses, the row and any rule-out.
