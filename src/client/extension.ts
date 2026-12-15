@@ -11,6 +11,7 @@ import {
     compilerClasspath,
     compilerSearchWatchTargets,
     CompilerWatchTarget,
+    compilerWatchKey,
     compilerWatchTargets,
     findCompiler,
     ResolvedCompiler,
@@ -73,8 +74,10 @@ class MilestoneTree implements vscode.TreeDataProvider<MilestoneNode> {
 }
 
 const milestoneTree = new MilestoneTree();
-/** Watchers on the currently resolved compiler; replaced on every resolution. */
+/** Watchers on the currently resolved compiler; replaced only when what to watch changes. */
 let compilerWatchers: vscode.Disposable[] = [];
+/** `compilerWatchKey` of `compilerWatchers`, so an unchanged resolution keeps them (a swap can miss a rebuild). */
+let compilerWatchersKey: string | undefined;
 /** Last compiler path sent to the server; republishing is costly (class loader drop + re-probe). */
 let publishedCompilerPath: string | null = null;
 
@@ -175,7 +178,12 @@ function compilerPathNotification(resolved: ResolvedCompiler, onSearchChanged: (
 function watchResolution(resolved: ResolvedCompiler, onSearchChanged: () => void): void {
     const entries = 'classpath' in resolved ? resolved.entries : [];
     const searched = 'classpath' in resolved ? resolved.candidates : resolved.searched;
+    const key = compilerWatchKey(entries, searched, isDirectory);
+    if (key === compilerWatchersKey) {
+        return;
+    }
     disposeCompilerWatchers();
+    compilerWatchersKey = key;
     const watch = (target: CompilerWatchTarget, onEvent: () => void) => {
         const watcher = vscode.workspace.createFileSystemWatcher(
             new vscode.RelativePattern(vscode.Uri.file(target.base), target.pattern),
@@ -196,6 +204,7 @@ function disposeCompilerWatchers(): void {
         watcher.dispose();
     }
     compilerWatchers = [];
+    compilerWatchersKey = undefined;
 }
 
 function notifyCompilerChanged(): void {
@@ -423,6 +432,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
                     outputChannel.appendLine(`Stopping the language server failed: ${error}`);
                 }
                 await client.start();
+                disposeCompilerWatchers(); // re-arm even an unchanged set: the escape hatch for missed events
                 republishCompilerPath();
             })
             .catch((error) => outputChannel.appendLine(`Restarting the language server failed: ${error}`));

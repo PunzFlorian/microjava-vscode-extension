@@ -42,6 +42,10 @@ file, following [Keep a Changelog](http://keepachangelog.com/).
 - A scan that an edit has made outdated is skipped instead of run. Before, a
   student's scanner stuck in a loop timed out once per keystroke while the token
   view was open, until the extension gave up on the compiler (#54).
+- Switching between MicroJava tabs no longer recreates every compiler file
+  watcher, so a rebuild finishing during the switch is no longer missed. They
+  are recreated only when what to watch changes, and by *Reload Compiler*
+  (#57).
 
 ## [0.6.0] — 2026-10-27
 

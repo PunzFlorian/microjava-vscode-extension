@@ -220,5 +220,14 @@ export function compilerSearchWatchTargets(searched: readonly string[]): Compile
         .map((candidate) => ({ base: candidate.slice(0, -suffix.length), pattern }));
 }
 
+/** Identifies the watcher set for a resolution: equal keys watch the same things, so it need not be rebuilt. */
+export function compilerWatchKey(
+    entries: readonly string[],
+    searched: readonly string[],
+    isDirectory: (candidate: string) => boolean,
+): string {
+    return JSON.stringify([compilerWatchTargets(entries, isDirectory), compilerSearchWatchTargets(searched)]);
+}
+
 /** A resolved compiler (with every candidate considered), or the list of places that were looked in. */
 export type ResolvedCompiler = { classpath: string; entries: string[]; candidates: string[] } | { searched: string[] };
